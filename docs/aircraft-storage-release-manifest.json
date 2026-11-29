@@ -275,7 +275,7 @@
         },
         {
           "path": "server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql",
-          "gitBlobSha": "066e42682beb7813b792556ac843e309327443f4"
+          "gitBlobSha": "dd96c503e47909be9e7676f0fee5204392f7cff7"
         }
       ]
     }
@@ -388,5 +388,6 @@
     "applicationBuildSucceeded": true,
     "productionAuthorized": false,
     "scope": "automated_regression_and_build_not_live_deployment"
-  }
+  },
+  "currentInstallationReviewStatus": "dispatcher_revision_requires_new_preview_and_persistent_receipts"
 }
