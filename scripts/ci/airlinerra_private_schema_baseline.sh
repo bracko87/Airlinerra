@@ -470,6 +470,18 @@ if [[ "${AIRLINERRA_STORAGE_SCHEMA_REHEARSAL:-0}" == 1 ]]; then
   cmp -s "$tmp/clone-structure.hashes" "$tmp/storage-preview-rollback.hashes"
   echo "PASS: exact existing-registry installation preview rejected missing and changed identities, accepted nine local fixture identities, preserved registry rows and restored all seven schema categories."
 
+  # A revised preview must first earn a new rollback receipt. Never reuse
+  # the historical persistent receipt or claim a commit test was executed.
+  verified_digest="$(node -p "require('./docs/aircraft-storage-release-manifest.json').lastSuccessfulInstallationPreview.sha256")"
+  actual_digest="$(sha256sum "$tmp/storage-installation-preview.sql" | cut -d' ' -f1)"
+  if [[ "$actual_digest" != "$verified_digest" ]]; then
+    local_psql -q -c "DELETE FROM airlinerra.airport_registry;" >"$tmp/storage-preview-cleanup.log" 2>&1
+    local_psql -Atqc "SELECT (NOT EXISTS(SELECT 1 FROM airlinerra.airport_registry))::int" | grep -qx 1
+    echo "PASS: revised rollback preview verified; SHA-256: $actual_digest"
+    echo "RELEASE BLOCKED: new preview receipt required before persistent installation; commit stage NOT executed."
+    exit 0
+  fi
+
   # Commit test is deliberately bound to local_psql (127.0.0.1:54322).
   # The verified input has no COMMIT; a disposable session witness is required.
   node scripts/ci/prepare_storage_local_commit_rehearsal.mjs "$tmp/storage-installation-preview.sql" "$tmp/storage-local-commit-body.sql" "$tmp/storage-local-persisted-assertions.sql"
