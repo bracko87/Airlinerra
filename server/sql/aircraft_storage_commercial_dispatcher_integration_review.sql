@@ -11,6 +11,18 @@ BEGIN
  ($old$event_error_code text;event_error_message text;event_block_key text;atomic_event_rollbacks integer:=0;$old$,
  $new$event_error_code text;event_error_message text;event_block_key text;atomic_event_rollbacks integer:=0;
  storage_binding_required boolean;storage_handoff_check jsonb;$new$),
+ ($old$  -- Fuel must already exist on this exact game aircraft, at this$old$,
+ $new$  -- In legacy non-atomic mode no storage handoff or custody conflict
+  -- may reach the fuel writer. Repeat the check at the final preflight.
+  IF reason IS NULL AND evt.phase='departed' AND NOT event_isolation_enabled THEN
+   storage_handoff_check:=airlinerra_game.storage_commercial_handoff_dispatch_check_v1(evt.airline_id,evt.physical_id);
+   IF storage_handoff_check->>'status'='storage_handoff_dispatch_integration_required' THEN
+    reason:='STORAGE_HANDOFF_REQUIRES_EXCLUSIVE_ATOMIC_BINDING';
+   ELSIF storage_handoff_check->>'allowed' IS DISTINCT FROM 'true' THEN
+    reason:='STORAGE_COMMERCIAL_CREW_CUSTODY_CONFLICT';
+   END IF;
+  END IF;
+  -- Fuel must already exist on this exact game aircraft, at this$new$),
  ($old$  IF reason IS NOT NULL THEN
     IF event_isolation_enabled THEN RAISE EXCEPTION USING ERRCODE='ZXV01',MESSAGE=reason;END IF;$old$,
  $new$  storage_binding_required:=false;
@@ -26,7 +38,11 @@ BEGIN
    END IF;
   END IF;
   IF reason IS NOT NULL THEN
-    IF event_isolation_enabled THEN RAISE EXCEPTION USING ERRCODE='ZXV01',MESSAGE=reason;END IF;$new$),
+    IF event_isolation_enabled OR reason IN('STORAGE_HANDOFF_REQUIRES_EXCLUSIVE_ATOMIC_BINDING','STORAGE_COMMERCIAL_CREW_CUSTODY_CONFLICT') THEN RAISE EXCEPTION USING ERRCODE='ZXV01',MESSAGE=reason;END IF;$new$),
+ ($old$  WHEN SQLSTATE 'ZXV01' THEN
+   IF NOT event_isolation_enabled THEN RAISE;END IF;$old$,
+ $new$  WHEN SQLSTATE 'ZXV01' THEN
+   IF NOT event_isolation_enabled AND coalesce(reason,'') NOT IN('STORAGE_HANDOFF_REQUIRES_EXCLUSIVE_ATOMIC_BINDING','STORAGE_COMMERCIAL_CREW_CUSTODY_CONFLICT') THEN RAISE;END IF;$new$),
  ($old$    IF delayed_binding_required THEN
      crew_capture:=airlinerra_game.section9_bind_approved_delayed_crew_v1(evt.airline_id,evt.occurrence_id,movement_event_id);$old$,
  $new$    IF storage_binding_required THEN
