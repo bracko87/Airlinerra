@@ -21,10 +21,16 @@ Review only. No approval to install, merge to main, deploy application or activa
 
 ## Production installation checklist
 
+### Recovery update
+
+The operator verified the Pro plan, eight daily physical backups visible, latest `2026-11-30 06:06:10 UTC`, PITR off, scheduled maintenance in progress and an exceeded-usage warning. After maintenance, the database owner must confirm project health and quota headroom, capture a fresh logical backup, and prove recovery on an isolated target with schedulers and external workers disabled. Keep the managed physical backup as the fallback. The logical backup and drill are pending. [Recovery runbook](AIRCRAFT_STORAGE_RECOVERY_RUNBOOK_2026-11-30.md)
+
+The World 1 package is prepared for review with the exact blocked candidate, target identity and atomic acceptance contract. Its guard remains in place. Execution approval, the maintenance window and the cutover backup receipt are pending. [World 1 installation review package](AIRCRAFT_STORAGE_WORLD1_INSTALLATION_REVIEW_2026-11-30.md)
+
 ### Before scheduling
 
 - [ ] Obtain explicit authorization for disabled database installation and independently review a target-specific execution package, with target, operator, immutable input digests and expected grants recorded. The blocked artifact remains a review artifact.
-- [ ] Have the database owner confirm the latest usable backup and, if PITR is enabled, the earliest and latest recovery points and selected pre-install recovery point in UTC. Agree on recovery owner, recovery time and acceptable data loss. Confirm an isolated restore drill and the approach for reconciling unrelated transactions if recovery is needed. This session verified project health and SQL access. The connected tools exposed no managed backup or PITR inventory, so project-specific coverage is unverified. A Supabase restore interrupts access and omits transactions after the restore point. [Supabase Database Backups](https://supabase.com/docs/guides/platform/backups)
+- [ ] Have the database owner verify the managed fallback after maintenance and approve the fresh logical snapshot and isolated restore evidence. Record the selected recovery point in UTC, the recovery owner, measured recovery time, acceptable data loss and the plan for reconciling later transactions. [Supabase Database Backups](https://supabase.com/docs/guides/platform/backups)
 - [ ] Agree on a low-traffic UTC window with database, dispatch and application owners. Freeze concurrent schema and application deployments. Coordinate treatment of the current dispatcher job and other conflicting writers. Drain or explicitly account for each unmatched departure and arrange continuous arrival handling. Allocate time for lock acquisition, post-commit observation and a recovery decision. No window is booked.
 
 ### Inside the authorized transaction
