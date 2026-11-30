@@ -1,17 +1,19 @@
 # Disabled aircraft storage installation plan
 Candidate only. Production deployment and facility activation are not authorized.
 
+The 63-component persistent rehearsal and blocked-candidate verification are complete. Use the [final pre-production review and installation checklist](AIRCRAFT_STORAGE_RELEASE_READINESS_2026-11-28.md) for current evidence, recovery requirements and authorization gates. The 62-component receipts and earlier workflow instructions below record the review history.
+
 ## Verified baseline and revision boundary
 Private rehearsal 46066000877 at 6ca40a133a8984b1a26229550206db2bef6acc02 successfully installed and rolled back 62 components and all candidate data on a schema clone with minimal registry fixture. The subsequent Tarbes dimension restrictions passed isolated regression 46067397627 at f852d2269df836594a4330c097e1207783b5aa25 and were subsequently included in successful private runs 46127961768 and 46151229346. Use exact current manifest blob pins; historical receipts must not be treated as approval for a changed component.
 
 ## Package boundary
-- One atomic transaction, 62 pinned components in manifest order, no automatic COMMIT in review output. No synthetic airport registry inserts in the intended release package.
+- One atomic transaction, 63 pinned components in manifest order. The rollback preview ends in ROLLBACK. The blocked review candidate contains an authorization guard before any installation statement. The intended release package requires existing registry identities.
 - Require exact existing nine registry identities and current source compatibility before any future authorized installation.
 - Nine candidate records and uniform USD 4000/8000/15000 prices; six service proposals; 271 classification proposals. No active billing class assignments, staged operational profiles or final facility reviews.
 - All 18 activation control records present and disabled. Exclude separate read-only preflight and background cron component from the installation payload. No scheduler job creation, commercial runway inventory changes, new airport commercial rights or application deployment.
-- Before authorization: renewed private clone rehearsal, exact output digest and commit pin, manual deployment review, restore/backup procedure and application compatibility assessment. Never convert an arbitrary rollback-only file to COMMIT by text replacement in production.
+- Before authorization: confirm the exact output digest and commit pin from the completed private clone rehearsal, then complete the manual deployment review, restore/backup procedure and application compatibility assessment.
 
-The commercial lock-order revision adds a source-guarded signed movement patch as the 63rd component. The revised rollback-only package assembles and fails closed on missing or changed registry identities and missing source fingerprints on a disposable fixture. The existing receipt describes the 62-component historical package. The revised package has a verified private clone rollback receipt. A matching persistent installation receipt is required before an installation candidate can be prepared.
+The commercial lock-order revision adds a source-guarded signed movement patch as the 63rd component. The revised preview fails closed on missing or changed registry identities and missing source fingerprints. The manifest records matching rollback, persistent installation and blocked-candidate evidence for this revision.
 
 ## Blocked release candidate — 28 November 2026
 Persistent rehearsal 46151229346 committed all 62 ordered components on a disposable schema clone, reconnected and verified disabled states, preserved registry rows and rejected repeat installation. Verified rollback preview SHA-256: 5f49d38e1485c01fa7cfa74819b12a25bdc3b1c8ff089955d3a5ce287a94e706.
@@ -61,4 +63,4 @@ Use the production project's Database Backups and Point in Time screens in read-
 
 Run [46386431561](https://github.com/bracko87/Airlinerra/actions/runs/46386431561) at `1c451d2f207856b22a121022cc751a168731a9d8` verified preview SHA-256 `02757e35a57788b2a22250701c6d2c8bf544f91646253cb3d6e6a7fb09876326`. The private clone matched five source fingerprints. The preview rejected missing and changed registry identities, preserved all nine fixture identities and restored seven schema categories after rollback. The preview asserted all 18 release controls were disabled. The run stopped at the receipt gate before the persistent stage.
 
-The rollback receipt is now registered. Manually dispatch **Airlinerra private schema-only baseline and restore gate** on `feature/aircraft-leasing-billing-review` with `storage_schema_rehearsal=true`. The workflow rebuilds the preview, checks the exact digest and requires its disposable-session witness before committing. It then reconnects to verify disabled controls and registry preservation and rejects duplicate installation. The historical persistent receipt covers the 62-component package. Generation of a blocked installation candidate requires a matching persistent receipt for the 63-component revision.
+The matching persistent run completed at `83b1ee770d6f441069c264620d3dd2402bd87fdd` and verified persistence, disabled controls, registry preservation and duplicate-installation refusal. The generated 63-component candidate was independently hashed and rejected by the authorization guard on disposable PostgreSQL. [Persistent rehearsal](https://github.com/bracko87/Airlinerra/actions/runs/46394773614)
