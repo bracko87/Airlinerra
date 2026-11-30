@@ -1,11 +1,11 @@
-# Aircraft storage release readiness — 28 November 2026
+# Aircraft storage release readiness — 30 November 2026
 
 Review only. No approval to install, merge to main, deploy application or activate storage.
 
 ## Verified evidence
-- Private persistent installation: run 46151229346 at b50721fbca7361801c06352fc45c44486817a558, all 62 components installed in a disposable schema clone, minimal local airport identity fixtures, 18 disabled control records, repeat installation refused and persisted fingerprint unchanged.
-- Verified rollback preview SHA-256: 5f49d38e1485c01fa7cfa74819b12a25bdc3b1c8ff089955d3a5ce287a94e706.
-- Blocked installation candidate SHA-256: 3e9e6fa6e17f0036f3e2beb5ce1eb9d5683d2d9447d4241018386c554e40edec. Actual refusal before installation verified again in run 46154422547.
+- The persistent rehearsal installed all 63 components on a disposable schema clone at commit `83b1ee770d6f441069c264620d3dd2402bd87fdd`. A fresh connection confirmed persistence and all 18 disabled controls. The registry was preserved and a repeat installation was refused without structural drift. [GitHub Actions run 46394773614](https://github.com/bracko87/Airlinerra/actions/runs/46394773614)
+- The locally assembled rollback preview matched SHA-256 `02757e35a57788b2a22250701c6d2c8bf544f91646253cb3d6e6a7fb09876326`. The existing candidate script generated a blocked SQL artifact with SHA-256 `cf16977286859b0037c17d20e1855ce877046d56981d570c8b720dd19ff48eec`, independently checked from the file bytes.
+- On disposable local PostgreSQL 17, the exact candidate raised `STORAGE_PRODUCTION_INSTALLATION_NOT_AUTHORIZED` and `psql` exited with code 3 before any installation component or final commit. A fresh connection showed identical schema and relation fingerprints.
 - Synchronized review commit 84f7d9c84147f136cb13e34ad6d45624aac7c1d1 includes main 63a904b329e56094f7c5424ae8dde10a8a3f51a0. Eight workflow runs successful. Route planner suite 661/661, application build successful, both factory lease budget tests passed. Other runs: 46154422548, 46154422589, 46154422568, 46154422590, 46154422640, 46154422572, 46154419157.
 - No production data copied into the disposable clone except separately recorded minimal public airport identity fixtures.
 

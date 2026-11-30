@@ -350,6 +350,24 @@
     "limitations": "No commit-mode installation or live-data migration verified. No facility or billing class activation, commercial runway correction, application deployment or production scheduler authorized."
   },
   "lastSuccessfulPersistentInstallation": {
+    "runId": 46394773614,
+    "commit": "83b1ee770d6f441069c264620d3dd2402bd87fdd",
+    "verifiedPreviewSha256": "02757e35a57788b2a22250701c6d2c8bf544f91646253cb3d6e6a7fb09876326",
+    "components": 63,
+    "airportCandidates": 9,
+    "serviceCandidates": 6,
+    "billingProposals": 271,
+    "disabledControlRecords": 18,
+    "committedOnDisposableClone": true,
+    "persistedAcrossConnections": true,
+    "registryPreserved": true,
+    "repeatInstallationRejected": true,
+    "repeatStructuralFingerprintUnchanged": true,
+    "productionAuthorized": false,
+    "scope": "disposable_schema_clone_minimal_local_registry_fixture",
+    "limitations": "No production migration generated or live-data installation verified. No airport operational approvals, billing class activation, scheduler installation, application deployment or production writes authorized."
+  },
+  "historicalPersistentInstallation62": {
     "runId": 46151229346,
     "commit": "b50721fbca7361801c06352fc45c44486817a558",
     "verifiedPreviewSha256": "5f49d38e1485c01fa7cfa74819b12a25bdc3b1c8ff089955d3a5ce287a94e706",
@@ -366,11 +384,27 @@
     "scope": "disposable_schema_clone_minimal_local_registry_fixture",
     "limitations": "No production migration generated or live-data installation verified. No airport operational approvals, billing class activation, scheduler installation, application deployment or production writes authorized."
   },
-  "blockedInstallationCandidateEvidence": {
+  "historicalBlockedInstallationCandidate62": {
     "runId": 46154422547,
     "commit": "84f7d9c84147f136cb13e34ad6d45624aac7c1d1",
     "sha256": "3e9e6fa6e17f0036f3e2beb5ce1eb9d5683d2d9447d4241018386c554e40edec",
     "executionRejected": true,
+    "productionAuthorized": false
+  },
+  "blockedInstallationCandidateEvidence": {
+    "persistentInstallationRun": 46394773614,
+    "sourceCommit": "83b1ee770d6f441069c264620d3dd2402bd87fdd",
+    "components": 63,
+    "verifiedPreviewSha256": "02757e35a57788b2a22250701c6d2c8bf544f91646253cb3d6e6a7fb09876326",
+    "installationBodySha256": "76ec83c45951a02e3d4ae887a312c28d9cb336a83982cf802d6104b325b4eb97",
+    "sha256": "cf16977286859b0037c17d20e1855ce877046d56981d570c8b720dd19ff48eec",
+    "verificationEnvironment": "disposable local PostgreSQL 17",
+    "executionRejected": true,
+    "psqlExitCode": 3,
+    "guardError": "STORAGE_PRODUCTION_INSTALLATION_NOT_AUTHORIZED",
+    "installationBodyReached": false,
+    "commitReached": false,
+    "schemaAndRelationFingerprintsUnchanged": true,
     "productionAuthorized": false
   },
   "combinedApplicationReview": {
@@ -393,7 +427,7 @@
     "productionAuthorized": false,
     "scope": "automated_regression_and_build_not_live_deployment"
   },
-  "currentInstallationReviewStatus": "rollback_verified_persistent_rehearsal_pending",
+  "currentInstallationReviewStatus": "persistent_rehearsal_and_candidate_guard_verified_production_blocked",
   "commercialMovementLockReview": {
     "baselineCommit": "6f4fec560565b9666e919bd9c3753f84facc692f",
     "database": "PostgreSQL 17.12 disposable loopback fixture",
@@ -411,7 +445,7 @@
     "rejectedMissingSourceFingerprints": true,
     "rejectedHistoricalReceipts": true,
     "privateCloneRollbackVerified": true,
-    "privateClonePersistentInstallationVerified": false,
+    "privateClonePersistentInstallationVerified": true,
     "productionAuthorized": false,
     "storageBillingSqlPassed": true,
     "pgCronVerifiedLocally": false
@@ -433,13 +467,15 @@
       "storage_schema_rehearsal": true
     },
     "requiredSecretName": "AIRLINERRA_SCHEMA_READONLY_URL",
-    "status": "ready_for_manual_persistent_rehearsal_dispatch",
+    "status": "persistent_rehearsal_verified",
     "privateCloneRollbackVerified": true,
-    "privateClonePersistentInstallationVerified": false,
+    "privateClonePersistentInstallationVerified": true,
     "productionBackupAndPitrVerified": false,
     "productionAuthorized": false,
     "rollbackRun": 46386431561,
-    "rollbackCommit": "1c451d2f207856b22a121022cc751a168731a9d8"
+    "rollbackCommit": "1c451d2f207856b22a121022cc751a168731a9d8",
+    "persistentRun": 46394773614,
+    "persistentCommit": "83b1ee770d6f441069c264620d3dd2402bd87fdd"
   },
   "historicalInstallationPreview62": {
     "runId": 46127961768,
