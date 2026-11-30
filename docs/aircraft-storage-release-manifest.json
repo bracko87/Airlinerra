@@ -331,10 +331,10 @@
     "commit": "84f7d9c84147f136cb13e34ad6d45624aac7c1d1"
   },
   "lastSuccessfulInstallationPreview": {
-    "runId": 46127961768,
-    "commit": "f28aa09d92b1e36c9dc146620adbb6f67deae8ac",
-    "sha256": "5f49d38e1485c01fa7cfa74819b12a25bdc3b1c8ff089955d3a5ce287a94e706",
-    "components": 62,
+    "runId": 46386431561,
+    "commit": "1c451d2f207856b22a121022cc751a168731a9d8",
+    "sha256": "02757e35a57788b2a22250701c6d2c8bf544f91646253cb3d6e6a7fb09876326",
+    "components": 63,
     "airportCandidates": 9,
     "serviceCandidates": 6,
     "billingProposals": 271,
@@ -393,7 +393,7 @@
     "productionAuthorized": false,
     "scope": "automated_regression_and_build_not_live_deployment"
   },
-  "currentInstallationReviewStatus": "commercial_lock_revision_requires_new_preview_and_persistent_receipts",
+  "currentInstallationReviewStatus": "rollback_verified_persistent_rehearsal_pending",
   "commercialMovementLockReview": {
     "baselineCommit": "6f4fec560565b9666e919bd9c3753f84facc692f",
     "database": "PostgreSQL 17.12 disposable loopback fixture",
@@ -410,7 +410,7 @@
     "rejectedMissingOrChangedRegistry": true,
     "rejectedMissingSourceFingerprints": true,
     "rejectedHistoricalReceipts": true,
-    "privateCloneRollbackVerified": false,
+    "privateCloneRollbackVerified": true,
     "privateClonePersistentInstallationVerified": false,
     "productionAuthorized": false,
     "storageBillingSqlPassed": true,
@@ -433,10 +433,31 @@
       "storage_schema_rehearsal": true
     },
     "requiredSecretName": "AIRLINERRA_SCHEMA_READONLY_URL",
-    "status": "blocked_workflow_dispatch_unavailable",
-    "privateCloneRollbackVerified": false,
+    "status": "ready_for_manual_persistent_rehearsal_dispatch",
+    "privateCloneRollbackVerified": true,
     "privateClonePersistentInstallationVerified": false,
     "productionBackupAndPitrVerified": false,
-    "productionAuthorized": false
+    "productionAuthorized": false,
+    "rollbackRun": 46386431561,
+    "rollbackCommit": "1c451d2f207856b22a121022cc751a168731a9d8"
+  },
+  "historicalInstallationPreview62": {
+    "runId": 46127961768,
+    "commit": "f28aa09d92b1e36c9dc146620adbb6f67deae8ac",
+    "sha256": "5f49d38e1485c01fa7cfa74819b12a25bdc3b1c8ff089955d3a5ce287a94e706",
+    "components": 62,
+    "airportCandidates": 9,
+    "serviceCandidates": 6,
+    "billingProposals": 271,
+    "sourceFingerprints": 5,
+    "disabledControlRecords": 18,
+    "restoredSchemaCategories": 7,
+    "missingIdentityRejected": true,
+    "changedIdentityRejected": true,
+    "registryPreserved": true,
+    "fixturesRemoved": true,
+    "productionAuthorized": false,
+    "scope": "rollback_only_existing_registry_preview_on_private_schema_clone_with_minimal_local_fixture",
+    "limitations": "No commit-mode installation or live-data migration verified. No facility or billing class activation, commercial runway correction, application deployment or production scheduler authorized."
   }
 }

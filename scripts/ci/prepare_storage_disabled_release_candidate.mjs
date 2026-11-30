@@ -18,7 +18,9 @@ assert.equal(persistent.persistedAcrossConnections,true);
 assert.equal(persistent.repeatInstallationRejected,true);
 assert.equal(persistent.registryPreserved,true);
 assert.equal(persistent.repeatStructuralFingerprintUnchanged,true);
-assert.equal(persistent.components,62);
+const componentCount=manifest.groups.reduce((count,group)=>count+group.components.length,0);
+assert.equal(preview.components,componentCount);
+assert.equal(persistent.components,componentCount);
 assert.equal(persistent.disabledControlRecords,18);
 assert.equal(persistent.verifiedPreviewSha256,preview.sha256);
 const digest=b=>createHash('sha256').update(b).digest('hex');
@@ -43,7 +45,7 @@ assert.equal(output.match(/^ROLLBACK;$/gm)?.length??0,0);
 const receipt={status:'blocked_pending_explicit_production_installation_authorization',productionAuthorized:false,
  persistentInstallationRun:persistent.runId,persistentInstallationCommit:persistent.commit,
  verifiedPreviewSha256:preview.sha256,installationBodySha256:digest(body),blockedCandidateSha256:digest(output),
- components:62,airportCandidates:9,serviceCandidates:6,billingProposals:271,disabledControlRecords:18,
+ components:componentCount,airportCandidates:9,serviceCandidates:6,billingProposals:271,disabledControlRecords:18,
  excludes:['synthetic_registry_inserts','commercial_runway_correction','facility_approval','billing_class_activation','scheduler_installation','application_deployment'],
  execution:'none',next:'Separate authorization and reviewed production execution boundary required; do not remove the block manually.'};
 writeFileSync(candidatePath,output,{mode:0o600,flag:'wx'});

@@ -282,16 +282,24 @@ jobs:
             fi
             test ! -e "$preview_tmp/rejected.sql"
             echo 'PASS exact verified preview preparation and modified input rejection'
-            node scripts/ci/prepare_storage_disabled_release_candidate.mjs "$preview_tmp/preview.sql" "$preview_tmp/candidate.sql" "$preview_tmp/candidate.json"
-            if node scripts/ci/prepare_storage_disabled_release_candidate.mjs "$preview_tmp/changed.sql" "$preview_tmp/rejected-candidate.sql" "$preview_tmp/rejected-candidate.json"; then
-              echo 'BLOCKED: changed production candidate input accepted'; exit 1
+            persistent_digest="$(node -p "require('./docs/aircraft-storage-release-manifest.json').lastSuccessfulPersistentInstallation.verifiedPreviewSha256")"
+            if [[ "$actual_digest" == "$persistent_digest" ]]; then
+              node scripts/ci/prepare_storage_disabled_release_candidate.mjs "$preview_tmp/preview.sql" "$preview_tmp/candidate.sql" "$preview_tmp/candidate.json"
+              if node scripts/ci/prepare_storage_disabled_release_candidate.mjs "$preview_tmp/changed.sql" "$preview_tmp/rejected-candidate.sql" "$preview_tmp/rejected-candidate.json"; then
+                echo 'BLOCKED: changed production candidate input accepted'; exit 1
+              fi
+              test ! -e "$preview_tmp/rejected-candidate.sql"
+              if psql -h localhost -U postgres -d review -X -v ON_ERROR_STOP=1 -f "$preview_tmp/candidate.sql" >"$preview_tmp/blocked-candidate.log" 2>&1; then
+                echo 'BLOCKED: unauthorized candidate executed'; exit 1
+              fi
+              grep -q 'STORAGE_PRODUCTION_INSTALLATION_NOT_AUTHORIZED' "$preview_tmp/blocked-candidate.log"
+              echo 'PASS blocked production candidate rejects execution before installation'
+            else
+              if node scripts/ci/prepare_storage_disabled_release_candidate.mjs "$preview_tmp/preview.sql" "$preview_tmp/stale-candidate.sql" "$preview_tmp/stale-candidate.json"; then exit 1; fi
+              test ! -e "$preview_tmp/stale-candidate.sql"
+              test ! -e "$preview_tmp/stale-candidate.json"
+              echo 'PASS rollback-only receipt unlocks disposable rehearsal and rejects candidate generation with stale persistent evidence'
             fi
-            test ! -e "$preview_tmp/rejected-candidate.sql"
-            if psql -h localhost -U postgres -d review -X -v ON_ERROR_STOP=1 -f "$preview_tmp/candidate.sql" >"$preview_tmp/blocked-candidate.log" 2>&1; then
-              echo 'BLOCKED: unauthorized candidate executed'; exit 1
-            fi
-            grep -q 'STORAGE_PRODUCTION_INSTALLATION_NOT_AUTHORIZED' "$preview_tmp/blocked-candidate.log"
-            echo 'PASS blocked production candidate rejects execution before installation'
 
           else
             echo 'RELEASE BLOCKED: changed preview requires renewed private rehearsal; historical candidate not regenerated.'
