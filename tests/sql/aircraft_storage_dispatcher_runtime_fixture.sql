@@ -27,8 +27,8 @@ CREATE TABLE airlinerra_game.airline_aircraft_inventory(id uuid,airline_id uuid,
 INSERT INTO airlinerra_game.airline_aircraft_inventory SELECT aircraft_inventory_id,airline_id,'in_service','owned',1 FROM airlinerra_game.section9_dated_flight_occurrences_v1;
 CREATE TABLE airlinerra.aircraft_catalog_configuration_inventory(configuration_id bigint,use_type text);
 INSERT INTO airlinerra.aircraft_catalog_configuration_inventory VALUES(1,'passenger');
-CREATE TABLE airlinerra_game.airlines(id uuid,owner_player_id uuid,home_airport_key text);
-INSERT INTO airlinerra_game.airlines SELECT airline_id,'10000000-0000-4000-8000-000000000005','AAA' FROM airlinerra_game.section9_dated_flight_occurrences_v1;
+CREATE TABLE airlinerra_game.airlines(id uuid,owner_player_id uuid,home_airport_key text,world_id smallint NOT NULL DEFAULT 1);
+INSERT INTO airlinerra_game.airlines(id,owner_player_id,home_airport_key) SELECT airline_id,'10000000-0000-4000-8000-000000000005','AAA' FROM airlinerra_game.section9_dated_flight_occurrences_v1;
 CREATE TABLE airlinerra_game.airport_reference_profiles(world_id int,airport_key text,country_iso text);
 INSERT INTO airlinerra_game.airport_reference_profiles VALUES(1,'AAA','DE'),(1,'BBB','DE');
 CREATE TABLE airlinerra_game.section9_occurrence_capacity_inventory_v1(physical_flight_id text,passenger_capacity int,passengers_held int,schedule_version int,commercial_version int,departure_utc timestamptz,arrival_utc timestamptz);

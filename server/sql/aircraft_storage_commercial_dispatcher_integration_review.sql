@@ -11,6 +11,12 @@ BEGIN
  ($old$event_error_code text;event_error_message text;event_block_key text;atomic_event_rollbacks integer:=0;$old$,
  $new$event_error_code text;event_error_message text;event_block_key text;atomic_event_rollbacks integer:=0;
  storage_binding_required boolean;storage_handoff_check jsonb;$new$),
+ ($old$  BEGIN
+  -- All preflight side effects, signed movements, fuel receipts and crew$old$,
+ $new$  BEGIN
+  -- Booking and crew plan writers lock the airline before aircraft or fuel.
+  PERFORM 1 FROM airlinerra_game.airlines WHERE id=evt.airline_id AND world_id=1 FOR UPDATE;
+  -- All preflight side effects, signed movements, fuel receipts and crew$new$),
  ($old$  -- Fuel must already exist on this exact game aircraft, at this$old$,
  $new$  -- In legacy non-atomic mode no storage handoff or custody conflict
   -- may reach the fuel writer. Repeat the check at the final preflight.

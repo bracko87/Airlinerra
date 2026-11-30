@@ -44,7 +44,7 @@ BEGIN
  j:=airlinerra_game.storage_commercial_handoff_dispatch_check_v1(NEW.airline_id,NEW.flight_occurrence_id);
  IF j->>'allowed' IS NOT DISTINCT FROM 'true' THEN RETURN NEW;END IF;
  IF j->>'status' IS DISTINCT FROM 'storage_handoff_dispatch_integration_required'
- OR NOT EXISTS(SELECT 1 FROM airlinerra_game.storage_commercial_binding_release_v1 WHERE world_id=1 AND enabled)
+ OR NOT EXISTS(SELECT 1 FROM airlinerra_game.storage_commercial_binding_release_v1 WHERE world_id=1 AND enabled FOR SHARE)
  OR NOT EXISTS(SELECT 1 FROM airlinerra_game.storage_crew_plan_handoff_release_v1 WHERE world_id=1 AND enabled)
  OR NOT EXISTS(SELECT 1 FROM airlinerra_game.section9_crew_movement_capture_release_v1 WHERE world_id=1 AND capture_enabled)
  THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='STORAGE_COMMERCIAL_HANDOFF_DISPATCH_BLOCKED';END IF;
@@ -99,7 +99,7 @@ BEGIN
  SELECT * INTO e FROM airlinerra_game.storage_commercial_departure_crew_evidence_v1 WHERE departure_event_id=p_event AND airline_id=p_airline AND physical_flight_id=p_physical;
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='23514',MESSAGE='STORAGE_COMMERCIAL_DEPARTURE_EVIDENCE_MISSING';END IF;
  IF airlinerra_game.storage_commercial_departure_binding_exact_v1(p_event) THEN RETURN jsonb_build_object('status','crew_departure_already_bound','replayed',true);END IF;
- IF NOT EXISTS(SELECT 1 FROM airlinerra_game.storage_commercial_binding_release_v1 WHERE world_id=1 AND enabled)
+ IF NOT EXISTS(SELECT 1 FROM airlinerra_game.storage_commercial_binding_release_v1 WHERE world_id=1 AND enabled FOR SHARE)
  OR NOT EXISTS(SELECT 1 FROM airlinerra_game.storage_crew_plan_handoff_release_v1 WHERE world_id=1 AND enabled)
  OR NOT EXISTS(SELECT 1 FROM airlinerra_game.section9_crew_movement_capture_release_v1 WHERE world_id=1 AND capture_enabled)
  OR airlinerra_game.storage_commercial_normalized_duties_v1(e.airline_id,e.plan_id,e.occurrence_id) IS DISTINCT FROM e.normalized_duties

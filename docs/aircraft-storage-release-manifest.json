@@ -182,7 +182,7 @@
         },
         {
           "path": "server/sql/aircraft_storage_crew_bound_booking_review.sql",
-          "gitBlobSha": "8218678170c5bcfc724dfccbf501e19f50bb5300"
+          "gitBlobSha": "5db41f3845641576a30577d4f6060cf31abdfc1c"
         },
         {
           "path": "server/sql/aircraft_storage_crew_departure_validation_review.sql",
@@ -251,7 +251,7 @@
         },
         {
           "path": "server/sql/aircraft_storage_commercial_binding_review.sql",
-          "gitBlobSha": "e4ec1d3f2a62df73b39937cc20d35e92c0712a69"
+          "gitBlobSha": "61730d8969c5ff25587afe36375cf429453ea461"
         },
         {
           "path": "server/sql/aircraft_storage_commercial_plan_retirement_review.sql",
@@ -274,8 +274,12 @@
           "gitBlobSha": "7a6372bbc734a8d7d1f797aa9a7ae80861882320"
         },
         {
+          "path": "server/sql/aircraft_storage_commercial_movement_lock_review.sql",
+          "gitBlobSha": "2ad7e57271c7666a5ae608faa2ce4c2769c9033c"
+        },
+        {
           "path": "server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql",
-          "gitBlobSha": "dd96c503e47909be9e7676f0fee5204392f7cff7"
+          "gitBlobSha": "7e4ea34c437b297a47ff23908be3f29f633b0e81"
         }
       ]
     }
@@ -389,5 +393,27 @@
     "productionAuthorized": false,
     "scope": "automated_regression_and_build_not_live_deployment"
   },
-  "currentInstallationReviewStatus": "dispatcher_revision_requires_new_preview_and_persistent_receipts"
+  "currentInstallationReviewStatus": "commercial_lock_revision_requires_new_preview_and_persistent_receipts",
+  "commercialMovementLockReview": {
+    "baselineCommit": "6f4fec560565b9666e919bd9c3753f84facc692f",
+    "database": "PostgreSQL 17.12 disposable loopback fixture",
+    "dispatcherDepartureScenariosPassed": 11,
+    "ordinaryDisabledDepartureAndArrivalPassed": true,
+    "custodyAndHandoffProtectionPassed": true,
+    "bookingActivationAndDeactivationConcurrencyPassed": true,
+    "movementRollbackPassed": true,
+    "leasingBillingPassed": true,
+    "crewReservationAndBookingPassed": true,
+    "reapplicationGuardPassed": true,
+    "previewAssemblySha256": "02757e35a57788b2a22250701c6d2c8bf544f91646253cb3d6e6a7fb09876326",
+    "previewComponents": 63,
+    "rejectedMissingOrChangedRegistry": true,
+    "rejectedMissingSourceFingerprints": true,
+    "rejectedHistoricalReceipts": true,
+    "privateCloneRollbackVerified": false,
+    "privateClonePersistentInstallationVerified": false,
+    "productionAuthorized": false,
+    "storageBillingSqlPassed": true,
+    "pgCronVerifiedLocally": false
+  }
 }

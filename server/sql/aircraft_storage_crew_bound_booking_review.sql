@@ -10,7 +10,7 @@ ALTER TABLE airlinerra_game.aircraft_storage_crew_booking_release_v1 ENABLE ROW 
 REVOKE ALL ON airlinerra_game.aircraft_storage_crew_booking_release_v1 FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION airlinerra_game.confirm_crew_bound_storage_booking_v1(p_player uuid,p_airline uuid,p_aircraft uuid,p_purpose text,p_destination text,p_departure timestamptz,p_expected_cost numeric,p_request_key uuid)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
-DECLARE q jsonb;j jsonb;old record;r record;rid uuid;crew_count int;expected_count int;now_utc timestamptz;stage text;
+DECLARE q jsonb;j jsonb;old record;r record;rid uuid;crew_count int;expected_count int;now_utc timestamptz;stage text;release_enabled boolean;
 BEGIN
  IF current_user IS DISTINCT FROM 'postgres' THEN RAISE EXCEPTION USING ERRCODE='42501';END IF;
  PERFORM 1 FROM airlinerra_game.airlines a JOIN airlinerra_game.world_memberships w ON w.world_id=1 AND w.player_id=p_player AND w.state='active'
@@ -23,7 +23,9 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM airlinerra_game.aircraft_storage_crew_reservations_v1 WHERE request_id=old.id AND airline_id=p_airline) THEN RETURN jsonb_build_object('status','storage_crew_booking_not_confirmed','booked',false);END IF;
   RETURN airlinerra_game.confirm_owned_aircraft_storage_booking_v1(p_player,p_airline,p_aircraft,p_purpose,p_destination,p_departure,p_expected_cost,p_request_key);
  END IF;
- IF NOT EXISTS(SELECT 1 FROM airlinerra_game.aircraft_storage_crew_booking_release_v1 WHERE world_id=1 AND enabled) THEN RETURN jsonb_build_object('status','storage_crew_booking_not_released','booked',false);END IF;
+ -- Serialize fresh booking decisions with a switch change in either direction.
+ SELECT enabled INTO release_enabled FROM airlinerra_game.aircraft_storage_crew_booking_release_v1 WHERE world_id=1 FOR SHARE;
+ IF release_enabled IS DISTINCT FROM true THEN RETURN jsonb_build_object('status','storage_crew_booking_not_released','booked',false);END IF;
  q:=airlinerra_game.owned_aircraft_storage_crew_candidates_v1(p_player,p_airline,p_aircraft,p_purpose,p_destination,p_departure);
  IF q->>'status' IS DISTINCT FROM 'storage_crew_candidates_found' THEN RETURN jsonb_build_object('status',coalesce(q->>'status','storage_crew_unavailable'),'booked',false);END IF;
  IF jsonb_array_length(q->'candidateCaptains') IS DISTINCT FROM (q->>'captainsRequired')::int OR jsonb_array_length(q->'candidateFirstOfficers') IS DISTINCT FROM (q->>'firstOfficersRequired')::int OR jsonb_array_length(q->'candidateCabinCrew') IS DISTINCT FROM (q->>'minimumCabinCrew')::int THEN RETURN jsonb_build_object('status','storage_crew_count_mismatch','booked',false);END IF;
