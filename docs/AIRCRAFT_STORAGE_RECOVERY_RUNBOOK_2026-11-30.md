@@ -1,6 +1,6 @@
 # Airlinerra World 1 recovery without PITR
 
-The operator reported a Supabase Pro project with eight visible daily physical backups, latest `2026-11-30 06:06:10 UTC`, PITR off, scheduled maintenance in progress, and an exceeded-usage warning. Recheck this evidence after maintenance. Keep the physical backups as the managed fallback and use a fresh, verified logical snapshot as the pre-install recovery point. This procedure awaits a drill with production data.
+The operator reported a Supabase Pro project with eight visible daily physical backups, latest `2026-11-30 06:06:10 UTC`, PITR off, scheduled maintenance in progress, and an exceeded-usage warning. Recheck this evidence after maintenance. Keep the physical backups as the managed fallback and use a fresh, verified logical snapshot as the pre-install recovery point. The synthetic Windows drill passed. Independent copy recovery and a drill with production data are pending.
 
 ## After maintenance
 
@@ -55,7 +55,15 @@ Get-FileHash -LiteralPath $archive -Algorithm SHA256
 
 Compare the catalogue to the expected schemas and critical tables. In a private manifest record the project, database, snapshot UTC, tool and server versions, exit codes, expected omissions, file sizes and SHA-256 hashes. Verify the secondary copy after retrieval and rehash before restoring. Hash and TOC checks establish byte integrity and readable metadata. A successful restore is required to establish recoverability.
 
+## Verify independent encrypted recovery
+
+1. Select a second approved storage location with a separate failure boundary from the workstation. Use an encrypted container or approved encrypted backup store. Keep the recovery key or certificate and its unlock material in separately controlled escrow. Workstation EFS alone depends on the local key and user profile.
+2. Use the retained synthetic archive for the first independent verification. Place the encrypted copy and the private trusted hash manifest in their approved locations. Have a designated recovery operator retrieve and decrypt the copy on the isolated target using escrow, without access to the source workstation, its Windows profile or original archive. Write decrypted data only to the isolated target's restricted encrypted working volume.
+3. Compare the decrypted archive SHA-256 with the trusted manifest, require `pg_restore --list` to succeed, then restore the selected entries and run the nine reconciliation checks. Record the custodian, retrieval and restore times, coverage, and pass or fail privately. Repeat verification for the selected cutover archive. The same-workstation copy matched in the synthetic test. Independent storage, escrow access and decryption on a separate target remain unverified.
+
 ## Restore only on an isolated target
+
+Before accepting the VM, confirm an encrypted scratch volume with measured capacity for the archive, restored database, temporary data, WAL and logs. The Windows host had 76.2 GiB free for a reported 2,235 MB source. Measure capacity inside the VM separately. Verify PostgreSQL major and build, required Supabase extensions and inert prerequisites before disconnecting it. Verify that virtual adapters are disconnected or otherwise deny external traffic, with production routes absent. Verify loopback-only listening, empty scheduler preload, zero logical replication workers, and no production credentials, external workers or runnable jobs. Record the evidence before importing recovery data. Only the synthetic loopback cluster controls were verified. Hyper-V inventory was unavailable to the current account, so no offline VM has been confirmed.
 
 1. Prepare an ephemeral Windows VM with the PostgreSQL 17 tools and compatible Supabase dependencies installed before going offline. Before importing any bytes, disconnect external ingress and egress, including production routes. Keep application processes, queues, workers, webhooks, auth callbacks, Edge Functions and replication disconnected. Use a fresh loopback cluster with scheduler preload off and a drill-only password. Independently confirm the scratch endpoint, database, role and network isolation.
 2. Privately inspect the TOC and restore statements. Create an allowlisted TOC in original dependency order, commenting out excluded lines. Exclude scheduler job rows, outbound integrations, foreign servers and user mappings, subscriptions, publications, webhook/event triggers and secret payloads where feasible. Prepare inert extensions or prerequisite schemas and local NOLOGIN role stubs as needed. Record omissions and their consequences. If a critical dependency is missing, use a reviewed inert substitute or mark the drill incomplete.
@@ -75,7 +83,7 @@ $data = Join-Path $drill 'pgdata'
 $port = 55439
 & "$pg\initdb.exe" -D $data -U drill_admin -A scram-sha-256 -W --encoding=UTF8
 if ($LASTEXITCODE -ne 0) { throw 'Scratch cluster initialization failed.' }
-$options = "-h 127.0.0.1 -p $port -c shared_preload_libraries='' -c max_logical_replication_workers=0"
+$options = "-h 127.0.0.1 -p $port -c max_logical_replication_workers=0"
 & "$pg\pg_ctl.exe" start -D $data -l (Join-Path $drill 'postgres.log') -o $options -w -t 20
 if ($LASTEXITCODE -ne 0) { throw 'Scratch cluster did not start.' }
 $local = @('-h','127.0.0.1','-p',"$port",'-U','drill_admin','-W')
@@ -85,6 +93,8 @@ $check = "SELECT (current_database()='airlinerra_recovery_drill' AND current_use
 $identity = & "$pg\psql.exe" @local -X -v ON_ERROR_STOP=1 -Atq -d airlinerra_recovery_drill -c $check
 if ($LASTEXITCODE -ne 0 -or $identity -ne '1') { throw 'Scratch target verification failed.' }
 ```
+
+A fresh standalone cluster leaves `shared_preload_libraries` empty. With a prepared scratch cluster, set `shared_preload_libraries = ''` in its `postgresql.conf` before startup and keep the identity check. Windows `pg_ctl` passes the single quotes in `-c shared_preload_libraries=''` as part of the library name, which prevents startup.
 
 After the TOC review and any prerequisites, continue in the same scratch session:
 
@@ -100,6 +110,22 @@ if ($LASTEXITCODE -ne 0) { throw 'Restore failed. Review the private log.' }
 ```
 
 In the last session, run `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;`, perform the baseline and scheduler comparisons, then run `ROLLBACK;` and `\q`. After recording the evidence, stop the scratch cluster with `& "$pg\pg_ctl.exe" stop -D $data -m fast -w -t 20`.
+
+## Recorded synthetic recovery results
+
+The 30 November 2026 Windows test used PostgreSQL 17.12 and two disposable loopback clusters. It exported a repeatable-read read-only snapshot, produced a custom dump, verified a readable archive catalogue and matching copied SHA-256, then restored the reviewed entries atomically. The target excluded the fixture scheduler job and had no subscriptions. All nine outputs below matched the source snapshot exactly. Both clusters stopped after the test. The archive and detailed evidence remain in private EFS storage outside Git.
+
+| Check | Matching synthetic result |
+| --- | --- |
+| Aircraft catalogue | 1 row, digest `5f42da2cf4449e6cecd46602414ea93d` |
+| Aircraft inventory | 1 row, digest `92d2cb976a3f58a3a44abe37b5aff2e1` |
+| Airport registry | 2 rows, digest `1a8c26bf9533f0a99b885e0af1d1a2ec` |
+| Crew bindings | 1 row, digest `4dc58c2206f3921aa8e99f75831b1ef5` |
+| Flight movements | 2 rows, digest `89affb1c8bf3c56d01b84b1c126f1019` |
+| Financial ledger | 2 rows, digest `f189ddb07cf5acbe8f2254ece339b827` |
+| CASH ledger entries | 1 row, net USD 12,000.12 |
+| EXPENSE ledger entries | 1 row, net USD −430.28 |
+| Cross-table checks | 0 unmapped aircraft, 0 unpaired arrivals, 0 unpaired departures, 0 crew bindings without a matching departure |
 
 ## Recovery limits
 

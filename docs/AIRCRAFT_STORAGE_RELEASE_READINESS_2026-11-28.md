@@ -25,6 +25,8 @@ Review only. No approval to install, merge to main, deploy application or activa
 
 The operator verified the Pro plan, eight daily physical backups visible, latest `2026-11-30 06:06:10 UTC`, PITR off, scheduled maintenance in progress and an exceeded-usage warning. After maintenance, the database owner must confirm project health and quota headroom, capture a fresh logical backup, and prove recovery on an isolated target with schedulers and external workers disabled. Keep the managed physical backup as the fallback. The logical backup and drill are pending. [Recovery runbook](AIRCRAFT_STORAGE_RECOVERY_RUNBOOK_2026-11-30.md)
 
+The Windows PostgreSQL 17.12 synthetic test passed the snapshot, archive copy, transactional restore, scheduler exclusion and all nine reconciliation checks. The runbook records the tested startup command. Confirm the offline VM, independent encrypted copy and escrow recovery before using production data. The synthetic test used two loopback clusters on one workstation. [Synthetic results and independent recovery procedure](AIRCRAFT_STORAGE_RECOVERY_RUNBOOK_2026-11-30.md#recorded-synthetic-recovery-results)
+
 The World 1 package is prepared for review with the exact blocked candidate, target identity and atomic acceptance contract. Its guard remains in place. Execution approval, the maintenance window and the cutover backup receipt are pending. [World 1 installation review package](AIRCRAFT_STORAGE_WORLD1_INSTALLATION_REVIEW_2026-11-30.md)
 
 ### Before scheduling
