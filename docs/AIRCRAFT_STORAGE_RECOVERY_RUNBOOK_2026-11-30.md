@@ -1,6 +1,6 @@
 # Airlinerra World 1 recovery without PITR
 
-The operator reported a Supabase Pro project with eight visible daily physical backups, latest `2026-11-30 06:06:10 UTC`, PITR off, scheduled maintenance in progress, and an exceeded-usage warning. Recheck this evidence after maintenance. Keep the physical backups as the managed fallback and use a fresh, verified logical snapshot as the pre-install recovery point. The synthetic Windows drill passed. Independent copy recovery and a drill with production data are pending.
+The operator reported a Supabase Pro project with eight visible daily physical backups, latest `2026-11-30 06:06:10 UTC`, PITR off, scheduled maintenance in progress, and an exceeded-usage warning. Recheck this evidence after maintenance. Keep the physical backups as the managed fallback and use a fresh, verified logical snapshot as the pre-install recovery point. The Windows and offline Ubuntu synthetic drills passed. Independent media and escrow recovery and a drill with production data are pending.
 
 ## After maintenance
 
@@ -25,10 +25,13 @@ In that session run:
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SELECT current_database(), current_user, current_setting('server_version'),
        current_setting('transaction_read_only');
+SELECT extname, nspname AS extension_schema, extversion
+FROM pg_extension JOIN pg_namespace ON pg_namespace.oid = extnamespace
+ORDER BY extname;
 SELECT pg_export_snapshot(), clock_timestamp() AT TIME ZONE 'UTC' AS exported_at_utc;
 ```
 
-Keep the transaction open. From that snapshot, capture a private baseline of expected schemas and extensions, critical table counts and stable key ranges or digests. Include registry and catalogue coverage, fleet, ledger counts and exact sums by currency and entry kind, movements and crew bindings, release policy, sequence bounds, grants and cron inventory. Record external dependencies separately. Run in a second PowerShell window:
+Keep the transaction open. Require the approved database and role, read-only mode `on`, PostgreSQL major 17, and a valid exported snapshot. From that snapshot, capture a private baseline of expected schemas and extensions, critical table counts and stable key ranges or digests. Run the reviewed private reconciliation SQL in the exporting transaction and retain its output for the offline comparison. Include registry and catalogue coverage, fleet, ledger counts and exact sums by currency and entry kind, movements and crew bindings, release policy, sequence bounds, grants and cron inventory. Record external dependencies separately. Stop if the backup role cannot read the full approved scope or the expected extension inventory is unclear. Run in a second PowerShell window:
 
 ```powershell
 $pg = 'C:\Program Files\PostgreSQL\17\bin'
@@ -58,19 +61,97 @@ Compare the catalogue to the expected schemas and critical tables. In a private 
 ## Verify independent encrypted recovery
 
 1. Select a second approved storage location with a separate failure boundary from the workstation. Use an encrypted container or approved encrypted backup store. Keep the recovery key or certificate and its unlock material in separately controlled escrow. Workstation EFS alone depends on the local key and user profile.
-2. Use the retained synthetic archive for the first independent verification. Place the encrypted copy and the private trusted hash manifest in their approved locations. Have a designated recovery operator retrieve and decrypt the copy on the isolated target using escrow, without access to the source workstation, its Windows profile or original archive. Write decrypted data only to the isolated target's restricted encrypted working volume.
-3. Compare the decrypted archive SHA-256 with the trusted manifest, require `pg_restore --list` to succeed, then restore the selected entries and run the nine reconciliation checks. Record the custodian, retrieval and restore times, coverage, and pass or fail privately. Repeat verification for the selected cutover archive. The same-workstation copy matched in the synthetic test. Independent storage, escrow access and decryption on a separate target remain unverified.
+2. Use the retained synthetic archive for the first independent verification. In an approved offline encryption environment use `gpg --no-symkey-cache --symmetric --cipher-algo AES256 --output "$SECONDARY/airlinerra.dump.gpg" -- "$ARCHIVE"`. Use pinentry and a separately escrowed passphrase. Record `sha256sum -- "$ARCHIVE" "$SECONDARY/airlinerra.dump.gpg"` in the trusted private manifest. Keep the manifest and escrow separate from the encrypted copy, and include the reviewed TOC and reconciliation files in the controlled recovery set.
+3. Have the recovery operator retrieve the copy and escrow material independently of the source workstation and Windows profile. Compare ciphertext SHA-256 first. Then use `gpg --no-symkey-cache --output "$WORK/retrieved.dump" --decrypt -- "$SECONDARY/airlinerra.dump.gpg"` on restricted encrypted scratch storage. Require the plaintext digest to match the trusted manifest and `pg_restore --list` to succeed. Restore and compare all nine reconciliation outputs. Record custodian, retrieval time, restore time, coverage and pass or fail privately. Repeat for the selected cutover archive. The cross-VM test used the same physical workstation. The separate storage and escrow-custodian recovery remain unverified.
 
 ## Restore only on an isolated target
 
-Before accepting the VM, confirm an encrypted scratch volume with measured capacity for the archive, restored database, temporary data, WAL and logs. The Windows host had 76.2 GiB free for a reported 2,235 MB source. Measure capacity inside the VM separately. Verify PostgreSQL major and build, required Supabase extensions and inert prerequisites before disconnecting it. Verify that virtual adapters are disconnected or otherwise deny external traffic, with production routes absent. Verify loopback-only listening, empty scheduler preload, zero logical replication workers, and no production credentials, external workers or runnable jobs. Record the evidence before importing recovery data. Only the synthetic loopback cluster controls were verified. Hyper-V inventory was unavailable to the current account, so no offline VM has been confirmed.
+The dedicated `Airlinerra-Recovery-Offline` VirtualBox guest runs verified Ubuntu 24.04.5 LTS and PostgreSQL 17.12. All eight NICs are disabled and the setup NAT rule and seed media were removed. The guest showed only loopback, no default routes, inactive SSH and OS cron, empty PostgreSQL preload, no scheduler or network worker, and no subscription. The 24 GiB virtual disk is EFS-encrypted on the host and had 19 GiB free inside the guest after the drill. Recheck free capacity for the archive, restored database, temporary data, WAL and logs. The guest is powered off. The offline drill verified encrypted and plaintext hashes, a transactional restore and all nine reconciliation outputs.
 
-1. Prepare an ephemeral Windows VM with the PostgreSQL 17 tools and compatible Supabase dependencies installed before going offline. Before importing any bytes, disconnect external ingress and egress, including production routes. Keep application processes, queues, workers, webhooks, auth callbacks, Edge Functions and replication disconnected. Use a fresh loopback cluster with scheduler preload off and a drill-only password. Independently confirm the scratch endpoint, database, role and network isolation.
+| Requirement | Known production evidence | Offline guest and cutover decision |
+| --- | --- | --- |
+| PostgreSQL | 17.11 at read-only review | 17.12 server and tools, same major. Recheck production major after maintenance. |
+| `pg_cron` | 1.6.4 observed, current commercial dispatcher is scheduled through it | Packaged extension control version 1.6. These version labels do not establish equivalence. Keep cron out of preload and exclude runnable jobs. Capture cron definitions separately for reconciliation. |
+| `pg_net` | Exact production version and dependency scope unavailable in saved evidence | 0.20.4 installed. Keep the worker out of preload and omit outbound jobs. Resolve any required inert dependencies against the TOC. |
+| `supabase_vault`, `vector`, `pgcrypto` | Exact production versions and dependency scope unavailable in saved evidence | 0.3.1, 0.8.7 and 1.3 loaded in the synthetic restore database. Check exact schema and version requirements. Vault payload and root-key recovery need a separate approved procedure if in scope. |
+| Other extensions and managed schemas | Complete production inventory pending | Compare each source extension, version and schema with `pg_available_extension_versions` and the archive TOC. Block unresolved critical dependencies. Record approved inert substitutions and omissions. |
+
+1. Use the dedicated Ubuntu VM from the VirtualBox console and confirm all virtual adapters are still disabled. Before importing any bytes, confirm external ingress and egress are disconnected, including production routes. Keep application processes, queues, workers, webhooks, auth callbacks, Edge Functions and replication disconnected. Use a fresh scratch database and independently confirm its identity and isolation.
 2. Privately inspect the TOC and restore statements. Create an allowlisted TOC in original dependency order, commenting out excluded lines. Exclude scheduler job rows, outbound integrations, foreign servers and user mappings, subscriptions, publications, webhook/event triggers and secret payloads where feasible. Prepare inert extensions or prerequisite schemas and local NOLOGIN role stubs as needed. Record omissions and their consequences. If a critical dependency is missing, use a reviewed inert substitute or mark the drill incomplete.
-3. Use the commands below to build the scratch cluster, check the target, and restore with the reviewed TOC. Capture exit code and logs privately. Stop on errors and restart on a fresh scratch target after diagnosis. Validate ownership and grants separately with local-only role mappings before claiming privilege parity. [PostgreSQL restore options](https://www.postgresql.org/docs/17/app-pgrestore.html)
+3. Use the Ubuntu commands below to check the target and restore with the reviewed TOC. Capture exit code and logs privately. Stop on errors and restart on a fresh scratch target after diagnosis. Validate ownership and grants separately with local-only role mappings before claiming privilege parity. [PostgreSQL restore options](https://www.postgresql.org/docs/17/app-pgrestore.html)
 4. Reconnect read-only and compare critical counts and digests, ledger totals, registry identities, catalogue coverage, movements, crew history, constraints, indexes, sequence bounds and source fingerprints to the snapshot. Verify zero runnable jobs or outbound subscriptions, no worker processes, no egress and no production credentials in the environment. Record the actual duration and any intentional differences. Retain the private evidence and retire the scratch instance under the retention policy.
 
-### Windows scratch cluster and restore commands
+### Production-data restore on the offline Ubuntu guest
+
+Use the VirtualBox console. Confirm all eight adapters show `none` and no forwarding or shared folder is configured. Stage the encrypted archive via reviewed read-only media. After the independent retrieval steps above, place the decrypted `retrieved.dump`, `reviewed.toc`, `reconcile.sql` and `baseline.jsonl` in one restricted directory on the encrypted guest disk. Bind their hashes to the cutover receipt. Review schema statements privately with `pg_restore --schema-only --use-list reviewed.toc --file reviewed-schema.sql retrieved.dump` before accepting the TOC. Confirm all extension, role, schema and platform prerequisites and the omission list before executing any restore. Use a fresh database name if a previous attempt exists and diagnose it before retrying.
+
+Run the following in Bash on the isolated console after the operator and verifier sign off. Use the server's local socket and stop the scratch cluster on exit. Any failed check aborts.
+
+```bash
+(
+set -euo pipefail
+umask 077
+read -r -p 'Absolute path to the verified staged recovery set: ' staged
+cd -- "$staged"
+test "$(find /sys/class/net -mindepth 1 -maxdepth 1 -printf '%f\n')" = lo
+test -z "$(ip -4 route show default)"
+test -z "$(ip -6 route show default)"
+for unit in ssh.service ssh.socket cron.service apt-daily.timer apt-daily-upgrade.timer; do
+  if systemctl is-active --quiet "$unit"; then
+    printf 'Unexpected active unit: %s\n' "$unit" >&2
+    exit 1
+  fi
+done
+for file in retrieved.dump reviewed.toc reconcile.sql baseline.jsonl; do
+  test -f "$file" && test ! -L "$file" && test -s "$file" || exit 1
+  read -r -p "Trusted SHA-256 for $file: " expected
+  [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]] || exit 1
+  printf '%s  %s\n' "${expected,,}" "$file" | sha256sum --check --strict -
+done
+pgbin=/usr/lib/postgresql/17/bin
+"$pgbin/pg_restore" --list retrieved.dump > verified-archive.toc
+as_pg() { sudo -u postgres env -i PATH="$pgbin:/usr/bin:/bin" "$@"; }
+socket=(-h /var/run/postgresql -p 5432 -w)
+work="$(sudo mktemp -d /var/tmp/airlinerra-restore.XXXXXXXX)"
+sudo chown postgres:postgres "$work"
+sudo install -o postgres -g postgres -m 0600 retrieved.dump reviewed.toc reconcile.sql "$work/"
+for file in retrieved.dump reviewed.toc reconcile.sql; do
+  cmp -- "$file" <(sudo cat "$work/$file")
+done
+sudo pg_ctlcluster 17 main start
+trap 'sudo pg_ctlcluster 17 main stop' EXIT
+db=airlinerra_cutover_restore
+as_pg createdb "${socket[@]}" "$db"
+safety_sql="SELECT (current_database()='airlinerra_cutover_restore'
+ AND current_user='postgres' AND inet_server_addr() IS NULL
+ AND current_setting('server_version_num')::int/10000=17
+ AND current_setting('listen_addresses') IN ('localhost','127.0.0.1','')
+ AND current_setting('shared_preload_libraries')=''
+ AND current_setting('max_logical_replication_workers')='0'
+ AND NOT EXISTS (SELECT 1 FROM pg_subscription)
+ AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE backend_type ~* 'cron|pg_net')
+ AND to_regclass('cron.job') IS NULL)::int"
+check_target() {
+  test "$(as_pg psql "${socket[@]}" -X -qAt -v ON_ERROR_STOP=1 -d "$db" -c "$safety_sql")" = 1
+}
+check_target
+# If the approved TOC requires inert prerequisites, apply the separately reviewed
+# local-only setup here and rerun check_target before continuing.
+as_pg pg_restore "${socket[@]}" -d "$db" --use-list "$work/reviewed.toc" \
+  --single-transaction --exit-on-error --no-owner --no-privileges --no-tablespaces \
+  "$work/retrieved.dump" > restore.log 2>&1
+check_target
+as_pg psql "${socket[@]}" -X -qAt -v ON_ERROR_STOP=1 -d "$db" \
+  -c 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;' \
+  -f "$work/reconcile.sql" -c 'ROLLBACK;' > restored.jsonl
+diff -u baseline.jsonl restored.jsonl
+printf 'PASS isolated restore and reconciliation\n'
+)
+```
+
+The command sequence requires the scheduler table to be absent. A recovery profile that needs an inert cron schema must separately establish that it has zero active jobs and retain the other isolation checks. Record row and ledger comparisons, allowances, measured restore duration, and capacity in the private receipt. Secure the decrypted staged files and scratch directory under the retention procedure. Preserve the rejected archive and logs privately if a check fails, then investigate before retrying.
+
+### Historical Windows scratch drill commands
 
 Run in the offline Windows VM from a fresh PowerShell session. Use new paths on its encrypted volume and a free loopback port. PostgreSQL prompts for the new local password during initialization and for the same password on each client connection. Apply any reviewed inert prerequisites to the scratch database after its identity check and before restore.
 
