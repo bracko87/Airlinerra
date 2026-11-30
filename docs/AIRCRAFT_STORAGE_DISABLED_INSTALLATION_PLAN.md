@@ -39,3 +39,20 @@ Other source rows include closed 12/30 (244234) and currently present 17/35 (244
 
 ## Current blockers
 Verify exact nine live registry identities at execution; settle game-only pavement/width policy, access and runway operational status before activation; complete application compatibility and production backup/recovery review; obtain explicit authorization. Do not enable any production release switches.
+
+## 30 November 2026 private installation verification
+
+The verified SQL reference is `bcfcec6d6eb84ffbcc7c26ea427e92fde272630d`. The 63-component existing-registry preview has assembly SHA-256 `02757e35a57788b2a22250701c6d2c8bf544f91646253cb3d6e6a7fb09876326`. The local package hash and shell syntax check passed. The manual workflow dispatch from this session failed before GitHub accepted it because the sandbox blocked the GitHub API connection. The connected GitHub integration can inspect workflow runs and has no dispatch action. Neither historical run published a clone artifact. The current repository secret configuration could not be inspected.
+
+The prior rollback run [46127961768](https://github.com/bracko87/Airlinerra/actions/runs/46127961768) and persistent run [46151229346](https://github.com/bracko87/Airlinerra/actions/runs/46151229346) succeeded for the 62-component package. Their receipts remain historical. The revised compatibility evidence covers the dispatcher, leasing billing, ledger reconciliation, crew reservations and maintenance checks on disposable fixtures. Source parity and integrated behavior on the private clone remain open. [Storage review](https://github.com/bracko87/Airlinerra/actions/runs/46383632695) · [Leasing review](https://github.com/bracko87/Airlinerra/actions/runs/46383641325) · [Fuel custody and cancellation regression](https://github.com/bracko87/Airlinerra/actions/runs/46383641305)
+
+### Run the private rehearsal
+
+1. Have an authorized repository operator verify that the existing `AIRLINERRA_SCHEMA_READONLY_URL` Actions secret is configured and usable. If the secret gate fails, the operator must configure an approved TLS read-only schema connection in GitHub Actions secrets. Keep the value in the secret store.
+2. From a GitHub session with workflow dispatch access, run **Airlinerra private schema-only baseline and restore gate** on `feature/aircraft-leasing-billing-review` with `storage_schema_rehearsal=true`. Record the run ID and exact head SHA. The workflow captures only schema metadata under read-only settings and restores it to an ephemeral local clone.
+3. Inspect the rollback run for all source checks, the nine registry identity assertions, the 18 disabled control records, unchanged registry rows, and matching structural fingerprints after rollback. A successful workflow that stops at the new-receipt gate provides rollback evidence only. Record the actual preview SHA-256 and the successful rollback receipt in the manifest.
+4. Dispatch the same workflow on the branch containing that receipt. Require the disposable session witness, the commit and reconnect assertions, the nine unchanged identities, the 18 disabled controls, and rejection of duplicate installation with identical post-rejection structural fingerprints. Record the second run ID, its commit and its exact verified preview SHA-256. Compare the private source compatibility results for dispatcher, fuel, maintenance and ledger against the disposable leasing and crew evidence before marking compatibility complete.
+
+### Recovery evidence required before release
+
+Use the production project's Database Backups and Point in Time screens in read-only review. Record the latest successful backup, the earliest and latest available recovery points in UTC if PITR is enabled, the intended pre-install recovery point, the recovery owner, and the agreed recovery time and data-loss targets. Capture evidence of an authorized restore drill on an isolated target and account separately for Storage API objects where relevant. Project-specific backup coverage, PITR and recovery readiness remain unverified. [Supabase Database Backups](https://supabase.com/docs/guides/platform/backups)

@@ -415,5 +415,28 @@
     "productionAuthorized": false,
     "storageBillingSqlPassed": true,
     "pgCronVerifiedLocally": false
+  },
+  "privateInstallationVerification": {
+    "reviewDate": "2026-11-30",
+    "verifiedSqlCommit": "bcfcec6d6eb84ffbcc7c26ea427e92fde272630d",
+    "components": 63,
+    "assemblySha256": "02757e35a57788b2a22250701c6d2c8bf544f91646253cb3d6e6a7fb09876326",
+    "historicalRollbackRun": 46127961768,
+    "historicalPersistentRun": 46151229346,
+    "disposableCompatibilityRuns": {
+      "storage": 46383632695,
+      "leasing": 46383641325,
+      "fuelCustodyAndCancellation": 46383641305
+    },
+    "workflow": ".github/workflows/airlinerra-private-schema-baseline-ci.yml",
+    "workflowInput": {
+      "storage_schema_rehearsal": true
+    },
+    "requiredSecretName": "AIRLINERRA_SCHEMA_READONLY_URL",
+    "status": "blocked_workflow_dispatch_unavailable",
+    "privateCloneRollbackVerified": false,
+    "privateClonePersistentInstallationVerified": false,
+    "productionBackupAndPitrVerified": false,
+    "productionAuthorized": false
   }
 }
