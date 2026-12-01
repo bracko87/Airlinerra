@@ -118,7 +118,7 @@ Record one final owner decision that approves the slot and staffing, names the d
 
 The owner approved the **2 December 2026 09:00–10:00 CET / 08:00–09:00 UTC** window, backup preparation at **08:30 CET / 07:30 UTC**, monitoring through at least **11:54 CET / 10:54 UTC**, maximum snapshot age **60 minutes**, service-restoration target **60 minutes**, critical recovery decision deadline **30 minutes**, the tested continuity reversal with the residual schema retained, and use of the existing Supabase managed backup as emergency fallback once its recovery coverage is confirmed. All 18 new release controls must remain disabled.
 
-This records only those explicit owner decisions. It does not infer that the owner holds or has signed for database, commercial operations, Vault, application, or installation responsibilities. Staffing, named role owners, commercial dispatcher continuity, Vault recovery/custody, managed-backup coverage, and an authorized installer remain unverified. A primary calendar query returned no personal-calendar events in the interval; that is not evidence that the required operations staff are assigned.
+The owner separately confirmed responsibility for database, commercial operations, application, and Vault security and authorized supervised technical operations. Staffing/attendance and named backup support remain unverified. The primary calendar query returned no personal-calendar events in the interval; that does not establish operational coverage. The exact installation authorization remains separate.
 
 The preparation workflow is fail-closed. At 08:30 CET, the operator runs the private `StartBackup` mode only after recording current passing project/maintenance/quota, TLS identity, temporary credential validity, backup fallback, protected recovery, external-drive, deployed-revision, scheduler, arrival, and live preflight evidence. The single resulting archive must pass catalogue coverage, encryption, independent USB readback, offline restoration and reconciliation. Immediately before cutover, refresh source and commercial baselines, confirm the dispatcher definition and all required staff, and require the snapshot age to remain **strictly below 60 minutes**. Repeat that check immediately before commit.
 
@@ -127,3 +127,21 @@ The preparation workflow is fail-closed. At 08:30 CET, the operator runs the pri
 The final exact-installation authorization request must be withheld until all those gates pass. It must bind the exact project and database, deployed application revision, named installer and responsible operators, UTC interval, blocked installation/reversal/assertion digests, fresh recovery receipt, accepted residual schema, and all 18 controls disabled. Preparation and a passing readiness check do not execute SQL. No production installation, deployment, or activation is authorized today. If any gate, required owner, or arrival plan is missing, defer the window.
 
 The workflow targets service restoration within 60 minutes and requires the designated incident decision owners to decide within 30 minutes if recovery is needed. Commercial monitoring begins before the window and continues through at least 10:54 UTC and until the scheduled arrival has reconciled; extend monitoring if the movement is delayed.
+
+## Owner responsibilities and live recovery evidence — 1 December 2026
+
+The owner confirmed direct responsibility for database, commercial operations, application, and Vault security and authorized the proposed window, 08:30 CET backup preparation, supervised technical operations, and commercial observation through at least 11:54 CET and until the first eligible arrival reconciles. This is not the final database installation authorization. That separate authorization must follow the fresh backup and recovery verification.
+
+The current read-only scheduler snapshot has 25 of 25 jobs active, one active every-minute dispatcher, and no storage-named jobs. A new baseline fingerprint is `dfa9c62784507f48cbb673bd9862e9c9`, computed from `jobid`, `schedule`, `username`, `active`, and `md5(command)` aggregated by job id, then MD5 hashed. The old value `a8371a587fa9e4da7da37178db406cfa` lacks its canonicalization recipe and is not comparable. Tomorrow's read-only check must rerun the same formula and match the new baseline before marking scheduler continuity passed; repeat it immediately before DDL and after commit.
+
+```sql
+SELECT count(*) AS jobs,
+       count(*) FILTER (WHERE active) AS active_jobs,
+       count(*) FILTER (WHERE command ILIKE '%dispatch%') AS dispatcher_jobs,
+       count(*) FILTER (WHERE jobname ILIKE '%storage%' OR command ILIKE '%storage%') AS storage_jobs,
+       md5(string_agg(jobid::text || '|' || schedule || '|' || username || '|' || active::text || '|' || md5(command),
+                      E'\n' ORDER BY jobid)) AS definition_fingerprint
+FROM cron.job;
+```
+
+The read-only Management API lists eight completed physical daily backups, latest **2026-12-01 06:06:07 UTC**; project status is `ACTIVE_HEALTHY`, PostgreSQL 17.11. **Managed-backup coverage is verified for the documented same-project fallback**, but this does not verify tomorrow's cutover archive or perform a restore drill. Supabase documents Vault ciphertext in backups and root-key continuity for same-project restores. Metadata shows 10 Vault secret rows, including three signer-named rows; no names or values were read. Manual dump/restore into a different project requires the source root key, which is not in backup files and is outside this fallback. No signer decryption or restore was performed. [Database backups](https://supabase.com/docs/guides/platform/backups), [Vault key continuity](https://supabase.com/docs/guides/database/vault), [restore requirements](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)
