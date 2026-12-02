@@ -5,7 +5,10 @@ DO $patch$
 DECLARE original text; updated text; old_fragment text; new_fragment text; p record;
 BEGIN
  original:=pg_get_functiondef(to_regprocedure('airlinerra_game.section9_auto_dispatch_due_flight_events_v1(integer)'));
- IF original IS NULL OR md5(original)<>'7ef977a05bec5b899d52d1548afbf1d8' THEN RAISE EXCEPTION 'STORAGE_DISPATCHER_SOURCE_DRIFT';END IF;
+ IF original IS NULL OR md5(original) NOT IN (
+  '7ef977a05bec5b899d52d1548afbf1d8',
+  '8aa8247b5ec6cfdf37541b5dce060704'
+ ) THEN RAISE EXCEPTION 'STORAGE_DISPATCHER_SOURCE_DRIFT';END IF;
  updated:=original;
  FOR p IN SELECT * FROM (VALUES
  ($old$event_error_code text;event_error_message text;event_block_key text;atomic_event_rollbacks integer:=0;$old$,

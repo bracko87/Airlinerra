@@ -118,11 +118,17 @@ REVOKE ALL ON FUNCTION airlinerra_game.section9_record_dispatch_candidate_exclus
 
 DO $patch$
 DECLARE v_definition text;v_anchor text;v_insertion text;
+ v_reset_anchor text;v_reset_insertion text;
+ v_handler_anchor text;v_handler_insertion text;
  v_candidate_anchor text;v_candidate_insertion text;
 BEGIN
  v_definition:=pg_get_functiondef(
   'airlinerra_game.section9_auto_dispatch_due_flight_events_v1(integer)'::regprocedure);
+ IF md5(v_definition)<>'7ef977a05bec5b899d52d1548afbf1d8' THEN
+  RAISE EXCEPTION 'SECTION9_DISPATCH_OBSERVABILITY_SOURCE_FINGERPRINT_DRIFT';
+ END IF;
  v_anchor:=$anchor$  IF reason IS NOT NULL THEN
+    IF event_isolation_enabled THEN RAISE EXCEPTION USING ERRCODE='ZXV01',MESSAGE=reason;END IF;
     blocked:=blocked+1;
     warnings:=jsonb_set(warnings,ARRAY[reason],
       to_jsonb(coalesce((warnings->>reason)::integer,0)+1),true);
@@ -138,7 +144,28 @@ $call$;
  IF position('section9_record_dispatch_blocker_v1(' IN v_definition)=0 THEN
   RAISE EXCEPTION 'SECTION9_DISPATCH_OBSERVABILITY_PATCH_FAILED';
  END IF;
- v_candidate_anchor:=$candidate$  FOR evt IN
+ v_reset_anchor:=$reset$  used:=used+1;reason:=NULL;event_committed:=false;crew_capture:=NULL;turnaround_result:=NULL;
+$reset$;
+ IF length(v_definition)-length(replace(v_definition,v_reset_anchor,''))<>length(v_reset_anchor) THEN
+  RAISE EXCEPTION 'SECTION9_DISPATCH_EVENT_STATE_RESET_DRIFT';
+ END IF;
+ v_reset_insertion:=$reset_call$  used:=used+1;reason:=NULL;event_committed:=false;crew_capture:=NULL;turnaround_result:=NULL;event_block_key:=NULL;
+$reset_call$;
+ v_definition:=replace(v_definition,v_reset_anchor,v_reset_insertion);
+ v_handler_anchor:=$handler$  END;
+  IF event_committed THEN$handler$;
+ IF length(v_definition)-length(replace(v_definition,v_handler_anchor,''))<>length(v_handler_anchor) THEN
+  RAISE EXCEPTION 'SECTION9_DISPATCH_EVENT_HANDLER_DRIFT';
+ END IF;
+ v_handler_insertion:=$handler_call$  END;
+  IF event_block_key IS NOT NULL THEN
+    PERFORM airlinerra_game.section9_record_dispatch_blocker_v1(
+     evt.physical_id,evt.occurrence_id,evt.phase,event_block_key,evt.event_time);
+    event_block_key:=NULL;
+  END IF;
+  IF event_committed THEN$handler_call$;
+ v_definition:=replace(v_definition,v_handler_anchor,v_handler_insertion);
+ v_candidate_anchor:=$candidate$ FOR evt IN
   SELECT o.id AS occurrence_id,o.schedule_id,o.airline_id,$candidate$;
  IF length(v_definition)-length(replace(v_definition,v_candidate_anchor,''))<>length(v_candidate_anchor) THEN
   RAISE EXCEPTION 'SECTION9_DISPATCH_CANDIDATE_OBSERVABILITY_DRIFT: expected one candidate loop';
