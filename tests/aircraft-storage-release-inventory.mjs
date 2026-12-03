@@ -5,15 +5,26 @@ const manifest=JSON.parse(readFileSync('docs/aircraft-storage-release-manifest.j
 const billing=JSON.parse(readFileSync('docs/aircraft-storage-billing-class-candidates.json','utf8'));
 assert.equal(manifest.productionAuthorized,false);
 assert.equal(manifest.executionMode,'inventory_only');
-assert.equal(manifest.status,'candidate_order_unverified');
+assert.equal(manifest.status,'combined_candidate_pending_full_package_rehearsal');
 const components=manifest.groups.flatMap(g=>g.components).concat(manifest.separateReview);
 const paths=components.map(c=>c.path);
 assert.equal(paths.length,new Set(paths).size,'Duplicate component');
-assert.deepEqual([...paths].sort(),readdirSync('server/sql').filter(x=>/^aircraft_storage_.*\.sql$/.test(x)).map(x=>'server/sql/'+x).sort(),'Inventory completeness');
+const releaseComponents=manifest.groups.flatMap(g=>g.components);
+const storagePaths=components.filter(c=>c.path.startsWith('server/sql/aircraft_storage_')).map(c=>c.path);
+assert.deepEqual([...storagePaths].sort(),readdirSync('server/sql').filter(x=>/^aircraft_storage_.*\.sql$/.test(x)).map(x=>'server/sql/'+x).sort(),'Storage SQL inventory completeness');
+assert.equal(releaseComponents.length,manifest.releaseComponentCount,'Release component count');
+assert.deepEqual(manifest.installationOrder,[
+ 'supabase/migrations/20261202170000_section9_dispatch_blocker_observability.sql',
+ 'server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql'
+]);
+assert.deepEqual(releaseComponents.slice(0,manifest.installationOrder.length).map(c=>c.path),manifest.installationOrder,'Observability migration and storage dispatcher integration must be release steps one and two');
+assert.deepEqual(manifest.groups.slice(0,2).map(g=>g.name),['dispatcher_observability','dispatcher_storage_integration']);
+assert.deepEqual(releaseComponents.filter(c=>!c.path.startsWith('server/sql/aircraft_storage_')).map(c=>c.path),[manifest.installationOrder[0]],'Unapproved non-storage component');
 for(const c of components){
  const bytes=readFileSync(c.path);
  const actual=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
  assert.equal(actual,c.gitBlobSha,'SQL revision drift: '+c.path);
+ assert.equal(createHash('sha256').update(bytes).digest('hex'),c.sha256,'SQL SHA-256 drift: '+c.path);
 }
 assert.equal(billing.status,'proposed_game_balance_review_not_approved');
 const ids=new Set(),totals={regional:0,narrowbody:0,widebody:0},counts={regional:0,narrowbody:0,widebody:0};
@@ -30,7 +41,7 @@ for(const f of billing.families){
 assert.equal(ids.size,81);
 assert.deepEqual(totals,{regional:129,narrowbody:75,widebody:67});
 assert.deepEqual(counts,{regional:46,narrowbody:19,widebody:16});
-console.log('PASS pinned '+paths.length+' storage SQL components; complete inventory and exact Git blob revisions');
+console.log('PASS pinned '+storagePaths.length+' storage SQL files and '+releaseComponents.length+' release components; exact Git blob revisions');
 console.log('PASS proposed pricing classification: 81 families, 271 configurations; production not authorized');
 
 const familyBytes=readFileSync('docs/aircraft-storage-billing-class-candidates.json');

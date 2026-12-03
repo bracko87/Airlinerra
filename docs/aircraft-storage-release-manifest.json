@@ -1,57 +1,99 @@
 {
   "schemaVersion": 1,
-  "status": "candidate_order_unverified",
+  "status": "combined_candidate_pending_full_package_rehearsal",
   "baselineCommit": "56f82763cca0f8c6674d337f2b3c68a664d02b5a",
   "baselineRegressionRun": 46032320133,
   "productionAuthorized": false,
   "executionMode": "inventory_only",
+  "releaseComponentCount": 64,
+  "installationOrder": [
+    "supabase/migrations/20261202170000_section9_dispatch_blocker_observability.sql",
+    "server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql"
+  ],
+  "dispatcherFingerprints": {
+    "originalProductionDefinitionMd5": "7ef977a05bec5b899d52d1548afbf1d8",
+    "originalProductionBodyMd5": "4bb28ed7fe834e7cba4b1fae28677aae",
+    "telemetryDefinitionMd5": "8aa8247b5ec6cfdf37541b5dce060704",
+    "combinedDefinitionMd5": "58febab75534d69d6d50a18178ac97c4"
+  },
   "groups": [
+    {
+      "name": "dispatcher_observability",
+      "components": [
+        {
+          "path": "supabase/migrations/20261202170000_section9_dispatch_blocker_observability.sql",
+          "gitBlobSha": "83d843c6c123ec8f9ce6438e33d00bfe467043e5",
+          "sha256": "a2b82009b949aff9be49f4ac1b16596c899c170f984f3a4ee4e89aa6ffb4efd1"
+        }
+      ]
+    },
+    {
+      "name": "dispatcher_storage_integration",
+      "components": [
+        {
+          "path": "server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql",
+          "gitBlobSha": "951133298ce81c37b251c71beed397a76bb3458c",
+          "sha256": "368feddd6dddb0f9589026fea933019dbf80b410b2962bda0318e1ebc9f7fa02"
+        }
+      ]
+    },
     {
       "name": "catalogue_and_route",
       "components": [
         {
           "path": "server/sql/aircraft_storage_facilities_review.sql",
-          "gitBlobSha": "db266e27c99cf4322acd24b7d98fb5a97f53f177"
+          "gitBlobSha": "db266e27c99cf4322acd24b7d98fb5a97f53f177",
+          "sha256": "a75d64fe11a0cf4e2e58f0416688c468ce9966bc6eeb88af2eab38232ca91ab6"
         },
         {
           "path": "server/sql/aircraft_storage_airport_admission_review.sql",
-          "gitBlobSha": "0fa82a463ccf5f972619dd5a0b6f0e020f607940"
+          "gitBlobSha": "0fa82a463ccf5f972619dd5a0b6f0e020f607940",
+          "sha256": "a81742e2094a0cd404049e22416f8ecd551f9dd354a3dad47be7293bb701960c"
         },
         {
           "path": "server/sql/aircraft_storage_airport_geography_review.sql",
-          "gitBlobSha": "bd92ebf961bb860fa0e9389c7cde78afe3f03d58"
+          "gitBlobSha": "bd92ebf961bb860fa0e9389c7cde78afe3f03d58",
+          "sha256": "19165530d35882e1d9fddfdc2788ff1826357f5450a962f3d210a02aa40b30ad"
         },
         {
           "path": "server/sql/aircraft_storage_route_phase_review.sql",
-          "gitBlobSha": "762651bd83f896701f8be4a6b1eff8a2e38d0748"
+          "gitBlobSha": "762651bd83f896701f8be4a6b1eff8a2e38d0748",
+          "sha256": "c8b760c62704cb024e3eeb26b7442f42c6bdd16b06ee2d776416b765bcf9e771"
         },
         {
           "path": "server/sql/aircraft_storage_relocation_cost_review.sql",
-          "gitBlobSha": "4a89bee9abdfdb7637845baa4af51eade048f347"
+          "gitBlobSha": "4a89bee9abdfdb7637845baa4af51eade048f347",
+          "sha256": "962c93c4d3e05bff8e6dc2f72f0d686290881ec05bcd74313aa59d077d256efc"
         },
         {
           "path": "server/sql/aircraft_storage_relocation_quote_review.sql",
-          "gitBlobSha": "64d04057aee184f7ef9bda429ee5cbafc373761c"
+          "gitBlobSha": "64d04057aee184f7ef9bda429ee5cbafc373761c",
+          "sha256": "760c414c6d199eaf89e0bbca36ac09c6a368bb66769a691ce008bb24e6cec5e5"
         },
         {
           "path": "server/sql/aircraft_storage_relocation_request_review.sql",
-          "gitBlobSha": "d9e489421733b2efc7b86a4487eef875eb36b2a4"
+          "gitBlobSha": "d9e489421733b2efc7b86a4487eef875eb36b2a4",
+          "sha256": "070f2f7f8d55864d2474f7706d3dd2dc368a1e9567efccc63394a5a7319501f8"
         },
         {
           "path": "server/sql/aircraft_storage_flight_slots_review.sql",
-          "gitBlobSha": "fb4327c0c21325dccf1982556f9340d8ae2e8b63"
+          "gitBlobSha": "fb4327c0c21325dccf1982556f9340d8ae2e8b63",
+          "sha256": "431f42f9d0fb3ca354834e42c051008880c0bad1a46ff8a9694169f74e52976e"
         },
         {
           "path": "server/sql/aircraft_storage_leg_evidence_review.sql",
-          "gitBlobSha": "037169643b293ca9070e57abac8d3217d6e2aa9f"
+          "gitBlobSha": "037169643b293ca9070e57abac8d3217d6e2aa9f",
+          "sha256": "67b44a544499ef9f67e77c351f6a434f65d4e773d3343bc82d472c8292932bf1"
         },
         {
           "path": "server/sql/aircraft_storage_airport_candidate_data_review.sql",
-          "gitBlobSha": "39859a40b86553df0019780a4f0aadc16e669b2c"
+          "gitBlobSha": "39859a40b86553df0019780a4f0aadc16e669b2c",
+          "sha256": "0b62f635f511431931a9024fb3e0c4bcc8739bb850ff3a927f472a2abe12a0ce"
         },
         {
           "path": "server/sql/aircraft_storage_approved_game_prices_review.sql",
-          "gitBlobSha": "b62f1c4c49ad8c6fc3d053bb95e565007c6503cc"
+          "gitBlobSha": "b62f1c4c49ad8c6fc3d053bb95e565007c6503cc",
+          "sha256": "5f524eab30f8d84fe308145a06d73e50cd6d2a9f8b49fe48b192ba2a34586f48"
         }
       ]
     },
@@ -60,55 +102,68 @@
       "components": [
         {
           "path": "server/sql/aircraft_storage_signed_movement_schema_review.sql",
-          "gitBlobSha": "8e8d7d6e54c7a6021675f72007338774368b7267"
+          "gitBlobSha": "8e8d7d6e54c7a6021675f72007338774368b7267",
+          "sha256": "aa2a7ba354bbbf123bfc1202abeed3952887d53e179fe7190a1fb696ec5d5613"
         },
         {
           "path": "server/sql/aircraft_storage_funds_review.sql",
-          "gitBlobSha": "529fbe9372ad124217782c00e64beaa1d4503fdc"
+          "gitBlobSha": "529fbe9372ad124217782c00e64beaa1d4503fdc",
+          "sha256": "3df93fc6897971b2d2744a9a549e63df5c608cb212715feeaf986f64217b22e4"
         },
         {
           "path": "server/sql/aircraft_storage_arrival_completion_review.sql",
-          "gitBlobSha": "dc624a324b53d26b65d0fcd5e798b0c4b41f97e8"
+          "gitBlobSha": "dc624a324b53d26b65d0fcd5e798b0c4b41f97e8",
+          "sha256": "9e27f432cac64fb1a142360139c1a653d321d4f7e724781546fbfb839c898b68"
         },
         {
           "path": "server/sql/aircraft_storage_monthly_billing_review.sql",
-          "gitBlobSha": "d3632ce6459135f69d856cf8d10b99d84bc2d347"
+          "gitBlobSha": "d3632ce6459135f69d856cf8d10b99d84bc2d347",
+          "sha256": "708e7086699f24dd985982f5fbd5c64c0eb77e705e4d0229d62aae2e88e7fda1"
         },
         {
           "path": "server/sql/aircraft_storage_billing_class_staging_review.sql",
-          "gitBlobSha": "8cf8de6fca37f5fe8266608be3edd4e3ab82d993"
+          "gitBlobSha": "8cf8de6fca37f5fe8266608be3edd4e3ab82d993",
+          "sha256": "92c09c0de07140fea421ec9f25976b6832dda239dda61f75910e6274fb546364"
         },
         {
           "path": "server/sql/aircraft_storage_reactivation_request_review.sql",
-          "gitBlobSha": "1edfb1335cb1c52eb06a14ecdf22aa3294575f22"
+          "gitBlobSha": "1edfb1335cb1c52eb06a14ecdf22aa3294575f22",
+          "sha256": "fe0ec67217744070a2f2bb491ff3aae3e365a10af81537a80b0878f6fa09dc89"
         },
         {
           "path": "server/sql/aircraft_storage_inbound_arrival_continuity_review.sql",
-          "gitBlobSha": "8dcf7bc3bbf752241db4740798a0ee61aa542ffb"
+          "gitBlobSha": "8dcf7bc3bbf752241db4740798a0ee61aa542ffb",
+          "sha256": "bccb058c833b25327c44eb2e5ab2b76ad3fe021e75522db4f67854d7eeef533c"
         },
         {
           "path": "server/sql/aircraft_storage_reactivation_reservation_review.sql",
-          "gitBlobSha": "49914084aaa06757b09cd94691ef99d12c94514f"
+          "gitBlobSha": "49914084aaa06757b09cd94691ef99d12c94514f",
+          "sha256": "b7b9076795f9dbf05eaa7beff9a04a02b2c9d332fad5eb52c5463df16acc6f92"
         },
         {
           "path": "server/sql/aircraft_storage_reactivation_movement_review.sql",
-          "gitBlobSha": "247a14e0e68d51d1a9c2c315cedabebb32e05699"
+          "gitBlobSha": "247a14e0e68d51d1a9c2c315cedabebb32e05699",
+          "sha256": "e1ee245bb3991f3729a93ef159c007a566c49919d07c4ef0c668bf933273cfc7"
         },
         {
           "path": "server/sql/aircraft_storage_reactivation_lifecycle_review.sql",
-          "gitBlobSha": "232a5686f86116b9a4e44622348910185267f8ec"
+          "gitBlobSha": "232a5686f86116b9a4e44622348910185267f8ec",
+          "sha256": "2dfe792bc2d18f4d5984f3913ba5802cc0c376c45cbf9f3f30546a64162dceba"
         },
         {
           "path": "server/sql/aircraft_storage_fuel_execution_adapter_review.sql",
-          "gitBlobSha": "94812f71c446e8ce45bd318b01b546add98fd37a"
+          "gitBlobSha": "94812f71c446e8ce45bd318b01b546add98fd37a",
+          "sha256": "da930cf819f6f10b0fd5767e871d2a39e18ab478cb77115cbbe8e6b0e23eeb92"
         },
         {
           "path": "server/sql/aircraft_storage_reactivation_maintenance_review.sql",
-          "gitBlobSha": "82ae0f45ff37657cc61ca9a9093b15a41fecbadc"
+          "gitBlobSha": "82ae0f45ff37657cc61ca9a9093b15a41fecbadc",
+          "sha256": "7908c1aadcfaa2e18bcee436c3895a932bd86a3b4f0c580a40031db8c70a5c64"
         },
         {
           "path": "server/sql/aircraft_storage_execution_worker_review.sql",
-          "gitBlobSha": "88ab2bfed3c3ebc4db8e9969e60743ae1d2d5285"
+          "gitBlobSha": "88ab2bfed3c3ebc4db8e9969e60743ae1d2d5285",
+          "sha256": "76c37084d9324a9ae93f3684a5609b6e001e302c1fec255c28a9d2632239212d"
         }
       ]
     },
@@ -117,39 +172,48 @@
       "components": [
         {
           "path": "server/sql/aircraft_storage_existing_commercial_profiles_review.sql",
-          "gitBlobSha": "cf0c8b2a6a357ff82f177a9a638cd1dd86d9a3c4"
+          "gitBlobSha": "cf0c8b2a6a357ff82f177a9a638cd1dd86d9a3c4",
+          "sha256": "3e215af90e8c3573c7177be7857a92f005da2a3435017b0e97decf096cf84545"
         },
         {
           "path": "server/sql/aircraft_storage_ferry_permission_crew_review.sql",
-          "gitBlobSha": "9e149ba18047962d1ac04e4af29f0405019a3a96"
+          "gitBlobSha": "9e149ba18047962d1ac04e4af29f0405019a3a96",
+          "sha256": "6924a78407e8a34d13820c7cc0403eb11e3741d1fd08d7224b7086a22df6f9bf"
         },
         {
           "path": "server/sql/aircraft_storage_operational_screen_review.sql",
-          "gitBlobSha": "d2d68cbe6ea49a9e883eac5714ebc0923130e7b1"
+          "gitBlobSha": "d2d68cbe6ea49a9e883eac5714ebc0923130e7b1",
+          "sha256": "342c50038cc71c49162f3c41c60ddfaa663ee1839ffb166cfdcfd048a7696112"
         },
         {
           "path": "server/sql/aircraft_storage_only_service_profiles_review.sql",
-          "gitBlobSha": "fb0f77e59f664975765be454ea66a6199a0ea437"
+          "gitBlobSha": "fb0f77e59f664975765be454ea66a6199a0ea437",
+          "sha256": "2520e39fbe986bec31b28dad2569470e39dbe331eea7f9d497389387b95f7e94"
         },
         {
           "path": "server/sql/aircraft_storage_facility_final_approval_review.sql",
-          "gitBlobSha": "9b0074e3b0a39e95aa64f74d6cd4568e0af51fc0"
+          "gitBlobSha": "9b0074e3b0a39e95aa64f74d6cd4568e0af51fc0",
+          "sha256": "d10bd4a52ed481ab08d7891400e33a9391261d512661b15379e186212ef4c8c0"
         },
         {
           "path": "server/sql/aircraft_storage_facility_current_admission_review.sql",
-          "gitBlobSha": "922745e78d3eaa4878049b15300af783f90f3fee"
+          "gitBlobSha": "922745e78d3eaa4878049b15300af783f90f3fee",
+          "sha256": "6a7aae4a80cc95663c7cadd101f12469492f32825dfc367a40506fd6851e1e57"
         },
         {
           "path": "server/sql/aircraft_storage_service_availability_review.sql",
-          "gitBlobSha": "c438e29bc2f96d555deebae2b3551af54f94d372"
+          "gitBlobSha": "c438e29bc2f96d555deebae2b3551af54f94d372",
+          "sha256": "ef1ee30193edd4ae342a66e7bf4a9a498ef7ea88433dddab5141c5e451942453"
         },
         {
           "path": "server/sql/aircraft_storage_game_permission_policy_review.sql",
-          "gitBlobSha": "d8c04bf30625ecac9d8ea2270ec2e1a7aa50d647"
+          "gitBlobSha": "d8c04bf30625ecac9d8ea2270ec2e1a7aa50d647",
+          "sha256": "588c754f283868ea3ce91a68ed30bab5d2a9296d636f059fbb87e58110d22898"
         },
         {
           "path": "server/sql/aircraft_storage_dual_use_runway_review.sql",
-          "gitBlobSha": "d1f3cadad2c510bbfd2bfef0ab6c659d57b08a06"
+          "gitBlobSha": "d1f3cadad2c510bbfd2bfef0ab6c659d57b08a06",
+          "sha256": "227874f1338ddf72f9fc1ddd02ca3504e038e95447103815a017525e1156d96f"
         }
       ]
     },
@@ -158,47 +222,58 @@
       "components": [
         {
           "path": "server/sql/aircraft_storage_owner_overview_review.sql",
-          "gitBlobSha": "1a24a40a48985d5fda50c5e7e12f763743634711"
+          "gitBlobSha": "1a24a40a48985d5fda50c5e7e12f763743634711",
+          "sha256": "21117fc60e2413e94327ac266f1c842a20d8004d1c14fc65947b0cb8f30b13c6"
         },
         {
           "path": "server/sql/aircraft_storage_planning_preview_review.sql",
-          "gitBlobSha": "e73fccef13bbed244be5d9d760840d19035fb316"
+          "gitBlobSha": "e73fccef13bbed244be5d9d760840d19035fb316",
+          "sha256": "bf9790ff240c549518c5ffa3fedf8bbb60617f881b732c6f57a884e17b47c98b"
         },
         {
           "path": "server/sql/aircraft_storage_booking_confirmation_review.sql",
-          "gitBlobSha": "f02bcfd1ac299d0e64669f996d52410051877965"
+          "gitBlobSha": "f02bcfd1ac299d0e64669f996d52410051877965",
+          "sha256": "ddd7d405154ccc2d0a149b02b60548c9daece8750b58bd8d8fc1bc258fcc7ea7"
         },
         {
           "path": "server/sql/aircraft_storage_player_booking_review.sql",
-          "gitBlobSha": "3380c1faf88bfbdee56e773f7668a5e146982d46"
+          "gitBlobSha": "3380c1faf88bfbdee56e773f7668a5e146982d46",
+          "sha256": "a9c3f615817a0fb2c720f2c34edb0ee8f6a64358a4a6a28c55431deef1baa719"
         },
         {
           "path": "server/sql/aircraft_storage_crew_candidate_review.sql",
-          "gitBlobSha": "218b1e44c6eccf46d087e3b3f4f4ea604ce82e18"
+          "gitBlobSha": "218b1e44c6eccf46d087e3b3f4f4ea604ce82e18",
+          "sha256": "36ef496eb67947420fc94839a21fab830b8dafc7d96c273685cdc865b7079663"
         },
         {
           "path": "server/sql/aircraft_storage_crew_reservation_guard_review.sql",
-          "gitBlobSha": "0277b39b43a0c823d133f870601b57c79f1cad80"
+          "gitBlobSha": "0277b39b43a0c823d133f870601b57c79f1cad80",
+          "sha256": "e05c4cea6cd2e36045e8fcc3a8e0c1f0e58278d29f168372c6259d8cb934512d"
         },
         {
           "path": "server/sql/aircraft_storage_crew_bound_booking_review.sql",
-          "gitBlobSha": "5db41f3845641576a30577d4f6060cf31abdfc1c"
+          "gitBlobSha": "5db41f3845641576a30577d4f6060cf31abdfc1c",
+          "sha256": "a899cfa18edd426e4de98266a5dacaf4e4cc371245b7d0f5821e4047b1f32297"
         },
         {
           "path": "server/sql/aircraft_storage_crew_departure_validation_review.sql",
-          "gitBlobSha": "eea5526e2487977f1405d88f9ed586da5ccb1dcb"
+          "gitBlobSha": "eea5526e2487977f1405d88f9ed586da5ccb1dcb",
+          "sha256": "baf6362468cebd3e71cb482e50717ac19fa6e30b074bc0c80de67ebc52ab2fbe"
         },
         {
           "path": "server/sql/aircraft_storage_automatic_booking_review.sql",
-          "gitBlobSha": "200e4ea0d8fbc4037466e2810b5c4f5915a88ee8"
+          "gitBlobSha": "200e4ea0d8fbc4037466e2810b5c4f5915a88ee8",
+          "sha256": "74e9d3baea8cc7997c0ff9af9ab8149042e2a41f4236beb72fca05a4e3da4cc9"
         },
         {
           "path": "server/sql/aircraft_storage_player_automatic_booking_review.sql",
-          "gitBlobSha": "a8e548cb8c86a5f6667c7517d213ef0e602d666b"
+          "gitBlobSha": "a8e548cb8c86a5f6667c7517d213ef0e602d666b",
+          "sha256": "e0e529e298ee40168433355deaf4566609c82324f98624155db9c515869d6354"
         },
         {
           "path": "server/sql/aircraft_storage_game_permission_booking_review.sql",
-          "gitBlobSha": "17ff593ce9455733d052f75e143a931e8d07bc6c"
+          "gitBlobSha": "17ff593ce9455733d052f75e143a931e8d07bc6c",
+          "sha256": "bc49ec0aa8b5433b4f8769096cc5b1d436c290c97d06ca9de242596645a3b385"
         }
       ]
     },
@@ -207,79 +282,93 @@
       "components": [
         {
           "path": "server/sql/aircraft_storage_background_tick_review.sql",
-          "gitBlobSha": "39bc2fde172ef66bcebde549bf6cd35451b8086a"
+          "gitBlobSha": "39bc2fde172ef66bcebde549bf6cd35451b8086a",
+          "sha256": "554e622f92340c080de387c459a6a1b2dde20db01af513df5b7679f21f3ff82a"
         },
         {
           "path": "server/sql/aircraft_storage_crew_signed_duty_review.sql",
-          "gitBlobSha": "65d6dd8a70895072c0c41a85e3a5416e38a6027f"
+          "gitBlobSha": "65d6dd8a70895072c0c41a85e3a5416e38a6027f",
+          "sha256": "f0fea79c95d5b4aebdbfc75243b356a94dee30d34d54b495392e3e54e4c6f0e9"
         },
         {
           "path": "server/sql/aircraft_storage_crew_combined_history_review.sql",
-          "gitBlobSha": "cdbb7fc7de158664d0fc87e2a22068eb1d6901c6"
+          "gitBlobSha": "cdbb7fc7de158664d0fc87e2a22068eb1d6901c6",
+          "sha256": "bcb0f0b4237403fba6f68ff1a534da53ef170465d250f90fa2cdd8e5d76c711a"
         },
         {
           "path": "server/sql/aircraft_storage_crew_planning_input_review.sql",
-          "gitBlobSha": "07fbee66b46f663dfccaaf02ff385d767d704cd0"
+          "gitBlobSha": "07fbee66b46f663dfccaaf02ff385d767d704cd0",
+          "sha256": "79561e338339e7a15225b069be78080c7f8eadcbd1c24e7e461bafc0d437cd28"
         },
         {
           "path": "server/sql/aircraft_storage_crew_persistent_plan_review.sql",
-          "gitBlobSha": "77d785e569a3889a0f5a1c5ac387577c8968122e"
+          "gitBlobSha": "77d785e569a3889a0f5a1c5ac387577c8968122e",
+          "sha256": "cf7b1004f56f05bee5422a9166e5e503956729a48fb7e54bc58b10dcf02ff034"
         },
         {
           "path": "server/sql/aircraft_storage_crew_plan_handoff_review.sql",
-          "gitBlobSha": "58299bc0d7d289be866087b7ef95356575441bc8"
+          "gitBlobSha": "58299bc0d7d289be866087b7ef95356575441bc8",
+          "sha256": "abc830fb8b283851b3f25023d74ac286f11cd656155edd5e6c21a756ec072ea4"
         },
         {
           "path": "server/sql/aircraft_storage_operational_departure_review.sql",
-          "gitBlobSha": "fd48c39dc8b6bf7410716e4bfa48273a20d795b9"
+          "gitBlobSha": "fd48c39dc8b6bf7410716e4bfa48273a20d795b9",
+          "sha256": "40c780fabb89715ec2d763d5c199c184dc5c607a5895e4ef246bf155a5f5147a"
         },
         {
           "path": "server/sql/aircraft_storage_crew_handoff_dispatch_guard_review.sql",
-          "gitBlobSha": "f8597bd2dc7a3c2a41c1c5a253a19c86ece71b84"
+          "gitBlobSha": "f8597bd2dc7a3c2a41c1c5a253a19c86ece71b84",
+          "sha256": "8a4a1adc6c1f9c0fa4253482d77f3555c1bd47c77ae084ff285974ce5be56310"
         },
         {
           "path": "server/sql/aircraft_storage_crew_manifest_coverage_review.sql",
-          "gitBlobSha": "26fdd94c80adbaf9edefbf5aabd32aba0c0e5ada"
+          "gitBlobSha": "26fdd94c80adbaf9edefbf5aabd32aba0c0e5ada",
+          "sha256": "fdbae8c4c6fa887cdfec28868affd529aa871b8d3991ea3f4c5f5428745620d3"
         },
         {
           "path": "server/sql/aircraft_storage_commercial_rotation_prefix_review.sql",
-          "gitBlobSha": "22c5e9291a5692c8a45a51166c724be3ecefbda8"
+          "gitBlobSha": "22c5e9291a5692c8a45a51166c724be3ecefbda8",
+          "sha256": "ee91fc42ef79a2b1ed6e16a38c97991e740b2b1e2629ffec8de11db6e0c477e7"
         },
         {
           "path": "server/sql/aircraft_storage_commercial_departure_readiness_review.sql",
-          "gitBlobSha": "407b3361f23d8619992b7ff7972ad0fd9f54f419"
+          "gitBlobSha": "407b3361f23d8619992b7ff7972ad0fd9f54f419",
+          "sha256": "dd769fd53cbd264b4ee679b3ce44c14030f1a024918f872702494cb81f935242"
         },
         {
           "path": "server/sql/aircraft_storage_commercial_binding_review.sql",
-          "gitBlobSha": "61730d8969c5ff25587afe36375cf429453ea461"
+          "gitBlobSha": "61730d8969c5ff25587afe36375cf429453ea461",
+          "sha256": "31e5a51637ae360660f54e3c53af6ff23197d4fd74e74bb3f9798625a5a4eeba"
         },
         {
           "path": "server/sql/aircraft_storage_commercial_plan_retirement_review.sql",
-          "gitBlobSha": "6844928b1d85f41b92cf00a8bb49a8aaf3791ae3"
+          "gitBlobSha": "6844928b1d85f41b92cf00a8bb49a8aaf3791ae3",
+          "sha256": "b398999d758ef69afa0f15f3b16fe57010b1ec56aea46f5aa3fafce2d1d5c8c4"
         },
         {
           "path": "server/sql/aircraft_storage_commercial_history_guards_review.sql",
-          "gitBlobSha": "0e0c9cf7d25cbdf2d33fa64499ceb387a13f6909"
+          "gitBlobSha": "0e0c9cf7d25cbdf2d33fa64499ceb387a13f6909",
+          "sha256": "964b4f21ac6290a887525295bd23a3ea7ad4eb6b62e4bd59c124f6508062055f"
         },
         {
           "path": "server/sql/aircraft_storage_crew_booking_history_input_review.sql",
-          "gitBlobSha": "f64fa4bf150ae9fce515c4a98022d8d095b54857"
+          "gitBlobSha": "f64fa4bf150ae9fce515c4a98022d8d095b54857",
+          "sha256": "a4458330dea423a9e6a03e7788868daf449800252cc29c61a33a35a39cca4c18"
         },
         {
           "path": "server/sql/aircraft_storage_crew_history_consumer_integration_review.sql",
-          "gitBlobSha": "2a6206f936dfbdf94cdff1edd61f8a728054ccb1"
+          "gitBlobSha": "2a6206f936dfbdf94cdff1edd61f8a728054ccb1",
+          "sha256": "e340ddb21c73311529c112c8628066e36ed435d50a8e45428e86c16c981f0f78"
         },
         {
           "path": "server/sql/aircraft_storage_crew_custody_release_review.sql",
-          "gitBlobSha": "7a6372bbc734a8d7d1f797aa9a7ae80861882320"
+          "gitBlobSha": "7a6372bbc734a8d7d1f797aa9a7ae80861882320",
+          "sha256": "6305fe9ef0ae94906557b66ef3170a08f674d6dd98ac49f2190819d6bc93449a"
         },
         {
           "path": "server/sql/aircraft_storage_commercial_movement_lock_review.sql",
-          "gitBlobSha": "2ad7e57271c7666a5ae608faa2ce4c2769c9033c"
-        },
-        {
-          "path": "server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql",
-          "gitBlobSha": "7e4ea34c437b297a47ff23908be3f29f633b0e81"
+          "gitBlobSha": "2ad7e57271c7666a5ae608faa2ce4c2769c9033c",
+          "sha256": "95ae13f4c39d8477370995a5863f082e52890d8b480bb0ff7e2d5d6a91ee2539"
         }
       ]
     }
@@ -288,12 +377,14 @@
     {
       "path": "server/sql/aircraft_storage_phase1_release_preflight.sql",
       "gitBlobSha": "c8bfaf2cda0b550acdf80346154aa830b60ff861",
-      "purpose": "read_only_preflight"
+      "purpose": "read_only_preflight",
+      "sha256": "39756b2d3f0b8fe59bf2cff6ac8356c3430af93c7ba65876193ade774fada963"
     },
     {
       "path": "server/sql/aircraft_storage_background_cron_review.sql",
       "gitBlobSha": "b1336f62d00113ec84a8d49b90d876905db51c87",
-      "purpose": "separate_scheduler_review_do_not_install"
+      "purpose": "separate_scheduler_review_do_not_install",
+      "sha256": "907b1c3b03eb94b670203ebb6fc65dd6dbbe8000311a70a71c331ef64bc36330"
     }
   ],
   "requiredBeforeRelease": [
@@ -495,5 +586,35 @@
     "productionAuthorized": false,
     "scope": "rollback_only_existing_registry_preview_on_private_schema_clone_with_minimal_local_fixture",
     "limitations": "No commit-mode installation or live-data migration verified. No facility or billing class activation, commercial runway correction, application deployment or production scheduler authorized."
+  },
+  "combinedReleaseCandidate": {
+    "status": "full_package_rehearsal_blocked",
+    "basedOnCommit": "ea7c434056cfcdf4f39001b3b7057ee4443cf770",
+    "components": 64,
+    "installationOrderVerifiedByInventory": true,
+    "installationOrder": [
+      "supabase/migrations/20261202170000_section9_dispatch_blocker_observability.sql",
+      "server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql"
+    ],
+    "assemblyPreviewSha256": "cc55dcc109a634c2e65415b87f9243860b4a6a7e86c0ed0bd75d5b9e7bf7872c",
+    "assemblyPreviewBytes": 583075,
+    "dispatcherScopedRollback": {
+      "status": "passed",
+      "combinedDefinitionSize": 28505,
+      "combinedDefinitionMd5": "58febab75534d69d6d50a18178ac97c4",
+      "restoredDefinitionSize": 25600,
+      "restoredDefinitionMd5": "7ef977a05bec5b899d52d1548afbf1d8",
+      "restoredBodyMd5": "4bb28ed7fe834e7cba4b1fae28677aae"
+    },
+    "fullPackageRollback": {
+      "status": "blocked_by_incomplete_local_fixture",
+      "failedAt": "aircraft_storage_fuel_execution_adapter_review.sql",
+    "reason": "The isolated scratch database is missing airlinerra_game.section9_relocation_leg_evidence_v1(text), which prevents SQL-function compilation in the fuel adapter. It also lacks the existing auto-supply and departure-verification fuel functions required by the adapter's pinned fingerprint checks. The full package did not reach those checks.",
+      "verified": false
+    },
+    "disabledControlRecords": 18,
+    "disabledControlsFullPackageAssertion": false,
+    "successfulCommercialDepartureTelemetryTest": "passed_in_synthetic_PostgreSQL_17.12",
+    "productionAuthorized": false
   }
 }

@@ -12,6 +12,7 @@ on:
       - 'tests/sql/storage_release_source_compatibility_readonly.sql'
       - 'tests/sql/storage_candidate_*'
       - 'docs/aircraft-storage-release-manifest.json'
+      - 'supabase/migrations/20261202170000_section9_dispatch_blocker_observability.sql'
       - 'docs/aircraft-storage-billing-*-candidates.json'
       - 'tests/aircraft-storage-release-inventory.mjs'
       - 'server/fleet-acquisition-service.mjs'
@@ -252,6 +253,7 @@ jobs:
             echo "BEGIN; CREATE SCHEMA airlinerra; CREATE SCHEMA airlinerra_game; SET LOCAL check_function_bodies=off;"
             cat tests/sql/section9_current_live_dispatch_source_20261124.sql
             echo "REVOKE ALL ON FUNCTION airlinerra_game.section9_auto_dispatch_due_flight_events_v1(integer) FROM PUBLIC,anon,authenticated,service_role;"
+            sed -e '/^BEGIN;$/d' -e '/^COMMIT;$/d' -e '/^ROLLBACK;$/d' supabase/migrations/20261202170000_section9_dispatch_blocker_observability.sql
             sed -e '/^BEGIN;$/d' -e '/^ROLLBACK;$/d' server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql
             cat tests/sql/aircraft_storage_dispatcher_patch_acceptance.sql
             cat tests/sql/aircraft_storage_dispatcher_runtime_fixture.sql

@@ -1,6 +1,6 @@
 -- Actual dispatcher control flow with explicitly synthetic dependency writers.
 DO $test$
-DECLARE mode_key text;j jsonb;n int;binding_kind text;
+DECLARE mode_key text;j jsonb;n int;binding_kind text;telemetry_before int;
 BEGIN
  IF current_database()<>'airlinerra_disposable' THEN RAISE EXCEPTION 'disposable database required';END IF;
  FOREACH mode_key IN ARRAY ARRAY['ordinary','ordinary_disabled','custody','custody_no_atomic','late_custody','delayed','downstream','no_atomic','release_disabled','binding_failed','handoff'] LOOP
@@ -13,6 +13,10 @@ BEGIN
   IF mode_key='delayed' THEN
    INSERT INTO airlinerra_game.section9_delayed_crew_approvals_v1 SELECT id,airline_id FROM airlinerra_game.section9_dated_flight_occurrences_v1;
   END IF;
+  SELECT count(*) INTO telemetry_before
+  FROM airlinerra_game.section9_dispatch_blocker_observations_v1
+  WHERE physical_flight_id=(SELECT schedule_id::text||':'||flight_local_date||':'||weekly_entry FROM airlinerra_game.section9_dated_flight_occurrences_v1)
+    AND phase='departed' AND observation_source='dispatcher_blocker';
   j:=airlinerra_game.section9_auto_dispatch_due_flight_events_v1(10);
   IF j->>'candidatesChecked' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'candidate not exercised: % %',mode_key,j;END IF;
   SELECT count(*) INTO n FROM airlinerra_game.section9_operated_flight_movements_v1;
@@ -25,6 +29,10 @@ BEGIN
    THEN RAISE EXCEPTION 'successful dispatcher case failed: % %',mode_key,j;END IF;
    j:=airlinerra_game.section9_auto_dispatch_due_flight_events_v1(10);
    IF j->>'departuresRecorded' IS DISTINCT FROM '0' OR (SELECT count(*) FROM airlinerra_game.section9_operated_flight_movements_v1)<>1 THEN RAISE EXCEPTION 'departure replay duplicated: %',j;END IF;
+   IF (SELECT count(*) FROM airlinerra_game.section9_dispatch_blocker_observations_v1
+       WHERE physical_flight_id=(SELECT schedule_id::text||':'||flight_local_date||':'||weekly_entry FROM airlinerra_game.section9_dated_flight_occurrences_v1)
+         AND phase='departed' AND observation_source='dispatcher_blocker')<>telemetry_before
+   THEN RAISE EXCEPTION 'successful commercial dispatch was interfered with by blocker telemetry: %',mode_key;END IF;
   ELSE
    IF j->>'departuresRecorded' IS DISTINCT FROM '0' OR j->>'blocked' IS DISTINCT FROM '1' OR n<>0
     OR (SELECT booking_status FROM airlinerra_game.section9_dated_flight_occurrences_v1)<>'open'
