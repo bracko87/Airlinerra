@@ -1,46 +1,60 @@
-# Combined dispatcher and aircraft-storage release review
+# Combined dispatcher and aircraft-storage cutover review
 
-## Status
+## Decision
 
-The ordered dispatcher integration has passed its isolated PostgreSQL 17 runtime and rollback checks. The full 64-component aircraft-storage package remains **blocked** because the temporary database did not have the existing synthetic `section9_planned_crew_duties_v1` baseline relation. Candidate generation therefore remains fail-closed. No production installation or application deployment is authorized.
+**NO-GO for production cutover.** The full 64-component install/reversal rehearsal is verified in isolated PostgreSQL, but the live quota restriction, current deployed application revision, freshly verified backup destination, and today's owner-approved window are not established. No production SQL or release control was activated.
 
-Reference source commit: `ea7c434056cfcdf4f39001b3b7057ee4443cf770`.
+Review workspace commit: `449b6ebc83d261c70a81257b723f825b5b5208f3`.
 
-## Release contents and order
+## Combined package and protected runner state
 
-The manifest pins 64 release components: the observability migration and 63 aircraft-storage SQL files. The first two components are enforced as:
+The package contains 64 pinned SQL components: dispatcher blocker observability first, followed by the 63 aircraft-storage components. The manifest records the required installation order and the full-package PostgreSQL rollback receipt. The source-test receipt is anchored at `ea7c434056cfcdf4f39001b3b7057ee4443cf770`; commit `449b6ebc83d261c70a81257b723f825b5b5208f3` carries the completed rehearsal evidence. The package and dispatcher fingerprints remain guarded by `scripts/ci/assemble_storage_schema_rehearsal.mjs` and `scripts/ci/prepare_storage_disabled_release_candidate.mjs`.
 
-1. `supabase/migrations/20261202170000_section9_dispatch_blocker_observability.sql`
-2. `server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql`
+The candidate generator now records both the tested source commit and the current reviewed workspace commit in the blocked artifact header and receipt. Its database body retains a first-statement exception guard, the 18 disabled-control assertions, and the final transaction boundary. It is an authorization-blocked review artifact, not a production runner. The private `%LOCALAPPDATA%\Airlinerra-Recovery\scratch\world1-cutover-approval-76a295b6\Invoke-World1-Cutover.ps1` exists, but its SHA-256 `c66865fb8e1b7b40b40c9368289c7cd9e94deffa579143761706d538117cd960` still binds the earlier December 2 window and earlier package hashes. Its private reversal file SHA-256 `b5b6ec4f9a44d25202a85c10d82358bfd5d8d6830a1660d334462c3278456f95` and installed-state assertions SHA-256 `557ad336bf4c9acfdb614d79781becdfee7a6663fefa887ac205a27d9c1df28b` contain no dispatcher-observability references. Those private files have not yet been replaced or treated as valid for the combined release. The in-repository rehearsal and candidate safeguards do not authorize execution.
 
-The runner checks the telemetry dispatcher fingerprint after step 1 and before step 2, then checks the combined dispatcher fingerprint after step 2. Component SHA-256 values are recorded in `docs/aircraft-storage-release-manifest.json` alongside the exact Git blob IDs.
+Pinned preview fingerprints from the verified manifest:
 
-The rollback-only assembly preview is 583,075 bytes with SHA-256 `cc55dcc109a634c2e65415b87f9243860b4a6a7e86c0ed0bd75d5b9e7bf7872c`. The preview contains one transaction and no commit. The candidate generator now requires a successful full-package PostgreSQL rollback receipt; with the current blocked evidence it refuses to emit a candidate SQL file or receipt.
+- Rollback-only preview: 584,246 bytes; SHA-256 `12040834ada5401172e3eb77a3bbcba1eaf60bf95e3f5e7f32c04b1b0b20fed6`.
+- Blocked candidate body: SHA-256 `2d1b3c9b5c5472e08d7a19d3ab1d0b66a7e80d705a5530599eb186d4642e358b`.
+- Candidate with authorization guard: SHA-256 `cfb2c11c16461637174a4927b909cc759dc82065d615b2801f1919022eee9022`.
+- Combined dispatcher definition MD5: `58febab75534d69d6d50a18178ac97c4`.
+- Original dispatcher restored by rollback: definition MD5 `7ef977a05bec5b899d52d1548afbf1d8`, body MD5 `4bb28ed7fe834e7cba4b1fae28677aae`.
 
-## Verified isolated dispatcher results
+## Isolated rehearsal accepted
 
-PostgreSQL 17.12 was initialized in a fresh temporary cluster and bound to loopback. The pinned original dispatcher baseline was verified before the test: definition MD5 `7ef977a05bec5b899d52d1548afbf1d8`, body MD5 `4bb28ed7fe834e7cba4b1fae28677aae`.
+The existing verified receipt records a PostgreSQL 17.12 synthetic scratch database, with the exact five pinned source function definitions and nine existing registry identities. All 64 components ran inside one transaction; the 18 release controls remained disabled; rollback restored the original dispatcher fingerprints and the normalized whole-schema/data dump matched its pre-test hash (`c421c4f2354e1c881d5514ab6dcfe484496d2bd3c6b983d504fc7a8297ec4019`). The isolated database used empty crew relations matching repository DDL columns and omitted unrelated production roster foreign-key fixtures. This evidence is retained without repeating the rehearsal.
 
-Within one rollback-only transaction, the test applied the observability migration first, verified telemetry definition MD5 `8aa8247b5ec6cfdf37541b5dce060704`, applied the aircraft-storage dispatcher integration second, and verified combined definition MD5 `58febab75534d69d6d50a18178ac97c4`.
+The focused dispatcher receipt records 11 synthetic modes (3 successful, 8 blocked), three arrival scenarios, no blocker telemetry on successful dispatch, and duplicate dispatch/arrival effects rejected. This does not resolve the historical PA101 departure issue or prove production operational outcomes.
 
-All 11 synthetic dispatcher modes passed: three successful commercial dispatch modes and eight blocked modes. Three arrival scenarios passed, including rollback of failed storage-bound arrival effects and exactly-once movement behavior. The successful-departure test compares blocker telemetry before and after each successful dispatch; no additional blocker telemetry was recorded and normal commercial effects remained intact. The transaction then rolled back and restored the pinned original dispatcher definition and body fingerprints.
+## Refreshed read-only production facts
 
-## Full package attempt and remaining blocker
+Sampled **2026-12-03 11:28 UTC** through the connected authorized Supabase tools:
 
-The 64-component preview was executed against a temporary PostgreSQL 17 database using the repository’s synthetic fixtures. The observability migration and dispatcher integration ran in the required order, and the rehearsal progressed through the storage schema groups. Existing compile-only source fixtures satisfied the fuel-adapter fingerprint checks without invoking those functions.
+- Supabase project `hwllkabgzaynalahvkpz`: `ACTIVE_HEALTHY`, PostgreSQL 17.11, Pro organization.
+- Database connections: 5 of 60; one non-idle client; no client transaction older than five minutes.
+- Scheduler: 25 of 25 cron jobs active. The commercial dispatcher job is scheduled every minute. This is a refreshed count; no scheduler jobs were changed.
+- Current sorted cron identity fingerprint (job ID, schedule, command and active flag): MD5 `3989253dbeaedd1c2bda3a2aa851cc3b`.
+- Database `default_transaction_read_only` is `off`, so future backup operations must continue to enforce read-only transaction policy in the approved temporary-login/pg_dump workflow.
+- World 1 authoritative game date is 2026-12-03. There are two active recurring commercial schedules, PA101 and PA102. No dated occurrence appeared in the read-only lookahead for the 72 hours after the sample, and no dated occurrence overlapped 15:00–16:00 UTC. This does not prove that ungenerated recurrence instances, last-minute schedule changes, or flight-state changes cannot occur; repeat the schedule and movement checks immediately before cutover.
+- Production has zero rows in `section9_planned_crew_duties_v1` and `section9_crew_plan_batches_v1` at the sample. The live crew-duty table enforces complete-or-empty actual-release evidence, at most 12-hour duty duration, exactly one pilot or cabin member, and foreign keys to the live crew plan, pilot and cabin crew relations. The rehearsal's empty crew fixtures did not validate production crew data. The two recurring commercial schedules have no generated occurrences in the proposed window, but crew/operation checks remain mandatory at cutover.
+- The primary calendar returned no busy blocks for the owner through this evening. This does not replace explicit approval of a newly proposed window or confirm staffing of the required recovery/operations roles.
 
-The full preview then stopped at `aircraft_storage_crew_reservation_guard_review.sql` because the available synthetic base schema lacks `airlinerra_game.section9_planned_crew_duties_v1`. PostgreSQL aborted the encompassing transaction. The post-package disabled-control assertion and full-package rollback fingerprint check were not reached. The missing legacy relation was not guessed or fabricated, so this is not recorded as a full-package pass.
+The Supabase management connection did not expose current organization quota headroom or an organization-level restriction indicator. Project health is `ACTIVE_HEALTHY`, authenticated metadata queries succeed, and database `default_transaction_read_only` is `off`, so a database read-only restriction was not observed. The latest owner-provided dashboard snapshot (Dec 2) showed 239.807 GB egress and 85.522 GB storage headroom, but the organization-wide exceeded-quota warning remained. That is not a fresh quota check and does not establish that egress is unrestricted now. The quota gate remains **unverified**.
 
-The manifest records all 18 release-control assertions. The package source still sets the controls disabled, and no activation SQL or deployment ran. The full-package database assertion remains explicitly unverified until the exact disposable legacy schema baseline is available. The previously recorded aircraft-storage persistent rehearsal evidence remains unchanged.
+Netlify's authenticated read-only API verified site `airlinerra.com`: published deploy `6af42a86d42f1fd3fb966666`, state `ready`, production branch `main`, commit `6d2afe8cc7c6aaf461b60cb358b731574608cfd6`, created Nov 11, 2026 08:42:46 UTC. The query did not link or modify the repository. Compatibility against this exact application revision still needs owner acceptance; deployment revision itself is verified. No USB query was attempted because the approved drive is disconnected.
 
-## Safety and scope
+## Window and USB plan
 
-- No production database or service was contacted. The migration and release SQL were run only against a fresh loopback-only PostgreSQL test cluster.
-- No application deployment or release activation occurred.
-- No credentials or operational data were added.
-- The external USB drive was not accessed.
-- This work does not resolve or make any claim about the historical PA101 departure failure.
+Retain **17:00–18:00 CET (16:00–17:00 UTC)** as a candidate, with preliminary checks at **14:00 CET (13:00 UTC)**. Do not start the production snapshot at 14:00: installation commit requires the snapshot to be strictly younger than 60 minutes. The prior production snapshot at 13:19:45 UTC has an offline-restoration receipt timestamp about 57 minutes later; the recorded VM command itself took four seconds, excluding boot, media preparation and operational checks. That prior wall-clock interval leaves about three minutes under the freshness limit for final cutover, so it does not demonstrate a safe fit for today's candidate. The existing offline VM may need to be prepared in advance and the full end-to-end timing demonstrated before this window can be a GO. The sampled commercial lookahead shows no dated occurrence inside the candidate slot; the two recurring schedules and scheduler remain active. USB stays disconnected until the encrypted archive is ready for copy and read-back.
 
-## Next required verification
+Minimize USB heat exposure: keep the drive disconnected during all source checks, backup streaming, catalogue review, encryption, and local offline restore preparation. Connect it only when the encrypted bundle is ready; verify physical identity, free space and destination, copy, read back and compare SHA-256, then safely eject and disconnect. The snapshot must remain strictly younger than 60 minutes at the installation decision and immediately before commit. If the required checks and independent restoration cannot finish within the approved timing while the snapshot is fresh, stop and choose another owner-approved window.
 
-Provide or reconstruct an approved disposable PostgreSQL fixture containing the exact legacy crew-duty relation and its required constraints, then rerun the full 64-component rollback-only assembly. Candidate generation must remain blocked unless that complete install/rollback and all 18 disabled-control assertions pass.
+## Remaining cutover gates
+
+1. Obtain fresh, authorized evidence that organization quota headroom is sufficient and no active restriction blocks the read-only backup.
+2. Verify the exact currently deployed application revision and compatibility with the residual schema retained by the tested continuity reversal.
+3. Before backup, refresh database health, all 25 scheduler identities/fingerprint, active movements, generated and recurring commercial schedule/arrival coverage, crew state, and TLS/temporary-login validity.
+4. Confirm the external drive identity, capacity and recovery directory only when the encrypted copy is ready; confirm temperature/stability and sufficient disk capacity for local encrypted staging and offline restoration.
+5. Obtain explicit owner approval for today's proposed slot and named staffing for database cutover, scheduler continuity, Vault recovery, application compatibility and commercial arrival monitoring. Keep the final exact production installation authorization separate until after the fresh backup and isolated recovery verification.
+
+After all gates pass, use the protected backup workflow, review complete archive coverage, encrypt with the verified HKDF recovery procedure, verify USB readback, and restore offline. Require snapshot age strictly under 60 minutes, all existing scheduler/Vault recovery safeguards, all 18 controls disabled, exact preflight fingerprints, and commercial/crew/financial acceptance checks. No production installation SQL, application deployment or release activation has occurred.

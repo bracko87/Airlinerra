@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
 const [previewPath,candidatePath,receiptPath]=process.argv.slice(2);
 assert.equal(process.argv.length,5);
 const manifest=JSON.parse(readFileSync('docs/aircraft-storage-release-manifest.json','utf8'));
@@ -26,6 +27,8 @@ assert.equal(combined.disabledControlRecords,18);
 assert.equal(combined.rollbackRestoredOriginalDispatcher,true);
 assert.equal(combined.originalDispatcherDefinitionMd5,manifest.dispatcherFingerprints.originalProductionDefinitionMd5);
 assert.equal(combined.combinedDispatcherDefinitionMd5,manifest.dispatcherFingerprints.combinedDefinitionMd5);
+const reviewedWorkspaceCommit=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+assert.match(reviewedWorkspaceCommit,/^[0-9a-f]{40}$/);
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const bytes=readFileSync(previewPath);
 assert.equal(digest(bytes),combined.rollbackPreviewSha256,'Preview differs from combined rollback evidence');
@@ -43,13 +46,14 @@ const body=sql.slice('BEGIN;\n'.length,rollbackIndex+1);
 const block="DO $authorization$\nBEGIN\n RAISE EXCEPTION 'STORAGE_PRODUCTION_INSTALLATION_NOT_AUTHORIZED';\nEND $authorization$;\n";
 const output='-- BLOCKED RELEASE CANDIDATE. Not an authorized migration. Do not execute.\n'
  +'-- Combined isolated rollback verification: '+combined.rollbackPreviewSha256+'\n'
- +'-- Source review commit: '+combined.basedOnCommit+'\n'
+ +'-- Tested package source commit: '+combined.basedOnCommit+'\n'
+ +'-- Current reviewed workspace commit: '+reviewedWorkspaceCommit+'\n'
  +'\\set ON_ERROR_STOP on\nBEGIN;\n'+block+body+'COMMIT;\n';
 assert.equal(output.match(/^BEGIN;$/gm)?.length,1);
 assert.equal(output.match(/^COMMIT;$/gm)?.length,1);
 assert.equal(output.match(/^ROLLBACK;$/gm)?.length??0,0);
 const receipt={status:'blocked_pending_explicit_production_installation_authorization',productionAuthorized:false,
- basedOnCommit:combined.basedOnCommit,verifiedRollbackPreviewSha256:combined.rollbackPreviewSha256,
+ basedOnCommit:combined.basedOnCommit,reviewedWorkspaceCommit,verifiedRollbackPreviewSha256:combined.rollbackPreviewSha256,
  installationBodySha256:digest(body),blockedCandidateSha256:digest(output),
  components:componentCount,airportCandidates:9,serviceCandidates:6,billingProposals:271,disabledControlRecords:18,
  dispatcherOriginalDefinitionMd5:combined.originalDispatcherDefinitionMd5,
