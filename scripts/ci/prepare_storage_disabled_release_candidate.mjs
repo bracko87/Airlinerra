@@ -36,7 +36,7 @@ assert.equal(sql.match(/^ROLLBACK;$/gm)?.length,1);
 assert.equal(sql.match(/^COMMIT;$/gm)?.length??0,0);
 assert.ok(sql.includes('STORAGE_SCHEMA_REHEARSAL storage_candidate_existing_registry_preflight.sql'));
 assert.ok(!sql.includes('STORAGE_SCHEMA_REHEARSAL candidate_registry_fixture.sql'));
-assert.ok(sql.indexOf('supabase/migrations/20261202170000_section9_dispatch_blocker_observability.sql')<sql.indexOf('server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql'));
+assert.ok(sql.indexOf('STORAGE_SCHEMA_REHEARSAL 20261202170000_section9_dispatch_blocker_observability.sql')<sql.indexOf('STORAGE_SCHEMA_REHEARSAL aircraft_storage_commercial_dispatcher_integration_review.sql'));
 const rollbackIndex=sql.indexOf('\nROLLBACK;\n');
 assert.ok(rollbackIndex>'BEGIN;\n'.length);
 const body=sql.slice('BEGIN;\n'.length,rollbackIndex+1);
@@ -58,4 +58,4 @@ const receipt={status:'blocked_pending_explicit_production_installation_authoriz
  execution:'none',next:'Separate authorization and reviewed production execution boundary required; do not remove the block manually.'};
 writeFileSync(candidatePath,output,{mode:0o600,flag:'wx'});
 writeFileSync(receiptPath,JSON.stringify(receipt,null,2)+'\n',{mode:0o600,flag:'wx'});
-console.log('PASS blocked disabled-installation candidate assembled from exact persistent rehearsal input; SHA-256 '+receipt.blockedCandidateSha256);
+console.log('PASS authorization-blocked disabled-installation candidate assembled from the full rollback-verified input; SHA-256 '+receipt.blockedCandidateSha256);

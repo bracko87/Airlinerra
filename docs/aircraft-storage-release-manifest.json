@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "status": "combined_candidate_full_package_rehearsal_blocked",
+  "status": "combined_candidate_full_package_rehearsal_passed",
   "baselineCommit": "56f82763cca0f8c6674d337f2b3c68a664d02b5a",
   "baselineRegressionRun": 46032320133,
   "productionAuthorized": false,
@@ -518,7 +518,7 @@
     "productionAuthorized": false,
     "scope": "automated_regression_and_build_not_live_deployment"
   },
-  "currentInstallationReviewStatus": "persistent_rehearsal_and_candidate_guard_verified_production_blocked",
+  "currentInstallationReviewStatus": "combined_64_component_rollback_verified_production_installation_blocked",
   "commercialMovementLockReview": {
     "baselineCommit": "6f4fec560565b9666e919bd9c3753f84facc692f",
     "database": "PostgreSQL 17.12 disposable loopback fixture",
@@ -588,7 +588,7 @@
     "limitations": "No commit-mode installation or live-data migration verified. No facility or billing class activation, commercial runway correction, application deployment or production scheduler authorized."
   },
   "combinedReleaseCandidate": {
-    "status": "full_package_rehearsal_blocked",
+    "status": "full_package_install_rollback_verified",
     "basedOnCommit": "ea7c434056cfcdf4f39001b3b7057ee4443cf770",
     "components": 64,
     "installationOrderVerifiedByInventory": true,
@@ -597,7 +597,11 @@
       "server/sql/aircraft_storage_commercial_dispatcher_integration_review.sql"
     ],
     "assemblyPreviewSha256": "cc55dcc109a634c2e65415b87f9243860b4a6a7e86c0ed0bd75d5b9e7bf7872c",
+    "rollbackPreviewSha256": "12040834ada5401172e3eb77a3bbcba1eaf60bf95e3f5e7f32c04b1b0b20fed6",
     "assemblyPreviewBytes": 583075,
+    "rollbackPreviewBytes": 584246,
+    "installationBodySha256": "2d1b3c9b5c5472e08d7a19d3ab1d0b66a7e80d705a5530599eb186d4642e358b",
+    "blockedCandidateSha256": "cfb2c11c16461637174a4927b909cc759dc82065d615b2801f1919022eee9022",
     "dispatcherScopedRollback": {
       "status": "passed",
       "postgresVersion": "17.12",
@@ -608,14 +612,24 @@
       "transactionRolledBack": true
     },
     "fullPackageRollback": {
-      "status": "blocked_by_incomplete_synthetic_baseline",
-      "failedAt": "airlinerra_game.section9_planned_crew_duties_v1",
-      "reason": "The combined rollback-only package reached the crew reservation guard but the available synthetic base fixture lacks the existing section9_planned_crew_duties_v1 relation. Earlier fuel-function fingerprint checks were satisfied using compile-only fixtures. The package transaction aborted; no release objects persisted. The complete original schema baseline was not fabricated.",
-      "verified": false,
-      "transactionRolledBack": true
+      "status": "passed",
+      "verified": true,
+      "transactionRolledBack": true,
+      "all64ComponentsExecuted": true,
+      "disabledControlAssertionPassed": true,
+      "sourceFunctionFingerprints": {
+        "relocationLegEvidenceDefinitionMd5": "6b41f0926621eb93e24315d3fe24db23",
+        "automaticFuelSupplyDefinitionMd5": "ec884e2b3c7fae76b7fe129067f32e2c",
+        "departureFuelVerificationDefinitionMd5": "8485598ffa10225b14b17adbc2a45867",
+        "maintenanceDispatchWindowDefinitionMd5": "55a3903eb1fa311df18a51e90f666676",
+        "currentProductionSignedMovementDefinitionMd5": "94223cf1b6c9145ec96835f876cf7809"
+      },
+      "postRollbackFullSchemaDataDumpSha256": "c421c4f2354e1c881d5514ab6dcfe484496d2bd3c6b983d504fc7a8297ec4019",
+      "fixtureScope": "PostgreSQL 17.12 synthetic scratch database with exact pinned production function sources, nine existing registry identities, and empty base crew relations matching repository DDL columns; no production data",
+      "limitations": "Rollback-only verification; does not establish persistent production installation or live operational outcomes. The disposable baseline used empty crew tables with repository-derived columns but omitted unrelated production roster foreign-key fixtures; no production crew rows or data were present."
     },
     "disabledControlRecords": 18,
-    "disabledControlsFullPackageAssertion": false,
+    "disabledControlsFullPackageAssertion": true,
     "successfulCommercialDepartureTelemetryTest": {
       "status": "passed_in_synthetic_PostgreSQL_17.12",
       "runtimeModes": 11,
@@ -627,6 +641,9 @@
     },
     "productionAuthorized": false,
     "installationOrderVerifiedInPostgreSQL": true,
+    "rollbackRestoredOriginalDispatcher": true,
+    "originalDispatcherDefinitionMd5": "7ef977a05bec5b899d52d1548afbf1d8",
+    "combinedDispatcherDefinitionMd5": "58febab75534d69d6d50a18178ac97c4",
     "productionInstallationExecuted": false,
     "storageControlsActivated": false,
     "applicationDeploymentExecuted": false,
