@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync} from 'node:fs';
-import {createHash} from 'node:crypto';
+import {readFileSync,readdirSync,existsSync} from 'node:fs';
+import {createHash,randomUUID} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 const manifest=JSON.parse(readFileSync('docs/aircraft-storage-release-manifest.json','utf8'));
 const billing=JSON.parse(readFileSync('docs/aircraft-storage-billing-class-candidates.json','utf8'));
 assert.equal(manifest.productionAuthorized,false);
 assert.equal(manifest.executionMode,'inventory_only');
-assert.equal(manifest.status,'combined_candidate_pending_full_package_rehearsal');
+assert.equal(manifest.status,'combined_candidate_full_package_rehearsal_blocked');
 const components=manifest.groups.flatMap(g=>g.components).concat(manifest.separateReview);
 const paths=components.map(c=>c.path);
 assert.equal(paths.length,new Set(paths).size,'Duplicate component');
@@ -26,6 +29,31 @@ for(const c of components){
  assert.equal(actual,c.gitBlobSha,'SQL revision drift: '+c.path);
  assert.equal(createHash('sha256').update(bytes).digest('hex'),c.sha256,'SQL SHA-256 drift: '+c.path);
 }
+const combined=manifest.combinedReleaseCandidate;
+assert.equal(combined.status,'full_package_rehearsal_blocked');
+assert.equal(combined.installationOrderVerifiedByInventory,true);
+assert.equal(combined.installationOrderVerifiedInPostgreSQL,true);
+assert.equal(combined.dispatcherScopedRollback.status,'passed');
+assert.equal(combined.dispatcherScopedRollback.restoredDefinitionMd5,manifest.dispatcherFingerprints.originalProductionDefinitionMd5);
+assert.equal(combined.dispatcherScopedRollback.restoredBodyMd5,manifest.dispatcherFingerprints.originalProductionBodyMd5);
+assert.equal(combined.fullPackageRollback.verified,false);
+assert.equal(combined.fullPackageRollback.transactionRolledBack,true);
+assert.equal(combined.disabledControlRecords,18);
+assert.equal(combined.disabledControlsFullPackageAssertion,false);
+assert.equal(combined.productionInstallationExecuted,false);
+assert.equal(combined.storageControlsActivated,false);
+assert.equal(combined.applicationDeploymentExecuted,false);
+assert.equal(combined.usbDriveAccessed,false);
+const assemblySource=readFileSync('scripts/ci/assemble_storage_schema_rehearsal.mjs','utf8');
+const releaseChecks=assemblySource.match(/DO \$rehearsal\$([\s\S]*?)END \$rehearsal\$;/)?.[1];
+assert.ok(releaseChecks,'Missing all-controls-disabled release assertion');
+assert.equal((releaseChecks.match(/NOT EXISTS\(SELECT 1 FROM airlinerra_game\./g)||[]).length,18,'Expected exactly 18 separate disabled storage control guards');
+const candidatePath=join(tmpdir(),'airlinerra-blocked-candidate-'+randomUUID()+'.sql'),receiptPath=candidatePath+'.json';
+const blockedRunner=spawnSync(process.execPath,['scripts/ci/prepare_storage_disabled_release_candidate.mjs','docs/aircraft-storage-release-manifest.json',candidatePath,receiptPath],{encoding:'utf8'});
+assert.notEqual(blockedRunner.status,0,'Unverified full package must block candidate generation');
+assert.match(blockedRunner.stderr,/Full package rehearsal is not verified/);
+assert.equal(existsSync(candidatePath),false,'Blocked runner must not write an SQL candidate');
+assert.equal(existsSync(receiptPath),false,'Blocked runner must not write a release receipt');
 assert.equal(billing.status,'proposed_game_balance_review_not_approved');
 const ids=new Set(),totals={regional:0,narrowbody:0,widebody:0},counts={regional:0,narrowbody:0,widebody:0};
 for(const f of billing.families){
@@ -41,7 +69,7 @@ for(const f of billing.families){
 assert.equal(ids.size,81);
 assert.deepEqual(totals,{regional:129,narrowbody:75,widebody:67});
 assert.deepEqual(counts,{regional:46,narrowbody:19,widebody:16});
-console.log('PASS pinned '+storagePaths.length+' storage SQL files and '+releaseComponents.length+' release components; exact Git blob revisions');
+console.log('PASS pinned '+storagePaths.length+' storage SQL files and '+releaseComponents.length+' release components; exact Git blob and SHA-256 fingerprints');
 console.log('PASS proposed pricing classification: 81 families, 271 configurations; production not authorized');
 
 const familyBytes=readFileSync('docs/aircraft-storage-billing-class-candidates.json');

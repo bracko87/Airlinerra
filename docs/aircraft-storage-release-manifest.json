@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "status": "combined_candidate_pending_full_package_rehearsal",
+  "status": "combined_candidate_full_package_rehearsal_blocked",
   "baselineCommit": "56f82763cca0f8c6674d337f2b3c68a664d02b5a",
   "baselineRegressionRun": 46032320133,
   "productionAuthorized": false,
@@ -600,21 +600,36 @@
     "assemblyPreviewBytes": 583075,
     "dispatcherScopedRollback": {
       "status": "passed",
-      "combinedDefinitionSize": 28505,
+      "postgresVersion": "17.12",
       "combinedDefinitionMd5": "58febab75534d69d6d50a18178ac97c4",
-      "restoredDefinitionSize": 25600,
       "restoredDefinitionMd5": "7ef977a05bec5b899d52d1548afbf1d8",
-      "restoredBodyMd5": "4bb28ed7fe834e7cba4b1fae28677aae"
+      "restoredBodyMd5": "4bb28ed7fe834e7cba4b1fae28677aae",
+      "restoredDefinitionSize": 25600,
+      "transactionRolledBack": true
     },
     "fullPackageRollback": {
-      "status": "blocked_by_incomplete_local_fixture",
-      "failedAt": "aircraft_storage_fuel_execution_adapter_review.sql",
-    "reason": "The isolated scratch database is missing airlinerra_game.section9_relocation_leg_evidence_v1(text), which prevents SQL-function compilation in the fuel adapter. It also lacks the existing auto-supply and departure-verification fuel functions required by the adapter's pinned fingerprint checks. The full package did not reach those checks.",
-      "verified": false
+      "status": "blocked_by_incomplete_synthetic_baseline",
+      "failedAt": "airlinerra_game.section9_planned_crew_duties_v1",
+      "reason": "The combined rollback-only package reached the crew reservation guard but the available synthetic base fixture lacks the existing section9_planned_crew_duties_v1 relation. Earlier fuel-function fingerprint checks were satisfied using compile-only fixtures. The package transaction aborted; no release objects persisted. The complete original schema baseline was not fabricated.",
+      "verified": false,
+      "transactionRolledBack": true
     },
     "disabledControlRecords": 18,
     "disabledControlsFullPackageAssertion": false,
-    "successfulCommercialDepartureTelemetryTest": "passed_in_synthetic_PostgreSQL_17.12",
-    "productionAuthorized": false
+    "successfulCommercialDepartureTelemetryTest": {
+      "status": "passed_in_synthetic_PostgreSQL_17.12",
+      "runtimeModes": 11,
+      "successfulModes": 3,
+      "blockedModes": 8,
+      "arrivalScenarios": 3,
+      "successfulDispatchAddsNoBlockerTelemetry": true,
+      "duplicateDispatchAndArrivalEffectsRejected": true
+    },
+    "productionAuthorized": false,
+    "installationOrderVerifiedInPostgreSQL": true,
+    "productionInstallationExecuted": false,
+    "storageControlsActivated": false,
+    "applicationDeploymentExecuted": false,
+    "usbDriveAccessed": false
   }
 }
