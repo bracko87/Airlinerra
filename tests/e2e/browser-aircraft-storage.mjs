@@ -68,7 +68,9 @@ try{
  const waitText=async(id,text)=>page.waitForFunction(({id,text})=>document.getElementById(id)?.textContent.includes(text),{id,text});
  async function openQuote(destination){
   await waitEnabled('fleet-storage-plan');
-  await el('fleet-storage-plan').click();
+  const action=destination===storageAirport?'fleet-store-aircraft':'fleet-reactivate-aircraft';
+  await waitEnabled(action);
+  await el(action).click();
   await el('fleet-storage-destination').locator('option[value="'+destination+'"]').waitFor({state:'attached'});
   await el('fleet-storage-destination').selectOption(destination);
   await waitEnabled('fleet-storage-quote');
@@ -76,7 +78,7 @@ try{
   await waitText('fleet-storage-quote-result','Relocation estimate');
  }
  await waitEnabled('fleet-storage-plan');
- assert.equal(await el('fleet-store-aircraft').isDisabled(),true);
+ assert.equal(await el('fleet-store-aircraft').isDisabled(),false);
  assert.equal(await el('fleet-reactivate-aircraft').isDisabled(),true);
  await page.evaluate(()=>window.storageTest.denyQuote());
  await openQuote(storageAirport);
