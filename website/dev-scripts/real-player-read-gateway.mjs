@@ -65,7 +65,9 @@ export function allowedLocalOwnerRead(pathname,payload){
  // planning-draft save. The deployed Edge function revalidates everything.
  // Slot reservations, normal schedule writes and commercial operations
  // remain forbidden through localhost.
- if(pathname===SCHEDULE_READ_PATH&&payload.action==='fee-preview')
+ // Owner-checked, read-only route details: no activation, sales or ledger writes.
+ if(pathname===SCHEDULE_READ_PATH&&['fee-preview','operational-bookings','booking-window-preview',
+  'demand-preview','route-financials','route-forecast'].includes(payload.action))
   return validateFlightSchedulePayload(payload);
  if(pathname===SCHEDULE_READ_PATH&&
     ['plan-save','operational-create'].includes(payload.action))
