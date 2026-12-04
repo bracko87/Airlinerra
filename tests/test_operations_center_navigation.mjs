@@ -15,7 +15,7 @@ test('all requested airline operation views navigate without a Manager dropdown'
   assert.match(ops,new RegExp('data-view-link="'+view+'"'));
   assert.match(html,new RegExp('data-player-view="'+view+'"'));
  }
- const expectedOrder=['hubs','route-list','interline','routes','schedule','service','cabin-configurations','licenses'];
+ const expectedOrder=['hubs','route-list','routes','schedule','service','cabin-configurations','interline','licenses'];
  const actualOrder=[...ops.matchAll(/data-view-link="([^"]+)"/g)].map(match=>match[1]);
  assert.deepEqual(actualOrder,expectedOrder);
  assert.doesNotMatch(ops,/data-view-link="staff"|data-view-link="worlds"|data-view-link="airports"/);
