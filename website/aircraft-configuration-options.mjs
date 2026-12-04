@@ -7,7 +7,7 @@ import {standardCabinPlan,evaluateCabinPlan,estimateCabinRefit} from './cabin-co
 const counts=['economy','premium','business','first'];
 const safeName=x=>typeof x==='string'&&x.length<=80?x:'';
 const sameModel=(a,b)=>a&&b&&
- a.manufacturer===b.manufacturer&&a.model===b.model &&
+ a.manufacturer===b.manufacturer&&a.model===b.model&&Number(a.configurationId)===Number(b.configurationId) &&
  a.useType!=='cargo'&&b.useType!=='cargo';
 const savedPlan=a=>{
  if(!Number.isSafeInteger(a?.draftEconomy))return null;
