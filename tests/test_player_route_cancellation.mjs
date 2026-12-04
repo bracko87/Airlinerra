@@ -7,7 +7,7 @@ const effectiveUtc='2026-12-11T15:05:00Z',quote='a'.repeat(32);
 const preview={action:'route-cancellation-preview',airlineId,scheduleId,mode:'notice',occurrenceId:null};
 const confirm={...preview,action:'route-cancellation-confirm',effectiveUtc,quote,requestId};
 test('cancellation validation accepts four modes but rejects injected player, payment and unknown fields',()=>{
- for(const mode of ['today','flight','immediate','notice'])assert.equal(validateFlightSchedulePayload({...preview,mode}),true);
+ for(const mode of ['today','flight','immediate','notice','notice3','tomorrow'])assert.equal(validateFlightSchedulePayload({...preview,mode}),true);
  assert.equal(validateFlightSchedulePayload(confirm),true);
  assert.equal(validateFlightSchedulePayload({...confirm,mode:'flight',occurrenceId}),true);
  for(const body of [{...confirm,mode:'flight'},{...confirm,occurrenceId},{...confirm,playerId},{...confirm,refundUsd:100},{...confirm,requestId:null},{...confirm,quote:'bad'},{...confirm,effectiveUtc:'2026-12-11'},{...preview,mode:'delete'}])assert.equal(validateFlightSchedulePayload(body),false);
