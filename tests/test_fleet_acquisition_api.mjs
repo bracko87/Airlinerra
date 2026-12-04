@@ -477,15 +477,20 @@ test('saved refit quote status is owner-only and never claims a live booking',as
  assert.equal(blank.status,200);
  assert.equal((await blank.json()).status,'no_quote');
 });
-test('browser restores nonbinding prepared quote after dialog reopens',async()=>{
+test('single saved-configuration refit request validates date, quote and ownership',async()=>{
  const client=await readFile(new URL('../website/fleet-acquisition-client.mjs',import.meta.url),'utf8');
  const ui=await readFile(new URL('../website/aircraft-configuration-dialog.mjs',import.meta.url),'utf8');
- assert.match(client,/cabinRefitQuoteStatus/);
- assert.match(ui,/client\.cabinRefitQuoteStatus\(/);
- assert.match(ui,/Last saved refit estimate:/);
- assert.match(ui,/savedLayoutJson=ownSaved\?JSON\.stringify/);
- assert.doesNotMatch(ui,/scheduleRefit\(/);
- assert.doesNotMatch(ui,/bookRefit\(/);
+ assert.match(client,/bookCabinRefit/);
+ assert.match(ui,/client\.bookCabinRefit\(/);
+ assert.doesNotMatch(ui,/client\.saveCabinDraft\(|client\.prepareCabinRefitQuote\(/);
+ const body={action:'cabin-refit-book',airlineId:airline,aircraftInventoryId:aircraft,layoutSource:'model',layoutKey:offer,airportKey:'OURAIRPORTS:26887',providerKey:'lht-sofia',startUtc:'2026-12-05T10:00:00.000Z',expectedCostUsd:119600,requestId};
+ assert.equal(validateFleetAcquisitionRequest(body),true);
+ for(const bad of [{playerId:user},{expectedCostUsd:-1},{startUtc:'2026-12-05'},{layoutSource:'unknown'},{layoutKey:'default'},{requestId:'invalid'}])assert.equal(validateFleetAcquisitionRequest({...body,...bad}),false);
+ const foreign=setup(sql=>{if(sql===FLEET_SQL.owner)return {rowCount:0,rows:[]};throw Error('Foreign owner must not book');});
+ assert.equal((await foreign.handler(request(body))).status,403);
+ const result={status:'scheduled',created:true,airlineId:airline,aircraftInventoryId:aircraft,jobId:requestId,startUtc:body.startUtc,endUtc:'2026-12-07T10:00:00.000Z'};
+ const own=setup((sql,args)=>{if(sql===FLEET_SQL.owner)return {rowCount:1,rows:[{}]};if(sql===FLEET_SQL.cabinRefitRelease)return {rowCount:1,rows:[{enabled:true}]};if(sql===FLEET_SQL.cabinRefitBook){assert.deepEqual(args,[user,airline,aircraft,'model',offer,body.airportKey,body.providerKey,body.startUtc,body.expectedCostUsd,requestId]);return {rowCount:1,rows:[{result}]};}throw Error('Unexpected query');});
+ const response=await own.handler(request(body));assert.equal(response.status,200);assert.equal((await response.json()).created,true);
 });
 
 
