@@ -268,6 +268,7 @@ export function nextWeeklyDepartureGameDate(gameDate,weeklySchedule,launchDelayD
  return null;
 }
 export const SCHEDULE_SQL=Object.freeze({
+ routeClosureList:`SELECT schedule_id::text AS "scheduleId",effective_utc AS "effectiveUtc",closed_at AS "closedAt",slots_released AS "slotsReleased" FROM airlinerra_game.route_closure_requests_v1 WHERE airline_id=$1::uuid`,
  routeCancellation:`SELECT airlinerra_game.owned_route_cancellation_v1($1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid,$6::timestamptz,$7::text,$8::uuid) AS result`,
  maintenancePolicy:`SELECT airlinerra_game.section9_owned_auto_maintenance_policy_v2($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::boolean,$9::numeric,$10::boolean,$11::numeric) AS result`,
  aircraftHistory:`WITH owned AS (
@@ -750,8 +751,12 @@ export function createFlightScheduleHandler({verifyUserToken,database}={}){
       client.query(SCHEDULE_SQL.drafts,[body.airlineId]),
       client.query(SCHEDULE_SQL.planList,[body.airlineId])
     ]);
+    let closures=[];
+    try{closures=(await client.query(SCHEDULE_SQL.routeClosureList,[body.airlineId])).rows;}
+    catch(error){if(error?.code!=='42P01')throw error;}
+    const closing=new Map(closures.map(x=>[x.scheduleId,x]));
     return respond(200,{readOnly:false,activationAvailable:false,
-      fleet:fleet.rows,drafts:drafts.rows,plans:plans.rows});
+      fleet:fleet.rows,drafts:drafts.rows,plans:plans.rows.map(p=>({...p,routeClosure:closing.get(p.serverScheduleId)||null}))});
    }
    if(body.action==='booking-window-preview'){
     const response=await client.query(SCHEDULE_SQL.bookingWindowPreview,[
