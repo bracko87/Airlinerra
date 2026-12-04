@@ -130,6 +130,7 @@ test('owned airline list returns only the protected fleet and saved drafts',asyn
   if(sql===SCHEDULE_SQL.drafts)return {rowCount:1,rows:[{
    id:SCHEDULE,flightNumber:'PA101',status:'draft'}]};
   if(sql===SCHEDULE_SQL.planList)return {rowCount:0,rows:[]};
+  if(sql===SCHEDULE_SQL.routeClosureList)return {rowCount:0,rows:[]};
   throw Error('Unexpected SQL');
  });
  const response=await handler(req({action:'list',airlineId:AIRLINE}));
@@ -139,7 +140,7 @@ test('owned airline list returns only the protected fleet and saved drafts',asyn
  assert.equal(result.fleet[0].configurationId,3);
  assert.equal(result.drafts[0].status,'draft');
  assert.deepEqual(result.plans,[]);
- assert.equal(calls.length,4);
+ assert.equal(calls.length,5);
 });
 test('curfew rejection cannot be masked as a successful schedule save',async()=>{
  const {handler}=create(()=>{
