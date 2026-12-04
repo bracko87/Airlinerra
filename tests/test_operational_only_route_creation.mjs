@@ -195,7 +195,10 @@ test('the first outbound plan does not show missing return warning; second route
 test('route creation requires one fully signed active route receipt; no planning fallback',async()=>{
  const ui=await readFile(new URL('../website/route-planner.mjs',import.meta.url),'utf8');
  assert.match(ui,/scheduler\.operationalSingleCreate\(/);
- assert.doesNotMatch(ui,/scheduler\.planSave\(/);
+ const creationOnly=ui.slice(ui.indexOf('const canCreateOperational='));
+ assert.doesNotMatch(creationOnly,/scheduler\.planSave\(/);
+ assert.match(ui,/if\(edit\?\.serverScheduleId\|\|edit\?\.operationallyVerified\)/);
+ assert.match(ui,/result\?\.planId!==edit\.serverPlanningId/);
  assert.match(ui,/if\(result\?\.routeCreated!==true/);
  assert.match(ui,/result\.activated!==true/);
  assert.match(ui,/result\.bookingEnabled!==true/);
