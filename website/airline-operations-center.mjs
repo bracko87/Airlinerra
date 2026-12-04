@@ -85,10 +85,8 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   '<div id="operations-partner-console" class="operations-partner-console"></div>',
   'ROUTE DIRECTORY');
  if(root['route-details'])root['route-details'].innerHTML=card('Route Details',
-  '<div class="workspace-actions"><button type="button" class="secondary" data-ops-page="route-list">Back to My routes</button>'+
-  '<button type="button" class="secondary" id="operations-route-edit-from-details">Edit route</button>'+
-  '<button type="button" class="secondary" id="operations-route-cancel-open">Cancel route</button>'+
-  '<button type="button" class="primary" id="operations-route-publish-plan" hidden>Save to airline database</button></div>'+
+  '<div class="profile-back-link"><button type="button" class="route-text-action" data-ops-page="route-list">Back to My routes</button></div>'+
+  '<div id="operations-route-detail" class="operations-route-detail-content"></div>'+
   '<section id="operations-route-cancel-confirm" class="route-cancel-confirm" role="dialog" aria-labelledby="operations-route-cancel-title" hidden>'+
    '<h4 id="operations-route-cancel-title">Cancel this route?</h4>'+
    '<p id="operations-route-cancel-info">This removes the local draft and all planned departures displayed for it. No real bookings or airport slots will be changed.</p>'+
@@ -97,7 +95,10 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     '<button type="button" class="primary" id="operations-route-cancel-confirm-button">Confirm cancellation</button></div>'+
   '</section>'+
   '<p id="operations-route-detail-save-status" class="hint" role="status"></p>'+
-  '<div id="operations-route-detail" class="operations-route-detail-content"></div>',
+  '<div class="workspace-actions profile-action-footer">'+
+  '<button type="button" class="secondary profile-action-button" id="operations-route-edit-from-details">Edit route</button>'+
+  '<button type="button" class="secondary profile-action-button" id="operations-route-cancel-open">Cancel route</button>'+
+  '<button type="button" class="primary profile-action-button" id="operations-route-publish-plan" hidden>Save to airline database</button></div>',
   'ROUTE INFORMATION');
  if(root.tickets)root.tickets.innerHTML=card('Ticket prices and fare analysis',
   '<p class="hint">Enter your own fare, seat capacity, expected load factor and per-flight costs. All output is a planning scenario, not a passenger-demand forecast or a live ticket price.</p>'+
