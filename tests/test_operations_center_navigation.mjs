@@ -99,7 +99,12 @@ test('route cancellation confirms the selected route and reports only verified s
  assert.match(ops,/route\.flightNumber!==selection\.number/);
  assert.match(ops,/Route successfully cancelled/);
  assert.match(ops,/Cancellation not confirmed/);
- assert.match(ops,/Active or slot-reserved routes cannot yet be cancelled/);
+ assert.match(ops,/There is no player action or other menu/);
+ assert.match(ops,/Operations → My routes → Route Details/);
+ assert.match(ops,/No route, booking or aircraft assignment has been changed/);
+ assert.match(ops,/route-danger-button" id="operations-route-cancel-open"/);
+ const css=await read('../website/player-app.css');
+ assert.match(css,/button\.route-danger-button\{background:#c62828/);
  const staffing=await read('../website/staffing-overview.mjs');
  assert.match(staffing,/Promise\.resolve\(\)\.then\(\(\)=>d\.fleetClient\.crewCapacity\(id\)\)/);
 });
