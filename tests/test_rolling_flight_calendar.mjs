@@ -78,3 +78,13 @@ test('route map shows general, origin and destination data before Step 2',async(
 });
 
 test('shared player display format preserves civil dates and UTC/Berlin time zones',async()=>{const {formatPlayerDate}=await import('../website/player-app-model.mjs');assert.equal(formatPlayerDate('2026-12-09'),'09.12.2026');assert.equal(formatPlayerDate('2026-11-25T23:30:00Z',{timeZone:'Europe/Berlin',includeTime:true}),'26.11.2026 00:30');assert.equal(formatPlayerDate('2026-11-25T23:30:00Z',{timeZone:'UTC',includeTime:true}),'25.11.2026 23:30');assert.equal(formatPlayerDate(null),'—');});
+
+test('game calendar displays European dates and generates correct Monday-first days',async()=>{
+ const {gameCalendarLabel,gameCalendarDays}=await import('../website/game-time-pickers.mjs');
+ assert.equal(gameCalendarLabel('2026-12-07'),'07.12.2026');
+ assert.equal(gameCalendarLabel('2026-12-07T02:00'),'07.12.2026 02:00');
+ assert.equal(gameCalendarDays(2026,11)[0],null);
+ assert.equal(gameCalendarDays(2026,11)[1],'2026-12-01');
+ assert.equal(gameCalendarDays(2024,1).at(-1),'2024-02-29');
+ assert.equal(gameCalendarDays(2026,1).at(-1),'2026-02-28');
+});

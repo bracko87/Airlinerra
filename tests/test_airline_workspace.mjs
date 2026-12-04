@@ -121,7 +121,7 @@ test('settings and local hypothetical briefs remain separate from owner-scoped p
  assert.match(workspace,/loadMaintenancePreview/);
  assert.match(workspace,/Maintenance data loading/);
  assert.match(workspace,/canScheduleMaintenance!==false/);
- assert.match(workspace,/Base game cost/);
+ assert.match(workspace,/Base cost/);
  assert.match(workspace,/data-fleet-aircraft-open/);
  assert.match(workspace,/Location not verified/);
  assert.match(workspace,/fleet-detail-save/);
@@ -390,4 +390,22 @@ test('routine maintenance defaults follow the Berlin game clock and the profile 
  assert.match(source,/renderRoutineMaintenanceAppointments/);
  assert.match(source,/scheduler\.maintenanceProviderBook\(request\)/);
  assert.match(source,/loadAircraftUpcomingFlights/);
+});
+
+test('upcoming ticket labels use exact departure and arrival, not route-wide totals',async()=>{
+ const {scheduledFlightTicketLabel}=await import('../website/airline-workspace.mjs');
+ const event={startUtc:'2026-12-09T12:00:00Z',arrivalUtc:'2026-12-09T13:04:00Z'};
+ const record={departureUtc:'2026-12-09T12:00:00.000Z',arrivalUtc:'2026-12-09T13:04:00Z',bookedSeats:23,capacity:114};
+ assert.equal(scheduledFlightTicketLabel(event,[{...record,departureUtc:'2026-12-08T12:00:00Z'},record]),'23 / 114');
+ assert.equal(scheduledFlightTicketLabel(event,[record,record]),'Unavailable');
+ assert.equal(scheduledFlightTicketLabel(event,[{...record,bookedSeats:0}]),'0 / 114');
+ assert.equal(scheduledFlightTicketLabel(event,[{...record,bookedSeats:115}]),'Unavailable');
+ const source=await read('../website/airline-workspace.mjs');
+ assert.match(source,/fleet-profile-facts-columns/);
+ assert.match(source,/fleet-maintenance-cycle-table/);
+ assert.match(source,/'Last completed','Base cost'/);
+ assert.match(source,/UPCOMING_BOOKING_REFRESH_MS=8\*60\*60\*1000/);
+ assert.match(source,/Airborne time','Sold tickets','Details'/);
+ assert.match(source,/physicalFlightId===flight.occurrenceId/);
+ assert.match(source,/settledFlightFinancialLines/);
 });

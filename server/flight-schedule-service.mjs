@@ -285,7 +285,16 @@ export const SCHEDULE_SQL=Object.freeze({
  (f.ticket_income_usd+f.cargo_income_usd+f.other_income_usd)::text AS "incomeUsd",
  (f.airport_navigation_cost_usd+f.fuel_cost_usd+f.crew_cost_usd+f.maintenance_cost_usd+f.ownership_cost_usd+f.other_cost_usd)::text AS "costUsd",
  f.fuel_cost_usd::text AS "fuelCostUsd",f.airport_navigation_cost_usd::text AS "airportCostUsd",
- f.other_cost_usd::text AS "otherCostUsd"
+ f.other_cost_usd::text AS "otherCostUsd",
+ CASE WHEN f.physical_flight_id IS NOT NULL THEN jsonb_build_object(
+ 'ticketIncomeUsd',f.ticket_income_usd,'cargoIncomeUsd',f.cargo_income_usd,'otherIncomeUsd',f.other_income_usd,
+ 'revenueUsd',f.ticket_income_usd+f.cargo_income_usd+f.other_income_usd,
+ 'fees',f.airport_fee_lines,'airportNavigationCostsUsd',f.airport_navigation_cost_usd,
+ 'fuelCostsUsd',f.fuel_cost_usd,'crewCostsUsd',f.crew_cost_usd,'maintenanceCostsUsd',f.maintenance_cost_usd,
+ 'ownershipCostsUsd',f.ownership_cost_usd,'otherCostsUsd',f.other_cost_usd,
+ 'totalCostsUsd',f.airport_navigation_cost_usd+f.fuel_cost_usd+f.crew_cost_usd+f.maintenance_cost_usd+f.ownership_cost_usd+f.other_cost_usd,
+ 'profitLossUsd',f.ticket_income_usd+f.cargo_income_usd+f.other_income_usd-f.airport_navigation_cost_usd-f.fuel_cost_usd-f.crew_cost_usd-f.maintenance_cost_usd-f.ownership_cost_usd-f.other_cost_usd
+ ) ELSE NULL END AS "financialDetails"
  FROM owned i JOIN airlinerra_game.section9_arrived_aircraft_usage_receipts_v1 u ON u.aircraft_inventory_id=i.id AND u.airline_id=i.airline_id
  JOIN airlinerra_game.section9_operated_flight_movements_v1 m ON m.engine_event_id=u.arrived_engine_event_id AND m.aircraft_inventory_id=i.id AND m.airline_id=i.airline_id AND m.world_id=i.world_id AND m.phase='arrived' AND m.flight_occurrence_id=u.physical_flight_id
  JOIN airlinerra_game.section9_operated_flight_movements_v1 p ON p.engine_event_id=u.departed_engine_event_id AND p.aircraft_inventory_id=i.id AND p.airline_id=i.airline_id AND p.world_id=i.world_id AND p.phase='departed' AND p.flight_occurrence_id=m.flight_occurrence_id AND p.schedule_id IS NOT DISTINCT FROM m.schedule_id

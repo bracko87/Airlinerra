@@ -3286,3 +3286,42 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #player-main .route-economics-section .hint[hidden]{display:none}
 #workspace-fleet-aircraft .fleet-aircraft-image-panel{margin-top:16px}
 .fleet-routine-maintenance{margin:18px 0}.fleet-routine-check{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}.fleet-routine-check strong{min-width:110px}.fleet-routine-check input{width:auto;min-width:120px}.fleet-routine-check .hint{flex-basis:100%;margin:0}.fleet-routine-check [hidden]{display:none}
+
+/* Aircraft profile: use both sides of the available space. */
+#workspace-fleet-aircraft .fleet-profile-facts-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+#workspace-fleet-aircraft .fleet-profile-facts-columns>div{min-width:0}
+#workspace-fleet-aircraft .fleet-detail-grid>.fleet-detail-row{grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+#workspace-fleet-aircraft .fleet-detail-grid>.fleet-detail-row>strong{text-align:right}
+#workspace-fleet-aircraft .fleet-profile-facts-columns .fleet-detail-row{padding:9px 5px}
+#workspace-fleet-aircraft .fleet-detail-row:has(.fleet-configuration-value){grid-template-columns:minmax(150px,40%) minmax(0,1fr)}
+#workspace-fleet-aircraft .fleet-maintenance-cycle-table th:last-child,#workspace-fleet-aircraft .fleet-maintenance-cycle-table td:last-child{text-align:right;padding-right:15px}
+.fleet-flight-financial-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:10px 0}
+.fleet-flight-financial-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.fleet-flight-financial-line>span{color:var(--muted)}
+.fleet-flight-financial-line>strong{white-space:nowrap}
+#player-main .fleet-routine-check .game-time-wrap{flex:0 0 125px}
+#player-main .fleet-routine-check .game-calendar-wrap{flex:0 0 155px;max-width:155px}
+@media(max-width:850px){#workspace-fleet-aircraft .fleet-profile-facts-columns,.fleet-flight-financial-breakdown{grid-template-columns:1fr;gap:8px}}
+@media(max-width:620px){#workspace-fleet-aircraft .fleet-detail-grid>.fleet-detail-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#workspace-fleet-aircraft .fleet-detail-row:has(.fleet-configuration-value){grid-template-columns:1fr}}
+
+/* Shared game calendar and datetime selector: ISO source stays available to forms. */
+#player-main .game-calendar-wrap{position:relative;display:inline-flex;align-items:center;width:100%;min-width:0;max-width:250px;vertical-align:middle}
+#player-main .game-calendar-wrap[hidden]{display:none!important}
+#player-main .game-calendar-source{position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important;clip-path:inset(50%)}
+#player-main .game-calendar-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:34px;padding:7px 10px;background:#f7f9fc;color:var(--navy);border:1px solid #c7d7e9;border-radius:7px;box-shadow:none;font:inherit;font-size:12px;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+#player-main .game-calendar-trigger::after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-right:3px;margin-top:-3px;opacity:.8}
+#player-main .game-calendar-trigger:hover:not(:disabled),#player-main .game-calendar-trigger[aria-expanded="true"]{border-color:#95b5d5;background:#eef5fc}
+#player-main .game-calendar-popup{position:fixed;z-index:5000;width:min(330px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:12px;box-sizing:border-box;border:1px solid #afc5db;border-radius:10px;background:#fff;box-shadow:0 14px 36px rgba(10,38,68,.23);text-align:left;color:var(--navy)}
+#player-main .game-calendar-popup[hidden]{display:none!important}
+#player-main .game-calendar-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}
+#player-main .game-calendar-heading button{min-height:28px;min-width:28px;padding:2px 6px;font-size:17px}
+#player-main .game-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center;align-items:center}
+#player-main .game-calendar-weekday{font-size:10px;color:var(--muted);padding:4px 0}
+#player-main .game-calendar-days .game-time-option{min-width:0;min-height:32px;padding:4px}
+#player-main .game-calendar-days .game-time-option:disabled{opacity:.35;cursor:not-allowed}
+#player-main .game-calendar-time-label{display:block;font-size:12px;padding:10px 0 5px}
+#player-main .game-calendar-time-columns{height:110px}
+#player-main .fleet-routine-check .game-time-wrap input.game-time-input{width:100%;min-width:0;min-height:34px;border-radius:7px;background:#f7f9fc}
+#player-main .fleet-routine-check .game-time-wrap .game-time-trigger{font-size:0}
+#player-main .fleet-routine-check .game-time-wrap .game-time-trigger::after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-top:-3px}
+:root[data-ui-theme="dark"] #player-main .game-calendar-trigger,:root[data-ui-theme="dark"] #player-main .game-calendar-popup,:root[data-ui-theme="dark"] #player-main .fleet-routine-check .game-time-wrap input.game-time-input{background:#20364e;border-color:#45617d;color:#eaf3ff}
