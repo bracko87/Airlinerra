@@ -133,7 +133,9 @@ test('floorplan and navigation do not claim certified exit positions or live ref
  assert.match(ui,/exit positions and certification/);
  assert.match(ui,/renderCabinFloorplan/);
  assert.match(ui,/model_design_saved_not_installed/);
- assert.match(workspace,/data-workspace-go="cabin-configurations"/);
+ assert.doesNotMatch(workspace,/data-workspace-go="cabin-configurations">Edit cabin configuration/);
+ assert.match(workspace,/id="fleet-configuration-change"/);
+ assert.match(workspace,/class="route-text-action" data-workspace-go="fleet">← Back to my fleet/);
  assert.match(html,/data-view-link="cabin-configurations"/);
  assert.match(html,/>Flight services</);
  assert.match(overlay,/'cabin-configuration-manager.mjs'/);
