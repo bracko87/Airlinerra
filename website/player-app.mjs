@@ -67,7 +67,7 @@ function navigatePlayer(view,context={}){
  const transition=playerHistoryTransition(window.location.pathname+window.location.hash,window.history.state,view,context);
  if(transition.push)window.history.pushState(transition.state,'',transition.url);
  else window.history.replaceState(transition.state,'',transition.url);
- navigateTo(view);
+ navigateTo(view,false);
 }
 function restorePlayerHistory(){
  const key=currentPlayerHistoryKey();
@@ -75,7 +75,7 @@ function restorePlayerHistory(){
  initialManagerLanding=false;
  navigateTo(window.location.hash.slice(1));
 }
-function navigateTo(view){
+function navigateTo(view,restoreContext=true){
   const returningFromAircraftProfile=doc.querySelector('[data-player-view="aircraft-profile"]')?.hidden===false;
   const selected=safePlayerView('#'+view);
   const name=selected==='onboarding'?managerLandingView({requestedView:selected,hasAirline:hasRealAirline}):selected;
@@ -83,7 +83,7 @@ function navigateTo(view){
   if(name==='aircraft-market')workspaceController?.openUsedAircraft?.(window.location.hash);
   if(name!==selected)window.history.replaceState({airlinerra:true},'',playerViewUrl(name));
   lastPlayerHistoryKey=currentPlayerHistoryKey();
-  if(name==='route-details'&&window.history.state?.routeFlight)operationsController?.restoreRouteDetails?.(window.history.state.routeFlight);
+  if(restoreContext&&name==='route-details'&&window.history.state?.routeFlight)operationsController?.restoreRouteDetails?.(window.history.state.routeFlight);
   for(const section of doc.querySelectorAll('[data-player-view]')){
     section.hidden=section.dataset.playerView!==name;
   }
@@ -312,6 +312,7 @@ function setManager(user){
       session:(()=>{try{return window.sessionStorage}catch{return null}})(),
       goTo:navigatePlayer
     });
+    if(safePlayerView(window.location.hash)==='route-details'&&window.history.state?.routeFlight)operationsController.restoreRouteDetails?.(window.history.state.routeFlight);
   }
 }
 function renderOverviewState(hasAirline){
