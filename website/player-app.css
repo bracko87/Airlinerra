@@ -3222,3 +3222,8 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #workspace-route-details #operations-route-cancel-options[hidden],#workspace-route-details #operations-route-cancel-options [hidden]{display:none;}
 #workspace-route-details #operations-route-cancel-quote{white-space:pre-line;overflow-wrap:anywhere;}
 #workspace-route-details #operations-route-cancel-preview{justify-self:end;}
+
+.fleet-refit-datetime{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.fleet-refit-datetime input{width:100%;box-sizing:border-box;min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;color:inherit;background:transparent;font:inherit;}
+.fleet-configuration-dialog-actions.profile-action-footer{justify-content:flex-end;}
+@media(max-width:480px){.fleet-refit-datetime{grid-template-columns:1fr;}}
