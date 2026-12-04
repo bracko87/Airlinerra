@@ -252,7 +252,7 @@ REVOKE ALL ON FUNCTION airlinerra_game.finalize_player_route_closure_v1(uuid) FR
 CREATE FUNCTION airlinerra_game.owned_route_cancellation_v1(p_player uuid,p_airline uuid,p_schedule uuid,p_mode text,p_occurrence uuid,p_effective timestamptz,p_quote text,p_request uuid)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
 DECLARE s record; o record; prior record; c record; t timestamptz; cutoff timestamptz;
- flights jsonb; affected jsonb; q text; response jsonb; closure jsonb;n int;seats int;notice_interval interval;
+ flights jsonb; affected jsonb; q text; response jsonb; closure jsonb;n int;seats int;notice_interval interval;short_notice_seats int;foregone numeric;details jsonb;
 BEGIN
  IF current_user<>'postgres' THEN RAISE EXCEPTION USING ERRCODE='42501';END IF;
  IF p_mode IS NULL OR p_mode NOT IN('immediate','notice','notice3','tomorrow','flight','today') THEN RAISE EXCEPTION USING ERRCODE='22023';END IF;
@@ -298,8 +298,12 @@ BEGIN
  IF EXISTS(SELECT 1 FROM airlinerra_game.section9_passenger_reservation_batches_v1 b WHERE b.occurrence_id IN(SELECT (x->>'occurrenceId')::uuid FROM jsonb_array_elements(affected) x) AND (b.paid_upfront OR b.recognized_revenue_usd<>0))
  OR EXISTS(SELECT 1 FROM airlinerra_game.section9_occurrence_capacity_inventory_v1 x JOIN airlinerra_game.section9_dated_flight_occurrences_v1 o ON x.physical_flight_id=o.schedule_id::text||':'||o.flight_local_date::text||':'||o.weekly_entry::text WHERE o.id IN(SELECT (a->>'occurrenceId')::uuid FROM jsonb_array_elements(affected) a) AND x.cargo_held_tonnes<>0)
  THEN RETURN jsonb_build_object('status','paid_or_cargo_recovery_required','confirmed',false);END IF;
- q:=md5(jsonb_build_array(p_schedule,s.version,p_mode,p_occurrence,extract(epoch from cutoff),affected)::text);
- IF p_request IS NULL THEN RETURN jsonb_build_object('status','cancellation_preview','scheduleId',p_schedule,'mode',p_mode,'effectiveUtc',cutoff,'quote',q,'affectedFlights',n,'affectedSeats',seats,'refundUsd',0,'historyPreserved',true,'confirmed',false,'flights',flights);END IF;
+ SELECT coalesce(jsonb_agg(a||jsonb_build_object('within48Hours',(a->>'departureUtc')::timestamptz<t+interval '48 hours','unpaidTicketValueUsd',x.fare) ORDER BY a->>'departureUtc',a->>'occurrenceId'),'[]'::jsonb),
+ coalesce(sum(CASE WHEN (a->>'departureUtc')::timestamptz<t+interval '48 hours' THEN (a->>'bookedSeats')::int ELSE 0 END),0)::int,coalesce(sum(x.fare),0)
+ INTO details,short_notice_seats,foregone
+ FROM jsonb_array_elements(affected) a CROSS JOIN LATERAL (SELECT coalesce(sum(b.seats_requested*b.quoted_fare_usd),0) AS fare FROM airlinerra_game.section9_passenger_reservation_batches_v1 b WHERE b.occurrence_id=(a->>'occurrenceId')::uuid AND b.reservation_status='reserved' AND NOT b.paid_upfront AND b.recognized_revenue_usd=0) x;
+ q:=md5(jsonb_build_array(p_schedule,s.version,p_mode,p_occurrence,extract(epoch from cutoff),affected,foregone,short_notice_seats)::text);
+ IF p_request IS NULL THEN RETURN jsonb_build_object('status','cancellation_preview','scheduleId',p_schedule,'mode',p_mode,'effectiveUtc',cutoff,'quote',q,'affectedFlights',n,'affectedSeats',seats,'shortNoticeSeats',short_notice_seats,'foregoneTicketQuoteUsd',foregone,'affectedDepartures',details,'refundUsd',0,'compensationUsd',NULL,'totalCancellationCostUsd',NULL,'historyPreserved',true,'confirmed',false,'flights',flights);END IF;
  IF q IS DISTINCT FROM p_quote THEN RETURN jsonb_build_object('status','preview_changed','confirmed',false);END IF;
  BEGIN
  FOR o IN SELECT (x->>'occurrenceId')::uuid AS id FROM jsonb_array_elements(affected) x LOOP
