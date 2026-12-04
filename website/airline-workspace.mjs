@@ -983,18 +983,26 @@ const pages=Object.freeze({
     </div>
     <p id="fleet-configuration-aircraft-label" class="hint"></p>
     <p id="fleet-configuration-load-status" class="hint" role="status" aria-live="polite">Loading company configurations...</p>
-    <div class="fleet-detail-row"><span>Current configuration</span><strong id="fleet-configuration-current">—</strong></div>
-    <div class="fleet-detail-row"><span>Current seat condition</span><strong id="fleet-configuration-current-condition">—</strong></div>
+    <div class="fleet-configuration-current-summary">
+      <div class="fleet-detail-row"><span>Current configuration</span><strong id="fleet-configuration-current">—</strong></div>
+      <div class="fleet-detail-row"><span>Current seat condition</span><strong id="fleet-configuration-current-condition">—</strong></div>
+    </div>
     <label class="workspace-label" for="fleet-configuration-choice">New configuration</label>
     <select id="fleet-configuration-choice" disabled><option value="">Loading...</option></select>
     <div id="fleet-configuration-preview" class="fleet-configuration-preview" aria-live="polite"></div>
     <label class="workspace-label" for="fleet-configuration-facility">Refit facility</label>
     <select id="fleet-configuration-facility" disabled><option value="">No confirmed refit appointment</option></select>
     <div class="fleet-refit-datetime">
-      <div><label class="workspace-label" for="fleet-configuration-date">Refit start date (game UTC)</label><input id="fleet-configuration-date" type="date" required></div>
-      <div><label class="workspace-label" for="fleet-configuration-time">Start time (UTC)</label><input id="fleet-configuration-time" type="time" required step="60"></div>
+      <div><label class="workspace-label" for="fleet-configuration-date">Refit start date (game UTC)</label><select id="fleet-configuration-date" required><option value="">Select date</option></select></div>
+      <div><label class="workspace-label" for="fleet-configuration-time">Start time (UTC)</label><select id="fleet-configuration-time" required><option value="">Select time</option></select></div>
     </div>
     <p id="fleet-configuration-slot-status" class="hint" role="status" aria-live="polite"></p>
+    <div id="fleet-configuration-conflicts" class="fleet-refit-conflicts" hidden>
+      <strong id="fleet-configuration-conflict-heading">Booking unavailable</strong>
+      <p id="fleet-configuration-conflict-message" role="status" aria-live="polite"></p>
+      <ul id="fleet-configuration-conflict-routes"></ul>
+      <button type="button" class="route-text-action" id="fleet-configuration-go-routes" hidden>Open My routes</button>
+    </div>
     <div id="fleet-configuration-replacement-warning" class="fleet-seat-replacement-warning" hidden><p id="fleet-configuration-replacement-message"></p><label><input id="fleet-configuration-acknowledge" type="checkbox"> I confirm that I want to replace the existing seats.</label></div>
     <div class="fleet-configuration-dialog-actions profile-action-footer">
       <button type="button" class="primary" id="fleet-configuration-confirm" disabled>Change aircraft configuration</button>
@@ -1341,7 +1349,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    getAirline:()=>data.airline,
    getAircraft:()=>marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId)||null,
    getFleetClient:()=>data.fleetClient,
-   onSaved:()=>{cabinConfigurationManager?.updateData(data);void loadRealFleetMarket();void syncScheduleCalendar();}
+   onRoutes:()=>goTo?.('route-list'),
+   onSaved:()=>{cabinConfigurationManager?.updateData(data);void loadRealFleetMarket();void syncScheduleCalendar();void loadAirlineSchedule();}
   });
  }catch{console.warn('Aircraft configuration popup unavailable')}
  function applyPreferences(){
