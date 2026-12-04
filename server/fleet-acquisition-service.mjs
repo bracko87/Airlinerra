@@ -761,7 +761,8 @@ export function createFleetAcquisitionHandler({verifyUserToken,database}={}){
      client.query(FLEET_SQL.cabinModelDesigns,[body.airlineId]),
      client.query(FLEET_SQL.cabinStandards)
     ]);
-    const release=(await client.query(FLEET_SQL.cabinRefitRelease)).rows?.[0];
+    let release=null;
+    try{release=(await client.query(FLEET_SQL.cabinRefitRelease)).rows?.[0];}catch(error){if(!['55000','42883'].includes(error?.code))throw error;}
     return respond(200,{airlineId:body.airlineId,seatTypes:types.rows,aircraft:aircraft.rows,
      directory:directory.rows,refitSites:refitSites.rows,geometries:geometry.rows,
      modelDesigns:modelDesigns.rows,standards:standards.rows,
