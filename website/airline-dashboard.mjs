@@ -1,3 +1,4 @@
+import {formatPlayerDate} from './player-app-model.mjs';
 /** Authenticated airline overview renderer.
  * The only connected figures today are the owned airline cash and its
  * owner-scoped ledger. Never substitute imaginary flights or traffic.
@@ -40,8 +41,7 @@ export function renderCompanyNews(doc,airline,worlds,entries){
  if(event){
   const time=doc.createElement('time');const date=new Date(event.recordedAt);
   time.dateTime=date.toISOString();
-  time.textContent=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',
-   day:'2-digit',month:'short',year:'numeric'}).format(date);
+  time.textContent=formatPlayerDate(date,{timeZone:'Europe/Berlin'});
   heading.append(time);
  }else{
   const unknown=doc.createElement('span');unknown.className='dashboard-company-date-missing';
