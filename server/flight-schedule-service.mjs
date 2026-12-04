@@ -165,7 +165,7 @@ export function validateFlightSchedulePayload(body){
    ['daily','weekly','a','b','c','d'].includes(body.checkCode);
  if(['route-cancellation-preview','route-cancellation-confirm'].includes(body.action)){
   const confirm=body.action==='route-cancellation-confirm';
-  if(!withinFields(body,confirm?ROUTE_CANCEL_CONFIRM_FIELDS:ROUTE_CANCEL_PREVIEW_FIELDS)||!uuid(body.scheduleId)||!['immediate','notice','flight','today'].includes(body.mode))return false;
+  if(!withinFields(body,confirm?ROUTE_CANCEL_CONFIRM_FIELDS:ROUTE_CANCEL_PREVIEW_FIELDS)||!uuid(body.scheduleId)||!['immediate','notice','notice3','tomorrow','flight','today'].includes(body.mode))return false;
   const single=['flight','today'].includes(body.mode);
   if(body.occurrenceId!=null&&(!single||!uuid(body.occurrenceId)))return false;
   return !confirm||((!single||uuid(body.occurrenceId))&&utc(body.effectiveUtc)&&typeof body.quote==='string'&&/^[a-f0-9]{32}$/.test(body.quote)&&uuid(body.requestId));
