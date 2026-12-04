@@ -126,3 +126,14 @@ test('refit window is exactly 48 hours across day and month boundaries',()=>{
  assert.equal(refitWindow('2026-12-04','24:00'),null);
  assert.equal(refitWindow('',''),null);
 });
+
+test('current installed layout and seat condition are identified independently from saved drafts',()=>{
+ const target={...base,installedEconomyType:'eco_standard',installedPremiumType:'premium_standard',installedBusinessType:'business_standard',installedFirstType:'first_standard',installedExtraLegroomCm:'0',cabinConditionPct:'83.45',cabinConfigurationLabel:'Default'};
+ const result=companyCabinChoices(source([target,saved]),target.aircraftInventoryId);
+ assert.equal(result.currentLabel,'Default');assert.equal(result.conditionPct,83.45);
+ assert.equal(result.choices[0].sameAsInstalled,true);assert.equal(result.choices[1].sameAsInstalled,false);
+});
+test('unknown cabin condition must not be presented as new seats',()=>{
+ const result=companyCabinChoices(source(),base.aircraftInventoryId);
+ assert.equal(result.conditionPct,null);
+});
