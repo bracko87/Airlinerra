@@ -42,6 +42,9 @@ export function createAircraftConfigurationDialog({doc,getAirline,getAircraft,ge
   if(first)reason='A flight or its turnaround overlaps the selected 48-hour window. Reassign or reschedule the affected routes, or select a different start time.';
   else if(proof.slotClear===false)reason='The selected window is not verified free of flight commitments. Review the aircraft timetable and route assignments.';
   else if(assignments.length)reason='The selected window is clear, but this aircraft still has active routes. Reassign or close them before changing the cabin, so existing passenger capacity and bookings remain valid.';
+  else if(result.otherBooking===true)reason='This aircraft already has a maintenance, relocation or storage reservation. Complete or cancel that commitment before booking a refit.';
+  else if(result.status==='aircraft_not_eligible_for_refit')reason='This aircraft is not eligible for a cabin refit in its current fleet or ownership status.';
+  else if(result.status==='invalid_maintenance_start')reason='Choose a future start date within the next seven game days.';
   else reason=message||'Availability could not be verified. Check the aircraft schedule and try again.';
   say('fleet-configuration-conflict-message',reason+' No flights have been cancelled.');
   const add=label=>{if(routeList){const li=doc.createElement('li');li.textContent=label;routeList.append(li);}};
@@ -61,7 +64,7 @@ export function createAircraftConfigurationDialog({doc,getAirline,getAircraft,ge
   holder.append(row('Total passenger seats',String(quote.seatCount)),row('Cabin space used',quote.spacePct+'%'),row('Extra row legroom',quote.extraLegroomCm+' cm'),row('Cabin comfort',quote.comfortRating+'/100'),row('New seat equipment',dollars(quote.equipmentUsd)),row('Removal + installation',dollars(quote.labourCostUsd)),row('Refit total (estimate)',dollars(quote.indicativeTotalUsd)),row('Refit downtime','48 hours'));
   const validTime=window&&Number.isFinite(gameNow)&&Date.parse(window.startUtc)>=gameNow+60000&&Date.parse(window.startUtc)<=gameNow+7*86400000;
   say('fleet-configuration-slot-status',window?'Unavailable from '+window.startUtc.slice(0,16).replace('T',' ')+' until '+window.endUtc.slice(0,16).replace('T',' ')+' UTC (48 hours), if booking is confirmed.':'Select a start date and time. The refit reserves 48 hours in the aircraft schedule.');
-  if(!released)say('fleet-configuration-feedback','Refit booking is not available in this environment yet.');
+  if(!released||typeof getFleetClient()?.bookCabinRefit!=='function')say('fleet-configuration-feedback','You can check availability here. Actual refit booking requires the deployed game.');
   if(confirm)confirm.disabled=busy||checking||availability?.available!==true||!released||(requiresAck&&!ack?.checked)||!selected?.available||!chosenSite?.providerKey||!validTime||!Number.isFinite(quote.indicativeTotalUsd)||typeof getFleetClient()?.bookCabinRefit!=='function';
  };
  const open=async()=>{
