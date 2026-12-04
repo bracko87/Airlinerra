@@ -3193,3 +3193,10 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #workspace-aircraft-new-orders .factory-lease-budget label{display:flex;gap:12px;align-items:center;margin-bottom:12px}
 #workspace-aircraft-new-orders #factory-lease-quantity{max-width:100px}
 #workspace-aircraft-new-orders .factory-lease-budget .detail-row{padding:6px 0}
+
+/* Shared compact profile actions, at the end of route and aircraft details. */
+#player-main .profile-back-link{margin:0 0 16px;}
+#player-main .profile-action-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin:18px 0 0;padding-top:12px;border-top:1px solid var(--line);}
+#player-main .profile-action-footer .profile-action-button{min-height:32px;padding:6px 12px;margin:0;border-radius:7px;font-size:12px;line-height:1.3;}
+#player-main .profile-action-footer [hidden],#player-main #fleet-profile-actions[hidden]{display:none;}
+#player-main #fleet-action-availability{text-align:right;margin:0 0 6px;}
