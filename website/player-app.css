@@ -3217,3 +3217,8 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #player-main #workspace-route-details button.route-danger-button:disabled{opacity:.55;cursor:not-allowed;}
 #workspace-route-details dialog.route-cancel-confirm{width:min(540px,calc(100% - 32px));}
 #workspace-route-details #operations-route-cancel-info{white-space:pre-line;overflow-wrap:anywhere;}
+
+#workspace-route-details #operations-route-cancel-options{display:grid;gap:8px;}
+#workspace-route-details #operations-route-cancel-options[hidden],#workspace-route-details #operations-route-cancel-options [hidden]{display:none;}
+#workspace-route-details #operations-route-cancel-quote{white-space:pre-line;overflow-wrap:anywhere;}
+#workspace-route-details #operations-route-cancel-preview{justify-self:end;}
