@@ -251,7 +251,7 @@ REVOKE ALL ON FUNCTION airlinerra_game.finalize_player_route_closure_v1(uuid) FR
 
 CREATE FUNCTION airlinerra_game.owned_route_cancellation_v1(p_player uuid,p_airline uuid,p_schedule uuid,p_mode text,p_occurrence uuid,p_effective timestamptz,p_quote text,p_request uuid)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
-DECLARE s record; o record; prior record; c record; t timestamptz; cutoff timestamptz;
+DECLARE s record; cancelled_occurrence record; prior record; c record; t timestamptz; cutoff timestamptz;
  flights jsonb; affected jsonb; q text; response jsonb; closure jsonb;n int;seats int;notice_interval interval;short_notice_seats int;foregone numeric;details jsonb;
 BEGIN
  IF current_user<>'postgres' THEN RAISE EXCEPTION USING ERRCODE='42501';END IF;
@@ -306,8 +306,8 @@ BEGIN
  IF p_request IS NULL THEN RETURN jsonb_build_object('status','cancellation_preview','scheduleId',p_schedule,'mode',p_mode,'effectiveUtc',cutoff,'quote',q,'affectedFlights',n,'affectedSeats',seats,'shortNoticeSeats',short_notice_seats,'foregoneTicketQuoteUsd',foregone,'affectedDepartures',details,'refundUsd',0,'compensationUsd',NULL,'totalCancellationCostUsd',NULL,'historyPreserved',true,'confirmed',false,'flights',flights);END IF;
  IF q IS DISTINCT FROM p_quote THEN RETURN jsonb_build_object('status','preview_changed','confirmed',false);END IF;
  BEGIN
- FOR o IN SELECT (x->>'occurrenceId')::uuid AS id FROM jsonb_array_elements(affected) x LOOP
-  response:=airlinerra_game.section9_cancel_with_passenger_recovery_v1(o.id,CASE WHEN p_mode IN('flight','today') THEN 'player_flight_cancellation' ELSE 'player_route_cancellation' END);
+ FOR cancelled_occurrence IN SELECT (x->>'occurrenceId')::uuid AS id FROM jsonb_array_elements(affected) x LOOP
+  response:=airlinerra_game.section9_cancel_with_passenger_recovery_v1(cancelled_occurrence.id,CASE WHEN p_mode IN('flight','today') THEN 'player_flight_cancellation' ELSE 'player_route_cancellation' END);
   IF response->>'cancelled' IS DISTINCT FROM 'true' THEN RAISE SQLSTATE 'ZX004';END IF;
  END LOOP;
  IF p_mode IN('immediate','notice','notice3','tomorrow') THEN
