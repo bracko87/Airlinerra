@@ -69,11 +69,42 @@ export function routeDirectoryPage(routes,page=1){
  const start=(current-1)*ROUTES_PER_PAGE;
  return {current,pageCount,total:routes.length,start,rows:routes.slice(start,start+ROUTES_PER_PAGE)};
 }
+// Display market city separately from the physical airport municipality.
+const SERVED_CITY_GROUPS=Object.freeze({
+ 'Zagreb':'LDZA ZAG','Belgrade':'LYBE BEG','Paris':'LFPG LFPO LFOB LFPB CDG ORY BVA LBG',
+ 'London':'EGLL EGKK EGSS EGGW EGLC EGMC LHR LGW STN LTN LCY SEN',
+ 'Milan':'LIMC LIML LIME MXP LIN BGY','Rome':'LIRF LIRA FCO CIA',
+ 'Brussels':'EBBR EBCI BRU CRL','Frankfurt':'EDDF EDFH FRA HHN',
+ 'Düsseldorf':'EDDL EDLV DUS NRN','Munich':'EDDM MUC','Berlin':'EDDB BER',
+ 'Hamburg':'EDDH HAM','Stockholm':'ESSA ESSB ESKN ARN BMA NYO',
+ 'Oslo':'ENGM ENTO OSL TRF','Copenhagen':'EKCH CPH','Amsterdam':'EHAM AMS',
+ 'Vienna':'LOWW VIE','Athens':'LGAV ATH','Istanbul':'LTFM LTFJ LTBA IST SAW ISL',
+ 'Barcelona':'LEBL BCN','Madrid':'LEMD MAD','Lisbon':'LPPT LIS','Porto':'LPPR OPO',
+ 'Warsaw':'EPWA EPMO WAW WMI','Krakow':'EPKK KRK','Prague':'LKPR PRG','Budapest':'LHBP BUD',
+ 'Bucharest':'LROP LRBS OTP BBU','Sofia':'LBSF SOF','Ljubljana':'LJLJ LJU',
+ 'Sarajevo':'LQSA SJJ','Skopje':'LWSK SKP','Tirana':'LATI TIA','Dublin':'EIDW DUB',
+ 'New York':'KJFK KLGA KEWR JFK LGA EWR','Washington':'KIAD KDCA IAD DCA',
+ 'Chicago':'KORD KMDW ORD MDW','Los Angeles':'KLAX KBUR LAX BUR',
+ 'San Francisco':'KSFO SFO','Dallas':'KDFW KDAL DFW DAL','Houston':'KIAH KHOU IAH HOU',
+ 'Boston':'KBOS BOS','Seattle':'KSEA SEA','Toronto':'CYYZ CYTZ YYZ YTZ',
+ 'Montreal':'CYUL YUL','Vancouver':'CYVR YVR','Tokyo':'RJTT RJAA HND NRT',
+ 'Osaka':'RJBB RJOO KIX ITM','Seoul':'RKSI RKSS ICN GMP','Beijing':'ZBAA ZBAD PEK PKX',
+ 'Shanghai':'ZSPD ZSSS PVG SHA','Bangkok':'VTBS VTBD BKK DMK','Singapore':'WSSS SIN',
+ 'Hong Kong':'VHHH HKG','Kuala Lumpur':'WMKK WMSA KUL SZB','Manila':'RPLL MNL',
+ 'Jakarta':'WIII WIHH CGK HLP','Delhi':'VIDP DEL','Mumbai':'VABB BOM',
+ 'Dubai':'OMDB OMDW DXB DWC','Doha':'OTHH DOH','Abu Dhabi':'OMAA AUH',
+ 'Sydney':'YSSY SYD','Melbourne':'YMML YMAV MEL AVV','Auckland':'NZAA AKL',
+ 'Buenos Aires':'SAEZ SABE EZE AEP','São Paulo':'SBGR SBSP GRU CGH',
+ 'Rio de Janeiro':'SBGL SBRJ GIG SDU','Johannesburg':'FAOR FALA JNB HLA',
+ 'Cairo':'HECA CAI','Nairobi':'HKJK HKNW NBO WIL'
+});
+const SERVED_CITY_BY_CODE=new Map(Object.entries(SERVED_CITY_GROUPS).flatMap(([city,codes])=>codes.split(' ').map(code=>[code,city])));
 export function routeDirectoryAirport(airport={},profile={}){
- const city=String(profile.municipality||airport.municipality||'').trim();
  const codes=[profile.icao,airport.icao,profile.code,airport.code];
  const icao=codes.find(x=>typeof x==='string'&&/^[A-Z]{4}$/.test(x));
  const code=icao||codes.find(x=>typeof x==='string'&&/^[A-Z0-9]{2,7}$/.test(x));
+ const marketCity=codes.map(x=>SERVED_CITY_BY_CODE.get(x)).find(Boolean);
+ const city=String(profile.servedCity||airport.servedCity||marketCity||profile.municipality||airport.municipality||'').trim();
  return city?(code?city+' ('+code+')':city):code||'—';
 }
 export const routeDirectoryAircraft=route=>route.aircraftRegistration||String(route.aircraftLabel||'Not assigned').replace(/\s+·\s+[A-Z0-9]+(?:[-_][A-Z0-9]+)+$/,'');
@@ -208,7 +239,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    if(ticket!==remotePlanTicket)return;
    if(!Array.isArray(reply?.plans))throw Error('Plan list unavailable');
    remotePlans=reply.plans.map(normalizePlan).filter(Boolean);
-   renderRoutes();
+   renderRoutes();if(pendingRouteFlight&&!doc.querySelector('[data-player-view="route-details"]')?.hidden)restoreRouteDetails(pendingRouteFlight);
   }catch{
    if(ticket!==remotePlanTicket)return;
    remotePlans=[];
@@ -225,6 +256,19 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   doc,host:$('operations-route-detail'),getServer:()=>server,
   getRoutes:()=>allRoutes()
  });
+ let pendingRouteFlight=null;
+ function restoreRouteDetails(flightNumber){
+  if(!/^[A-Z0-9]{2}[0-9]{1,4}$/.test(flightNumber||''))return;
+  pendingRouteFlight=flightNumber;
+  const index=allRoutes().findIndex(r=>r.flightNumber===flightNumber);
+  if(index<0)return;
+  pendingRouteFlight=null;
+  void details.open(index);
+  const plan=allRoutes()[index],saveButton=$('operations-route-publish-plan');
+  if(saveButton){saveButton.hidden=Boolean(plan?.serverPlanningId||plan?.serverScheduleId)||typeof server.scheduler?.planSave!=='function';saveButton.disabled=false;}
+  message('operations-route-detail-save-status','');
+  closeRouteCancellation();
+ }
  let routePage=1;
  const airportDirectoryProfiles=new Map();
  function directoryAirportProfile(airport){
@@ -478,7 +522,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    const i=Number(target.dataset.opsRouteEdit);
    const candidates=allRoutes();
    if(!Number.isInteger(i)||i<0||i>=candidates.length)return;
-   goTo?.('route-details');
+   goTo?.('route-details',{routeFlight:candidates[i].flightNumber});
    void details.open(i);
    const plan=allRoutes()[i];
    const saveButton=$('operations-route-publish-plan');
@@ -743,7 +787,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     flightNumber+' has no matching saved route details here yet. Flight operation is not activated.');
    return;
   }
-  goTo?.('route-details');
+  goTo?.('route-details',{routeFlight:flightNumber});
   void details.open(index);
   const plan=routes[index],saveButton=$('operations-route-publish-plan');
   if(saveButton){
@@ -770,5 +814,5 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
  }
  initStaff();renderRoutes();renderHubs();
  const airportOfficeController=createAirportOffice({doc,identity,session,goTo,getAirlineLogoUrl});
- return Object.freeze({updateData,openAirport:airport=>airportOfficeController.openAirport(airport),refreshAirlineLogo:()=>airportOfficeController.refreshAirlineLogo()});
+ return Object.freeze({updateData,restoreRouteDetails,openAirport:airport=>airportOfficeController.openAirport(airport),refreshAirlineLogo:()=>airportOfficeController.refreshAirlineLogo()});
 }
