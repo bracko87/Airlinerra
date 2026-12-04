@@ -4,10 +4,10 @@ import {readFile} from 'node:fs/promises';
 import {managerLandingView,playerViewUrl} from '../website/player-app-model.mjs';
 
 const read=path=>readFile(new URL(path,import.meta.url),'utf8');
-test('newly verified manager lands on Create airline even before player API finishes',()=>{
- assert.equal(managerLandingView({requestedView:'overview',hasAirline:null}),'onboarding');
+test('newly verified manager waits for confirmed absence of an airline before onboarding',()=>{
+ assert.equal(managerLandingView({requestedView:'overview',hasAirline:null}),'overview');
  assert.equal(managerLandingView({requestedView:'overview',hasAirline:false}),'onboarding');
- assert.equal(managerLandingView({requestedView:'onboarding',hasAirline:null}),'onboarding');
+ assert.equal(managerLandingView({requestedView:'onboarding',hasAirline:null}),'overview');
  assert.equal(playerViewUrl(managerLandingView({requestedView:'overview',hasAirline:false})),'/player.html#onboarding');
 });
 test('returning manager with a real airline is routed to Overview',()=>{
@@ -30,7 +30,9 @@ test('player waits for verified Auth before routing; API errors never pretend an
  const [script,html]=await Promise.all([
   read('../website/player-app.mjs'),read('../website/private-player-app.html')
  ]);
- assert.match(script,/setManager\(session\.user\);[\s\S]*?initialManagerLanding=true;[\s\S]*?navigateTo\('onboarding'\)/);
+ assert.match(script,/setManager\(session\.user\);[\s\S]*?initialManagerLanding=true;[\s\S]*?navigateTo\('overview'\)/);
+ assert.match(script,/if\(readSucceeded&&initialManagerLanding\)/);
+ assert.match(script,/if\(!readSucceeded&&initialManagerLanding\)\{[\s\S]*?navigateTo\('overview'\)/);
  assert.match(script,/managerLandingView\(\{requestedView:'onboarding',hasAirline:hasRealAirline\}\)/);
  assert.match(script,/initialManagerLanding=false;/);
  assert.match(script,/setup-retry-loading/);
