@@ -19,6 +19,30 @@ import {estimateFivePhaseFuel} from './flight-fuel-phase-engine.mjs';
  */
 /** Storage display never grants mutation authority. The private storage
  * read model is optional until the authenticated gateway is released. */
+// Maintenance appointments use the authoritative Berlin game clock, never the device date.
+const routineBerlinParts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const routineParts=epoch=>Object.fromEntries(routineBerlinParts.formatToParts(new Date(epoch)).filter(x=>x.type!=='literal').map(x=>[x.type,x.value]));
+export function routineMaintenanceUtc(date,time){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time||''))return null;
+ const civil=Date.parse(date+'T'+time+':00Z');if(!Number.isFinite(civil))return null;
+ // Berlin uses CET/CEST. Reject nonexistent local times during the DST gap.
+ for(const offset of [2,1]){
+  const epoch=civil-offset*3600000,p=routineParts(epoch);
+  if(p.year+'-'+p.month+'-'+p.day===date&&p.hour+':'+p.minute===time)return new Date(epoch).toISOString().replace('.000Z','Z');
+ }
+ return null;
+}
+export function nextRoutineMaintenanceDate(epoch,checkCode,time){
+ if(!Number.isFinite(epoch)||!['daily','weekly'].includes(checkCode))return null;
+ const p=routineParts(epoch),base=Date.parse(p.year+'-'+p.month+'-'+p.day+'T00:00:00Z');
+ for(let i=0;i<=7;i++){
+  const day=new Date(base+i*86400000);
+  if(checkCode==='weekly'&&day.getUTCDay()!==1)continue;
+  const date=day.toISOString().slice(0,10),stamp=routineMaintenanceUtc(date,time);
+  if(stamp&&Date.parse(stamp)>=epoch+60000)return date;
+ }
+ return null;
+}
 export function aircraftStoragePanelState(aircraft,airlineId,overview){
  const owned=aircraft?.ownershipType==='owned';
  const verified=!!(owned&&airlineId&&overview?.status==='storage_overview_verified'&&
@@ -1721,15 +1745,13 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      (check.durationHours===1?'':'s');
    const last=check.lastCompletedUtc?
     formatPlayerDate(check.lastCompletedUtc):'Not recorded';
-   for(const label of [
-    String(check.label||check.checkCode),interval,duration,last,
-    usd(check.baseEstimateUsd)
-   ]){
-    const td=doc.createElement('td');td.textContent=label;tr.append(td);
+   for(const [index,label] of [String(check.label||check.checkCode),interval,duration,last,usd(check.baseEstimateUsd)].entries()){
+    const td=doc.createElement('td');td.textContent=label;if(index===3)td.dataset.maintenanceCompleted=String(check.checkCode);tr.append(td);
    }
    body.append(tr);
   }
   table.append(body);tableWrap.append(table);host.append(tableWrap);
+  renderRoutineMaintenanceAppointments(host,aircraft);
   const pricing=doc.createElement('p');pricing.className='hint';
   pricing.textContent='Provisional base prices only. Your final maintenance cost is adjusted for this individual aircraft\'s age when its manufacture year is verified. Missing check history means due dates are unknown, not completed.';
   host.append(pricing);
@@ -1799,6 +1821,94 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   notice.textContent='A–D checks require an eligible maintenance facility. Local maintenance reservations are available below. Relocation reservations remain subject to the release status.';
   host.append(notice);
  }
+ async function verifiedRoutineClock(){
+  const fetcher=doc.defaultView?.fetch?.bind(doc.defaultView)||globalThis.fetch;
+  const response=await fetcher(WORLD_TIME_URL,{method:'GET',headers:{Accept:'application/json'},cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+  if(!response?.ok)throw Error('Game time unavailable');
+  const epoch=verifyWorldTimeResponse(await response.json());
+  if(epoch===null)throw Error('Game time unavailable');
+  return epoch;
+ }
+ const routineSelections=new Map();
+ function renderRoutineMaintenanceAppointments(host,aircraft){
+  const root=doc.createElement('div');root.className='fleet-routine-maintenance';
+  const heading=doc.createElement('h4');heading.textContent='Schedule daily and weekly checks';root.append(heading);
+  const note=doc.createElement('p');note.className='hint';note.textContent='Choose the next appointment in Berlin game time. A confirmed booking appears in the aircraft timeline. Recurring time-based scheduling is not yet available.';root.append(note);
+  const airlineId=data.airline?.id,aircraftId=aircraft.id,scheduler=data.scheduler;
+  const valid=()=>selectedFleetAircraftId===aircraftId&&data.airline?.id===airlineId&&root.isConnected!==false;
+  for(const code of ['daily','weekly']){
+   const key=aircraftId+':'+code,previous=routineSelections.get(key);
+   const row=doc.createElement('div');row.className='fleet-routine-check';
+   const label=doc.createElement('strong');label.textContent=code==='daily'?'Daily check':'Weekly check';
+   const time=doc.createElement('input');time.type='time';time.value=previous?.time||(code==='daily'?'01:00':'02:00');time.setAttribute('aria-label',label.textContent+' time (Berlin)');
+   const day=doc.createElement('input');day.type='date';day.setAttribute('aria-label','Weekly check date (Berlin)');day.hidden=code==='daily';day.value=previous?.date||'';
+   const review=doc.createElement('button');review.type='button';review.className='secondary aircraft-market-compact-button';review.textContent='Review booking';
+   const confirm=doc.createElement('button');confirm.type='button';confirm.className='primary aircraft-market-compact-button';confirm.textContent='Confirm booking';confirm.hidden=true;
+   const feedback=doc.createElement('p');feedback.className='hint';feedback.setAttribute('role','status');
+   row.append(label,time,day,review,confirm,feedback);root.append(row);
+   let quote=null,generation=0;
+   const invalidate=()=>{generation++;quote=null;confirm.hidden=true;confirm.disabled=true;feedback.textContent='';routineSelections.set(key,{time:time.value,date:day.value});};
+   time.addEventListener('change',invalidate);day.addEventListener('change',invalidate);
+   void verifiedRoutineClock().then(epoch=>{if(valid()&&!day.value&&code==='weekly')day.value=nextRoutineMaintenanceDate(epoch,code,time.value)||'';}).catch(()=>{});
+   review.disabled=!data.connected||!airlineId||typeof scheduler?.maintenanceProviderQuotes!=='function';
+   if(review.disabled)feedback.textContent='Maintenance quote service unavailable.';
+   review.addEventListener('click',async()=>{
+    if(!valid()||review.disabled)return;
+    const generationId=++generation;quote=null;confirm.hidden=true;review.disabled=true;feedback.textContent='Checking appointment and provider…';
+    try{
+     const epoch=await verifiedRoutineClock();
+     const date=code==='daily'?nextRoutineMaintenanceDate(epoch,code,time.value):day.value;
+     const startUtc=routineMaintenanceUtc(date,time.value);
+     if(!startUtc||Date.parse(startUtc)<epoch+60000||Date.parse(startUtc)>epoch+7*86400000)throw Error('Select a valid appointment within the next seven game days.');
+     const currentAircraft=marketSnapshot?.fleet?.find(x=>x.id===aircraftId);
+     if(currentAircraft?.locationStatus!=='grounded'||!currentAircraft.locationAirportKey)throw Error('The aircraft must have a verified ground airport. Use the maintenance provider planner for other locations.');
+     const airportKey=currentAircraft.locationAirportKey;
+     const q=await scheduler.maintenanceProviderQuotes({airlineId,aircraftInventoryId:aircraftId,checkCode:code,airportKey});
+     if(!valid()||generationId!==generation)return;
+     if(q?.status!=='ai_maintenance_quote_directory'||q.readOnly!==true||q.bookable!==false||!Array.isArray(q.quotes))throw Error('Provider quote unavailable.');
+     const offers=q.quotes.filter(x=>x.airportKey===airportKey&&typeof x.providerKey==='string'&&Number(x.priceUsd)>0&&Number(x.durationMinutes)>0);
+     const provider=offers.find(x=>x.providerKey===airportKey+':standard')||offers.sort((a,b)=>Number(a.priceUsd)-Number(b.priceUsd))[0];
+     if(!provider)throw Error('No compatible local maintenance provider.');
+     quote={airlineId,aircraftInventoryId:aircraftId,checkCode:code,airportKey,providerKey:provider.providerKey,startUtc};
+     feedback.textContent=formatPlayerDate(startUtc,{timeZone:'Europe/Berlin',includeTime:true})+' Berlin · '+provider.providerName+' · '+usd(provider.priceUsd)+' · '+provider.durationMinutes+' minutes. Schedule conflicts are checked on confirmation.';
+     confirm.hidden=false;confirm.disabled=typeof scheduler.maintenanceProviderBook!=='function';
+     if(confirm.disabled)feedback.textContent+=' Local preview is read-only; booking requires the operational game.';
+    }catch(error){if(valid()&&generationId===generation)feedback.textContent=error?.message||'Appointment quote unavailable.';}
+    finally{if(valid())review.disabled=false;}
+   });
+   confirm.addEventListener('click',async()=>{
+    if(!valid()||confirm.disabled||!quote||typeof scheduler.maintenanceProviderBook!=='function')return;
+    const request=quote;confirm.disabled=true;review.disabled=true;time.disabled=true;day.disabled=true;feedback.textContent='Checking aircraft availability and confirming the appointment…';
+    try{
+     const result=await scheduler.maintenanceProviderBook(request);
+     if(!valid())return;
+     if(result?.status!=='scheduled'||result.created!==true){
+      const reason={maintenance_relocation_required:'The aircraft must travel to the provider first.',future_aircraft_position_not_confirmed:'Future aircraft location cannot be verified.',maintenance_flight_conflict:'The appointment overlaps a flight or turnaround.',provider_capacity_unavailable:'The provider is unavailable at this time.',aircraft_already_booked_for_maintenance:'This aircraft already has a maintenance booking.',game_maintenance_insufficient_funds:'Insufficient available funds.',invalid_maintenance_start:'The appointment is outside the allowed booking window.'};
+      feedback.textContent=reason[result?.status]||'Booking was not confirmed. No new appointment is shown.';return;
+     }
+     feedback.textContent='Maintenance appointment confirmed. Updating the aircraft timeline.';quote=null;confirm.hidden=true;
+     void loadGameMaintenanceJobs(aircraftId);void loadAirlineSchedule();void refreshMaintenanceCompleted(aircraftId);
+    }catch{if(valid())feedback.textContent='Booking confirmation could not be verified. Refresh the schedule before retrying.';}
+    finally{if(valid()){review.disabled=false;time.disabled=false;day.disabled=false;confirm.disabled=true;}}
+   });
+  }
+  host.append(root);
+ }
+ let completedRefreshBusy=false;
+ async function refreshMaintenanceCompleted(aircraftId){
+  if(completedRefreshBusy||!aircraftId||selectedFleetAircraftId!==aircraftId||!data.connected||!data.airline?.id||typeof data.fleetClient?.maintenancePreview!=='function')return;
+  const airlineId=data.airline.id;
+  completedRefreshBusy=true;
+  try{
+   const result=await data.fleetClient.maintenancePreview({airlineId,aircraftInventoryId:aircraftId});
+   if(selectedFleetAircraftId!==aircraftId||data.airline?.id!==airlineId||result?.airlineId!==airlineId||result.aircraftInventoryId!==aircraftId||result.previewOnly!==true||!Array.isArray(result.checks)||result.checks.length!==6)return;
+   for(const check of result.checks){
+    const cell=[...($('fleet-maintenance-preview')?.querySelectorAll('[data-maintenance-completed]')||[])].find(el=>el.dataset.maintenanceCompleted===String(check.checkCode));
+    if(cell)cell.textContent=check.lastCompletedUtc?formatPlayerDate(check.lastCompletedUtc):'Not recorded';
+   }
+  }catch{}finally{completedRefreshBusy=false;}
+ }
+ doc.defaultView?.setInterval?.(()=>{const view=doc.querySelector('[data-player-view="fleet-aircraft"]');if(view&&!view.hidden)void refreshMaintenanceCompleted(selectedFleetAircraftId);},60000);
  let upcomingFlightVersion=0;
  async function loadAircraftUpcomingFlights(aircraftId){
   const ticket=++upcomingFlightVersion,airlineId=data.airline?.id,scheduler=data.scheduler,host=$('fleet-next-flights-content');
