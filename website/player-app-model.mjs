@@ -35,6 +35,13 @@ export function playerViewUrl(view){
   if(used)return PLAYER_APP_PATH+'#aircraft-market/'+used[1].toLowerCase();
   return PLAYER_APP_PATH+'#'+safePlayerView('#'+candidate);
 }
+/** User-initiated page changes create a history entry; redirects do not. */
+export function playerHistoryTransition(currentUrl,currentState,view,context={}){
+ const url=playerViewUrl(view);
+ const routeFlight=typeof context.routeFlight==='string'&&/^[A-Z0-9]{2}[0-9]{1,4}$/.test(context.routeFlight)?context.routeFlight:null;
+ const state={airlinerra:true,...(safePlayerView(view)==='route-details'&&routeFlight?{routeFlight}:{})};
+ return {url,state,push:currentUrl!==url||(currentState?.routeFlight||null)!==(state.routeFlight||null)};
+}
 /**
  * Only a verified empty airline list permits the creation wizard.
  * Unknown ownership and existing airlines land on Overview.
