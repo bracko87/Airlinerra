@@ -137,3 +137,16 @@ test('unknown cabin condition must not be presented as new seats',()=>{
  const result=companyCabinChoices(source(),base.aircraftInventoryId);
  assert.equal(result.conditionPct,null);
 });
+
+test('refit modal uses styled date selectors and requires a read-only schedule check',async()=>{
+ const [workspace,modal,css,local]=await Promise.all([readFile(new URL('../website/airline-workspace.mjs',import.meta.url),'utf8'),readFile(new URL('../website/aircraft-configuration-dialog.mjs',import.meta.url),'utf8'),readFile(new URL('../website/player-app.css',import.meta.url),'utf8'),readFile(new URL('../website/local-owner-fleet-reader.mjs',import.meta.url),'utf8')]);
+ assert.match(workspace,/<select id="fleet-configuration-date"/);
+ assert.match(workspace,/<select id="fleet-configuration-time"/);
+ assert.match(workspace,/fleet-configuration-current-summary/);
+ assert.match(css,/fleet-configuration-current-summary \.fleet-detail-row\{display:grid/);
+ assert.match(modal,/client\.cabinRefitAvailability\(/);
+ assert.match(modal,/availability\?\.available!==true/);
+ assert.match(modal,/No flights have been cancelled/);
+ assert.match(local,/cabin-refit-availability/);
+ assert.doesNotMatch(local,/bookCabinRefit:/);
+});
