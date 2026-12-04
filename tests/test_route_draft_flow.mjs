@@ -65,7 +65,10 @@ test('authenticated route creation requires Supabase and no longer saves browser
  assert.match(route,/await draftWrite\('routes',\[\.\.\.filtered,draft\]\)/);
  assert.match(route,/airlinerra:route-draft-saved/);
  assert.match(route,/draft\.storage='server-operational'/);
- assert.doesNotMatch(route,/scheduler\.planSave\(/);
+ const creationOnly=route.slice(route.indexOf('const canCreateOperational='));
+ assert.doesNotMatch(creationOnly,/scheduler\.planSave\(/);
+ assert.match(route,/if\(edit\?\.serverScheduleId\|\|edit\?\.operationallyVerified\)/);
+ assert.match(route,/result\?\.planId!==edit\.serverPlanningId/);
  assert.match(route,/const result=await scheduler\.operationalSingleCreate\(/);
  assert.match(route,/OPERATIONAL_ROUTE_NOT_CONFIRMED/);
  assert.match(route,/blockingTimelineErrors=timeline\.errors\.filter\(issue=>issue\.code!=='AIRCRAFT_WRONG_AIRPORT'\)/);
@@ -97,4 +100,17 @@ test('weekday time picker uses in-game hours and minutes, not browser-native tim
  assert.match(css,/\.game-time-popup/);
  assert.match(css,/\.route-apply-actions \.primary/);
  assert.match(routePlannerMarkup(),/data-route-time="0"/);
+});
+
+
+test('edit mode uses existing-route buttons, never new-route creation',async()=>{
+ const html=routePlannerMarkup(),source=await read('route-planner.mjs'),operations=await read('airline-operations-center.mjs');
+ assert.match(html,/id="route-plan-cancel-existing"[^>]*hidden>Cancel route/);
+ assert.match(html,/id="route-plan-back"[^>]*>Back to My routes/);
+ assert.match(source,/save.textContent=editing\?'Save changes':'Create new route'/);
+ assert.match(source,/editingRoute=route;editingFlightNumber=route.flightNumber\|\|null;syncEditActions/);
+ assert.match(source,/if\(editingRoute\)return;/);
+ assert.match(operations,/target.id==='route-plan-cancel-existing'/);
+ assert.match(operations,/r.serverScheduleId\|\|null\)===cancelTarget.scheduleId/);
+ assert.match(operations,/!sel.canConfirm/);
 });
