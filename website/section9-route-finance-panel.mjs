@@ -127,7 +127,7 @@ export function gameUtcTime(value){
  const ms=Date.parse(value);return Number.isFinite(ms)?new Date(ms).toISOString().slice(11,16):'—';
 }
 export function balanceClass(value){
- const n=number(value);return n===null?'':n<0?'route-balance-negative':n>0?'route-balance-positive':'route-balance-neutral';
+ const n=number(value);return n===null?'':n<0?'route-balance-negative':n>0?'route-balance-positive':'';
 }
 export function bookingProfitClass(revenue,costs){
  const n=number(revenue);
