@@ -1,4 +1,5 @@
 import {formatPlayerDate} from './player-app-model.mjs';
+import {validateRouteFinancialDashboard,settledFlightFinancialLines,balanceClass} from './section9-route-finance-panel.mjs';
 import {crewCapacityMarkup,managementResponsibilitiesMarkup,createStaffingOverview} from './staffing-overview.mjs';
 import {crewHiringMarkup,createCrewHiringPanel} from './crew-hiring-panel.mjs';
 import {routePlannerMarkup,createRoutePlanner} from './route-planner.mjs';
@@ -42,6 +43,12 @@ export function nextRoutineMaintenanceDate(epoch,checkCode,time){
   if(stamp&&Date.parse(stamp)>=epoch+60000)return date;
  }
  return null;
+}
+export function scheduledFlightTicketLabel(event,occurrences){
+ const matches=occurrences.filter(o=>Date.parse(o.departureUtc)===Date.parse(event.startUtc)&&Date.parse(o.arrivalUtc)===Date.parse(event.arrivalUtc));
+ const o=matches.length===1?matches[0]:null;
+ if(!o||!Number.isInteger(o.bookedSeats)||!Number.isInteger(o.capacity)||o.bookedSeats<0||o.capacity<0||o.bookedSeats>o.capacity)return 'Unavailable';
+ return o.bookedSeats+' / '+o.capacity;
 }
 export function aircraftStoragePanelState(aircraft,airlineId,overview){
  const owned=aircraft?.ownershipType==='owned';
@@ -1016,14 +1023,21 @@ const pages=Object.freeze({
   </div>
 </dialog>
 
-<section class="fleet-detail-section"><h4>Airframe condition and usage</h4><div class="fleet-detail-grid"><div class="fleet-detail-row"><span>Individual aircraft manufacture year</span><strong id="fleet-detail-manufacture-year">—</strong></div>
+<div class="fleet-profile-facts-columns"><div class="fleet-profile-facts-left"><section class="fleet-detail-section"><h4>Airframe condition and usage</h4><div class="fleet-detail-grid"><div class="fleet-detail-row"><span>Individual aircraft manufacture year</span><strong id="fleet-detail-manufacture-year">—</strong></div>
 <div class="fleet-detail-row"><span>Individual aircraft age</span><strong id="fleet-detail-aircraft-age">—</strong></div>
 <div class="fleet-detail-row"><span>Verified condition</span><strong id="fleet-detail-condition">—</strong></div>
 <div class="fleet-detail-row"><span>Tracked flight hours</span><strong id="fleet-detail-flight-hours">—</strong></div>
 <div class="fleet-detail-row"><span>Tracked flight cycles</span><strong id="fleet-detail-flight-cycles">—</strong></div>
 <div class="fleet-detail-row"><span>Tracking started</span><strong id="fleet-detail-tracking-start">—</strong></div>
 <div class="fleet-detail-row"><span>Added to fleet</span><strong id="fleet-detail-fleet-added">—</strong></div></div></section>
-<section class="fleet-detail-section"><h4>Aircraft technical specifications</h4><div class="fleet-detail-grid"><div class="fleet-detail-row"><span>Model family</span><strong id="fleet-detail-family">—</strong></div>
+<section class="fleet-detail-section"><h4>Aircraft acquisition and operating costs</h4><div class="fleet-detail-grid"><div class="fleet-detail-row"><span>Acquisition type</span><strong id="fleet-detail-acquisition-type">—</strong></div>
+<div class="fleet-detail-row"><span>Recorded acquisition date</span><strong id="fleet-detail-acquisition-date">—</strong></div>
+<div class="fleet-detail-row"><span>Recorded upfront payment</span><strong id="fleet-detail-upfront">—</strong></div>
+<div class="fleet-detail-row"><span>Recorded monthly lease amount</span><strong id="fleet-detail-monthly-lease">—</strong></div>
+<div class="fleet-detail-row"><span>Recorded lease contract</span><strong id="fleet-detail-contract-months">—</strong></div>
+<div class="fleet-detail-row"><span>Current individual aircraft market value</span><strong id="fleet-detail-market-value">—</strong></div>
+<div class="fleet-detail-row"><span>Verified operating cost per flight</span><strong id="fleet-detail-operating-cost">—</strong></div></div></section>
+</div><div class="fleet-profile-facts-right"><section class="fleet-detail-section"><h4>Aircraft technical specifications</h4><div class="fleet-detail-grid"><div class="fleet-detail-row"><span>Model family</span><strong id="fleet-detail-family">—</strong></div>
 <div class="fleet-detail-row"><span>Passenger seats (model reference)</span><strong id="fleet-detail-seats">—</strong></div>
 <div class="fleet-detail-row"><span>Cargo capacity (model reference)</span><strong id="fleet-detail-cargo">—</strong></div>
 <div class="fleet-detail-row"><span>Model engine option</span><strong id="fleet-detail-engine">—</strong></div>
@@ -1042,14 +1056,7 @@ const pages=Object.freeze({
 <div class="fleet-detail-row"><span>Aircraft height</span><strong id="fleet-detail-height">—</strong></div>
 <div class="fleet-detail-row"><span>Takeoff runway (reference)</span><strong id="fleet-detail-takeoff-runway">—</strong></div>
 <div class="fleet-detail-row"><span>Landing runway (reference)</span><strong id="fleet-detail-landing-runway">—</strong></div>
-<div class="fleet-detail-row"><span>Technical evidence status</span><strong id="fleet-detail-tech-evidence">—</strong></div></div></section>
-<section class="fleet-detail-section"><h4>Aircraft acquisition and operating costs</h4><div class="fleet-detail-grid"><div class="fleet-detail-row"><span>Acquisition type</span><strong id="fleet-detail-acquisition-type">—</strong></div>
-<div class="fleet-detail-row"><span>Recorded acquisition date</span><strong id="fleet-detail-acquisition-date">—</strong></div>
-<div class="fleet-detail-row"><span>Recorded upfront payment</span><strong id="fleet-detail-upfront">—</strong></div>
-<div class="fleet-detail-row"><span>Recorded monthly lease amount</span><strong id="fleet-detail-monthly-lease">—</strong></div>
-<div class="fleet-detail-row"><span>Recorded lease contract</span><strong id="fleet-detail-contract-months">—</strong></div>
-<div class="fleet-detail-row"><span>Current individual aircraft market value</span><strong id="fleet-detail-market-value">—</strong></div>
-<div class="fleet-detail-row"><span>Verified operating cost per flight</span><strong id="fleet-detail-operating-cost">—</strong></div></div></section>
+<div class="fleet-detail-row"><span>Technical evidence status</span><strong id="fleet-detail-tech-evidence">—</strong></div></div></section></div></div>
 <p class="hint fleet-detail-disclaimer">Individual aircraft condition, build year, lifecycle and price stay “Not recorded” until verified values are available. Model specifications are reference data, not proof of an individual installed configuration. No invented age, valuation, flight hours or maintenance dates are displayed.</p>
 <section id="fleet-operational-reliability" class="fleet-maintenance-preview" aria-label="Aircraft operational reliability">
  <h3>Operational reliability</h3>
@@ -1720,9 +1727,9 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     'Not started':rows[0].trackedFlightHours);
   host.append(details);
   const tableWrap=doc.createElement('div');tableWrap.className='fleet-maintenance-scroll';
-  const table=doc.createElement('table');table.className='fleet-maintenance-table';
+  const table=doc.createElement('table');table.className='fleet-maintenance-table fleet-maintenance-cycle-table';
   const top=doc.createElement('thead'),header=doc.createElement('tr');
-  for(const label of ['Check','Required interval','Downtime','Last completed','Base game cost']){
+  for(const label of ['Check','Required interval','Downtime','Last completed','Base cost']){
    const th=doc.createElement('th');th.textContent=label;header.append(th);
   }
   top.append(header);table.append(top);
@@ -1841,7 +1848,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const row=doc.createElement('div');row.className='fleet-routine-check';
    const label=doc.createElement('strong');label.textContent=code==='daily'?'Daily check':'Weekly check';
    const time=doc.createElement('input');time.type='time';time.value=previous?.time||(code==='daily'?'01:00':'02:00');time.setAttribute('aria-label',label.textContent+' time (Berlin)');
-   const day=doc.createElement('input');day.type='date';day.setAttribute('aria-label','Weekly check date (Berlin)');day.hidden=code==='daily';day.value=previous?.date||'';
+   const day=doc.createElement('input');day.type='date';day.className='fleet-routine-date';day.setAttribute('aria-label','Weekly check date (Berlin)');day.hidden=code==='daily';day.value=previous?.date||'';
    const review=doc.createElement('button');review.type='button';review.className='secondary aircraft-market-compact-button';review.textContent='Review booking';
    const confirm=doc.createElement('button');confirm.type='button';confirm.className='primary aircraft-market-compact-button';confirm.textContent='Confirm booking';confirm.hidden=true;
    const feedback=doc.createElement('p');feedback.className='hint';feedback.setAttribute('role','status');
@@ -1849,7 +1856,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    let quote=null,generation=0;
    const invalidate=()=>{generation++;quote=null;confirm.hidden=true;confirm.disabled=true;feedback.textContent='';routineSelections.set(key,{time:time.value,date:day.value});};
    time.addEventListener('change',invalidate);day.addEventListener('change',invalidate);
-   void verifiedRoutineClock().then(epoch=>{if(valid()&&!day.value&&code==='weekly')day.value=nextRoutineMaintenanceDate(epoch,code,time.value)||'';}).catch(()=>{});
+   void verifiedRoutineClock().then(epoch=>{if(!valid()||code!=='weekly')return;const p=routineParts(epoch),base=Date.parse(p.year+'-'+p.month+'-'+p.day+'T00:00:00Z');day.min=new Date(base).toISOString().slice(0,10);day.max=new Date(base+7*86400000).toISOString().slice(0,10);if(!day.value)day.value=nextRoutineMaintenanceDate(epoch,code,time.value)||'';}).catch(()=>{});
    review.disabled=!data.connected||!airlineId||typeof scheduler?.maintenanceProviderQuotes!=='function';
    if(review.disabled)feedback.textContent='Maintenance quote service unavailable.';
    review.addEventListener('click',async()=>{
@@ -1909,7 +1916,9 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   }catch{}finally{completedRefreshBusy=false;}
  }
  doc.defaultView?.setInterval?.(()=>{const view=doc.querySelector('[data-player-view="fleet-aircraft"]');if(view&&!view.hidden)void refreshMaintenanceCompleted(selectedFleetAircraftId);},60000);
- let upcomingFlightVersion=0;
+ let upcomingFlightVersion=0,upcomingFlightUpdated=0;
+ const UPCOMING_BOOKING_REFRESH_MS=8*60*60*1000;
+ doc.defaultView?.setInterval?.(()=>{const view=doc.querySelector('[data-player-view="fleet-aircraft"]');if(view&&!view.hidden&&selectedFleetAircraftId&&Date.now()-upcomingFlightUpdated>=UPCOMING_BOOKING_REFRESH_MS)void loadAircraftUpcomingFlights(selectedFleetAircraftId);},60000);
  async function loadAircraftUpcomingFlights(aircraftId){
   const ticket=++upcomingFlightVersion,airlineId=data.airline?.id,scheduler=data.scheduler,host=$('fleet-next-flights-content');
   if(!host)return;
@@ -1922,21 +1931,45 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    if(!current())return;
    if(r?.status!=='verified_aircraft_calendar'||r.readOnly!==true||!Array.isArray(r.fleet)||!Array.isArray(r.events)||!Number.isFinite(time))throw Error('Unverified calendar');
    const events=r.events.filter(e=>e.aircraftInventoryId===aircraftId&&['flight','relocation'].includes(e.kind)&&!['arrived','completed','cancelled','in_flight','departed','closed'].includes(e.status)&&Date.parse(e.startUtc)>=time&&Date.parse(e.arrivalUtc)>Date.parse(e.startUtc)).sort((a,b)=>Date.parse(a.startUtc)-Date.parse(b.startUtc)||String(a.id).localeCompare(String(b.id))).slice(0,10);
+   upcomingFlightUpdated=Date.now();
    host.replaceChildren();
    const el=(parent,tag,label,cls)=>{const n=doc.createElement(tag);if(label!=null)n.textContent=String(label);if(cls)n.className=cls;parent.append(n);return n;};
    if(!events.length){el(host,'p','No upcoming scheduled aircraft movements in the available seven-day calendar.','hint');return;}
    const table=el(el(host,'div',null,'fleet-maintenance-scroll'),'table',null,'fleet-maintenance-table fleet-history-table');
    const header=el(el(table,'thead'),'tr');
-   for(const label of ['Flight','From','To','Departure (UTC)','Arrival (UTC)','Airborne time','Passengers','Operating cost','Details'])el(header,'th',label);
-   const body=el(table,'tbody'),stamp=v=>formatPlayerDate(v,{timeZone:'UTC',includeTime:true});
+   for(const label of ['Flight','From','To','Departure (UTC)','Arrival (UTC)','Airborne time','Sold tickets','Details'])el(header,'th',label);
+   const body=el(table,'tbody'),stamp=v=>formatPlayerDate(v,{timeZone:'UTC',includeTime:true}),bookingCells=[];
    for(const e of events){
     const row=el(body,'tr'),minutes=Math.round((Date.parse(e.arrivalUtc)-Date.parse(e.startUtc))/60000);
-    for(const value of [e.label||'Relocation',e.fromCode||'—',e.toCode||'—',stamp(e.startUtc),stamp(e.arrivalUtc),Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m',e.kind==='relocation'?'—':'Not recorded',e.costUsd==null?'Not quoted':usd(e.costUsd)])el(row,'td',value);
+    for(const value of [e.label||'Relocation',e.fromCode||'—',e.toCode||'—',stamp(e.startUtc),stamp(e.arrivalUtc),Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m',e.kind==='relocation'?'—':'Loading…'])el(row,'td',value);
+    if(e.kind==='flight')bookingCells.push({event:e,cell:row.lastElementChild});
     const cell=el(row,'td');
     if(e.kind==='flight'&&/^[A-Z0-9]{2}[0-9]{1,4}$/.test(e.label||'')){const b=el(cell,'button','View','fleet-history-open');b.type='button';b.dataset.scheduleFlight=e.label;}
     else el(cell,'span',String(e.status||'Scheduled').replaceAll('_',' '));
    }
-   el(host,'p','Earliest confirmed departures first. Includes available commercial and relocation movements; calendar coverage is seven game days. Future costs and passenger counts are shown only when supplied.','hint');
+   el(host,'p','Earliest confirmed departures first · sold tickets / verified capacity · refreshes every eight hours while open. Calendar coverage: seven game days.','hint');
+   if(bookingCells.length){
+    const showUnavailable=()=>{for(const entry of bookingCells)entry.cell.textContent='Unavailable';};
+    try{
+     if(typeof scheduler.list!=='function'||typeof scheduler.operationalBookings!=='function')throw Error('Bookings unavailable');
+     const list=await scheduler.list(airlineId);
+     if(!current())return;
+     const plans=Array.isArray(list?.plans)?list.plans:[];
+     const cached=new Map();
+     await Promise.all(bookingCells.map(async({event:e,cell})=>{
+      try{
+       const matches=plans.filter(p=>p.aircraftInventoryId===aircraftId&&p.flightNumber===e.label&&p.serverScheduleStatus==='active'&&p.serverScheduleOperationallyVerified===true&&typeof p.serverScheduleId==='string');
+       if(matches.length!==1)throw Error('Schedule identity unavailable');
+       const id=matches[0].serverScheduleId;
+       if(!cached.has(id))cached.set(id,scheduler.operationalBookings({airlineId,scheduleId:id}));
+       const q=await cached.get(id);
+       if(!current())return;
+       if(q?.status!=='operating_booking_window'||q.readOnly!==true||q.scheduleId!==id||!Array.isArray(q.occurrences))throw Error('Unverified bookings');
+       cell.textContent=scheduledFlightTicketLabel(e,q.occurrences);
+      }catch{if(current())cell.textContent='Unavailable';}
+     }));
+    }catch{if(current())showUnavailable();}
+   }
   }catch{if(current())host.textContent='Verified flight schedule unavailable. Reopen this aircraft to retry.';}
  }
  let historyFetchVersion=0;
@@ -1971,7 +2004,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const table=el(scroll,'table',null,'fleet-maintenance-table fleet-history-table');
    const header=el(el(table,'thead'),'tr');
    for(const label of ['Flight','From','To','Departure (UTC)','Arrival (UTC)','Airborne time','Passengers','Operating cost','Details'])el(header,'th',label);
-   const body=el(table,'tbody');
+   const body=el(table,'tbody'),financialRequests=new Map();
    for(const flight of r.flights){
     if(typeof flight?.occurrenceId!=='string'||!Number.isInteger(flight.airborneMinutes)||flight.airborneMinutes<=0||!Number.isFinite(Date.parse(flight.departureUtc))||!Number.isFinite(Date.parse(flight.arrivalUtc)))throw Error('Unverified flight row');
     const row=el(body,'tr');
@@ -1983,12 +2016,39 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     const details=el(detailRow,'td');details.colSpan=9;
     el(details,'strong',flightLabel+' · '+flight.fromCode+' → '+flight.toCode+' · '+stamp(flight.departureUtc)+' UTC');
     el(details,'p','Actual flying time: '+duration(flight.airborneMinutes)+' · Passengers: '+(flight.passengers??'Not recorded')+' · Cargo: '+(flight.cargoTonnes??'Not recorded')+' t');
-    el(details,'p','Posted revenue: '+money(flight.incomeUsd)+' · Fuel: '+money(flight.fuelCostUsd)+' · Airport/navigation: '+money(flight.airportCostUsd)+' · Other: '+money(flight.otherCostUsd)+' · Total operating cost: '+money(flight.costUsd));
+    const breakdown=el(details,'div',null,'fleet-flight-financial-breakdown');
+    const renderBreakdown=(lines)=>{
+     breakdown.replaceChildren();
+     for(const [label,value,cls] of lines){const line=el(breakdown,'div',null,'fleet-flight-financial-line');el(line,'span',label);el(line,'strong',value,cls);}
+    };
+    const exactMoney=n=>n==null?'Not settled':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n));
+    const fallback=()=>[
+     ['Total revenue',exactMoney(flight.incomeUsd)],['Fuel',exactMoney(flight.fuelCostUsd)],['Airport and navigation',exactMoney(flight.airportCostUsd)],['Other expenses',exactMoney(flight.otherCostUsd)],['Total operating cost',exactMoney(flight.costUsd)],
+     ['Balance',flight.incomeUsd!=null&&flight.costUsd!=null?exactMoney(Number(flight.incomeUsd)-Number(flight.costUsd)):'Not settled',flight.incomeUsd!=null&&flight.costUsd!=null?balanceClass(Number(flight.incomeUsd)-Number(flight.costUsd)):'']
+    ];
+    renderBreakdown(fallback());
+    let fullLoaded=false,fullLoading=false;
+    const loadFull=async()=>{
+     if(fullLoaded||fullLoading)return;
+     // Newer API responses carry the exact aircraft settlement directly.
+     if(flight.financialDetails){renderBreakdown(settledFlightFinancialLines(flight.financialDetails));fullLoaded=true;return;}
+     if(!flight.scheduleId||typeof scheduler.routeFinancials!=='function'){el(breakdown,'p','Additional itemized settlement data is unavailable for this movement.','hint');fullLoaded=true;return;}
+     fullLoading=true;
+     try{
+      if(!financialRequests.has(flight.scheduleId))financialRequests.set(flight.scheduleId,scheduler.routeFinancials({airlineId,scheduleId:flight.scheduleId,loadPercent:0,parkingMinutes:60}));
+      const dashboard=validateRouteFinancialDashboard(await financialRequests.get(flight.scheduleId),{serverScheduleId:flight.scheduleId},airlineId);
+      if(!current())return;
+      const settled=dashboard.history.lastSevenFlights.find(f=>f.physicalFlightId===flight.occurrenceId);
+      if(!settled)throw Error('Individual settlement not in route history');
+      renderBreakdown(settledFlightFinancialLines(settled));fullLoaded=true;
+     }catch{if(current()){renderBreakdown(fallback());el(breakdown,'p','Full itemized settlement is unavailable for this flight.','hint');}}
+     finally{fullLoading=false;}
+    };
     if(/^[A-Z0-9]{2}[0-9]{1,4}$/.test(flight.flightNumber||'')){
      const link=el(details,'button','Open route details','fleet-history-open');link.type='button';
      link.dataset.scheduleFlight=flight.flightNumber;
     }
-    more.addEventListener('click',()=>{detailRow.hidden=!detailRow.hidden;more.setAttribute('aria-expanded',String(!detailRow.hidden));more.textContent=detailRow.hidden?'View':'Close';});
+    more.addEventListener('click',()=>{detailRow.hidden=!detailRow.hidden;more.setAttribute('aria-expanded',String(!detailRow.hidden));more.textContent=detailRow.hidden?'View':'Close';if(!detailRow.hidden)void loadFull();});
    }
    el(host,'p','Newest completed flights first. Operating costs reflect posted settlements; separate company expenses are excluded unless included in the flight settlement.','hint');
   }catch{if(current())unavailable();}
