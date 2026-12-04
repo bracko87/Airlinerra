@@ -40,7 +40,7 @@ try{
  await page.goto(url+'/fixture#fleet-aircraft/'+aircraftId);
  await page.evaluate(async({airlineId,aircraftId,originAirport,storageAirport})=>{
   const {createAirlineWorkspace}=await import('/airline-workspace.mjs');
-  let fleetStatus='in_service',pending=null,session=null,history=[],bookings=[],quoteAllowed=true,wrongOwner=false;
+  let fleetStatus='in_service',pending=null,session=null,history=[],bookings=[],quoteAllowed=true,wrongOwner=false,activeRoutes=false;
   const date='2026-11-27T10:00:00Z';
   const aircraft=()=>({id:aircraftId,ownershipType:'owned',fleetStatus,manufacturer:'Airbus',model:'A319',registration:'TEST-001',locationStatus:'grounded',locationAirportKey:fleetStatus==='stored'?storageAirport:originAirport});
   const client={
@@ -49,7 +49,7 @@ try{
    managementResponsibilities:async()=>({airlineId,status:'fixture_unavailable'}),
    list:async()=>({airlineId,fleet:[aircraft()],offers:[]}),
    storageOverview:async()=>({status:'storage_overview_verified',readOnly:true,airlineId:wrongOwner?'other':airlineId,aircraftId,ownershipType:'owned',fleetStatus,session,pendingRequest:pending,history,cancellationEligible:!!pending&&!pending.departed}),
-   storageDestinations:async args=>({status:'storage_destinations_verified',airlineId,aircraftId,purpose:args.purpose,readOnly:true,actionsReleased:false,originAirportKey:args.purpose==='storage_inbound'?originAirport:storageAirport,serverNowUtc:date,airports:[{airportKey:args.purpose==='storage_inbound'?storageAirport:originAirport,airportCode:args.purpose==='storage_inbound'?'TEV':'TEST',airportName:'Synthetic airport',scope:args.purpose==='storage_inbound'?'relocation_only':'existing_commercial'}]}),
+   storageDestinations:async args=>({status:activeRoutes?'active_routes_require_closure':'storage_destinations_verified',airlineId,aircraftId,purpose:args.purpose,readOnly:true,actionsReleased:false,originAirportKey:args.purpose==='storage_inbound'?originAirport:storageAirport,serverNowUtc:date,airports:[{airportKey:args.purpose==='storage_inbound'?storageAirport:originAirport,airportCode:args.purpose==='storage_inbound'?'TEV':'TEST',airportName:'Synthetic airport',scope:args.purpose==='storage_inbound'?'relocation_only':'existing_commercial'}]}),
    storageCostPreview:async args=>({status:'storage_cost_preview_verified',airlineId,aircraftId,purpose:args.purpose,destinationAirportKey:args.destinationAirportKey,departureUtc:args.departureUtc,readOnly:true,actionsReleased:false,bookable:false,bookingEligible:quoteAllowed,distanceKm:1200,durationMinutes:120,arrivalUtc:'2026-11-27T12:01:00Z',fuelUsd:1200,airportFeesUsd:1500,relocationUsd:2700,monthlyStorageUsd:8000,billingAtDeparture:{arrearsUsd:0}}),
    confirmStorageBooking:async args=>{
     bookings.push(args);
@@ -60,7 +60,7 @@ try{
   };
   const workspace=createAirlineWorkspace({doc:document,identity:'isolated-browser',storage:sessionStorage,session:null,goTo:()=>{}});
   const refresh=()=>workspace.updateData({connected:true,airline:{id:airlineId,name:'CI airline',worldId:1},worlds:[],fleetClient:client});
-  window.storageTest={refresh,bookings:()=>bookings,denyQuote:()=>{quoteAllowed=false},allowQuote:()=>{quoteAllowed=true},wrongOwner:()=>{wrongOwner=true;refresh()},correctOwner:()=>{wrongOwner=false;refresh()},arriveStored:()=>{fleetStatus='stored';pending=null;session={airportKey:storageAirport,startedUtc:'2026-11-27T12:01:00Z',monthlyUsd:8000,billing:{arrearsUsd:0,nextDueGameDate:'2026-12-27'}};refresh()},arriveReturned:()=>{history=[{airportKey:storageAirport,startedUtc:session.startedUtc,endedUtc:'2026-11-28T12:00:00Z'}];fleetStatus='in_service';pending=null;session=null;refresh()}};
+  window.storageTest={refresh,bookings:()=>bookings,assignRoutes:()=>{activeRoutes=true;refresh()},clearRoutes:()=>{activeRoutes=false;refresh()},denyQuote:()=>{quoteAllowed=false},allowQuote:()=>{quoteAllowed=true},wrongOwner:()=>{wrongOwner=true;refresh()},correctOwner:()=>{wrongOwner=false;refresh()},arriveStored:()=>{fleetStatus='stored';pending=null;session={airportKey:storageAirport,startedUtc:'2026-11-27T12:01:00Z',monthlyUsd:8000,billing:{arrearsUsd:0,nextDueGameDate:'2026-12-27'}};refresh()},arriveReturned:()=>{history=[{airportKey:storageAirport,startedUtc:session.startedUtc,endedUtc:'2026-11-28T12:00:00Z'}];fleetStatus='in_service';pending=null;session=null;refresh()}};
   refresh();
  },{airlineId,aircraftId,originAirport,storageAirport});
  const el=id=>page.locator('#'+id);
@@ -80,6 +80,14 @@ try{
  await waitEnabled('fleet-storage-plan');
  assert.equal(await el('fleet-store-aircraft').isDisabled(),false);
  assert.equal(await el('fleet-reactivate-aircraft').isDisabled(),true);
+ assert.equal(await el('fleet-profile-actions').locator('#fleet-store-aircraft').count(),1);
+ await page.evaluate(()=>window.storageTest.assignRoutes());
+ await waitText('fleet-action-availability','Cancel all active routes');
+ assert.equal(await el('fleet-store-aircraft').isDisabled(),true);
+ assert.equal(await el('fleet-storage-plan').isDisabled(),true);
+ assert.equal(await page.evaluate(()=>window.storageTest.bookings().length),0);
+ await page.evaluate(()=>window.storageTest.clearRoutes());
+ await waitEnabled('fleet-store-aircraft');
  await page.evaluate(()=>window.storageTest.denyQuote());
  await openQuote(storageAirport);
  assert.equal(await el('fleet-storage-book').isDisabled(),true);
