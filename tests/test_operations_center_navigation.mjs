@@ -90,3 +90,16 @@ test('route and fleet profiles place compact lifecycle actions after content',as
  assert.match(css,/\.profile-action-footer\{[^}]*justify-content:flex-end/);
  assert.match(fleet,/storagePreviewAvailable=!!\(planningReady&&p\.verified/);
 });
+
+test('route cancellation confirms the selected route and reports only verified success',async()=>{
+ const ops=await read('../website/airline-operations-center.mjs');
+ assert.match(ops,/<dialog id="operations-route-cancel-confirm"/);
+ assert.match(ops,/dialog\.showModal\(\)/);
+ assert.match(ops,/response\?\.deleted!==true\|\|response\.planId!==serverPlanningId/);
+ assert.match(ops,/route\.flightNumber!==selection\.number/);
+ assert.match(ops,/Route successfully cancelled/);
+ assert.match(ops,/Cancellation not confirmed/);
+ assert.match(ops,/Active or slot-reserved routes cannot yet be cancelled/);
+ const staffing=await read('../website/staffing-overview.mjs');
+ assert.match(staffing,/Promise\.resolve\(\)\.then\(\(\)=>d\.fleetClient\.crewCapacity\(id\)\)/);
+});
