@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {companyCabinChoices,configurationCostPreview}
  from '../website/aircraft-configuration-options.mjs';
 import {standardCabinPlan} from '../website/cabin-configuration-manager.mjs';
+import {refitWindow} from '../website/aircraft-configuration-dialog.mjs';
 const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
 const types=[
  ['eco_standard','economy',1,850],['premium_standard','premium',1.5,1700],
@@ -12,14 +13,14 @@ const types=[
  pitchInches:cabinClass==='economy'?30:cabinClass==='premium'?38:cabinClass==='business'?44:60}));
 const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const base={aircraftInventoryId:uuid(1),manufacturer:'Airbus',model:'A319-100',
- useType:'passenger',referenceUnits:'156',standardEconomy:156,
+ configurationId:16,useType:'passenger',referenceUnits:'156',standardEconomy:156,
  installedEconomy:156,installedPremium:0,installedBusiness:0,installedFirst:0};
 const saved={...base,aircraftInventoryId:uuid(2),registration:'YU-PAN02',
  draftEconomy:112,draftPremium:0,draftBusiness:22,draftFirst:0,
  draftEconomyType:'eco_standard',draftPremiumType:'premium_standard',
  draftBusinessType:'business_standard',draftFirstType:'first_standard'};
 const differentModel={...saved,aircraftInventoryId:uuid(3),registration:'YU-A320',
- model:'A320-200'};
+ model:'A320-200',configurationId:32};
 const foreign={...saved,aircraftInventoryId:uuid(4),registration:'FOREIGN'};
 function source(aircraft=[base,saved,differentModel],refitSites=[]){
  return {airlineId:uuid(9),aircraft,seatTypes:types,refitSites,
@@ -84,11 +85,14 @@ test('Aircraft Profile swaps columns, moves seats/cargo to lower specs, and neve
  assert.match(workspace,/id="fleet-configuration-change"/);
  assert.match(workspace,/id="fleet-configuration-dialog"/);
  assert.match(workspace,/aircraftConfigurationDialog\?\.open\(\)/);
- assert.match(workspace,/goTo\('cabin-configurations'\)/);
+ assert.match(workspace,/id="fleet-configuration-date"/);
+ assert.match(workspace,/id="fleet-configuration-time"/);
+ assert.match(workspace,/id="fleet-configuration-confirm"/);
+ assert.doesNotMatch(workspace,/id="fleet-configuration-create"|id="fleet-configuration-save-draft"|id="fleet-configuration-prepare-quote"/);
  assert.match(modal,/client\.cabinOverview\(ownerId\)/);
- assert.match(modal,/client\.saveCabinDraft\(/);
- assert.match(modal,/draft_saved_not_installed/);
- assert.doesNotMatch(modal,/scheduleRefit|bookRefit|debitCash|chargeAirline/);
+ assert.match(modal,/client\.bookCabinRefit\(/);
+ assert.match(modal,/released=result\.canActivateRefit===true/);
+ assert.doesNotMatch(modal,/client\.saveCabinDraft\(|client\.prepareCabinRefitQuote\(/);
  assert.match(css,/grid-template-columns:minmax\(0,1\.15fr\) minmax\(300px,\.85fr\)/);
  assert.match(css,/\.fleet-configuration-dialog::backdrop/);
  assert.match(bundle,/'aircraft-configuration-options\.mjs'/);
@@ -113,4 +117,11 @@ test('a named A319 model design is reusable from the matching aircraft profile',
  assert.ok(wrong.choices.every(x=>x.label!=='A319 Business Light'));
  assert.ok(wrong.choices.some(x=>x.label==='Company layout · YU-A320'));
 
+});
+
+test('refit window is exactly 48 hours across day and month boundaries',()=>{
+ assert.deepEqual(refitWindow('2026-12-31','10:15'),{startUtc:'2026-12-31T10:15:00.000Z',endUtc:'2027-01-02T10:15:00.000Z'});
+ assert.equal(refitWindow('2026-02-30','10:15'),null);
+ assert.equal(refitWindow('2026-12-04','24:00'),null);
+ assert.equal(refitWindow('',''),null);
 });
