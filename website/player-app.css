@@ -3227,3 +3227,8 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 .fleet-refit-datetime input{width:100%;box-sizing:border-box;min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;color:inherit;background:transparent;font:inherit;}
 .fleet-configuration-dialog-actions.profile-action-footer{justify-content:flex-end;}
 @media(max-width:480px){.fleet-refit-datetime{grid-template-columns:1fr;}}
+
+.fleet-seat-replacement-warning{padding:10px 12px;border:1px solid #e8c48a;border-radius:8px;background:#fff8eb;color:#71430b;font-size:12px;}
+.fleet-seat-replacement-warning p{margin:0 0 8px;}
+.fleet-seat-replacement-warning label{display:flex;align-items:center;gap:8px;}
+.fleet-seat-replacement-warning input[type=checkbox]{width:16px;height:16px;flex:none;}
