@@ -264,7 +264,8 @@ export function installGameCalendarPickers({doc,root}={}){
  };
  const scan=()=>{for(const input of root.querySelectorAll(selector))attach(input)};
  scan();
- const observer=new view.MutationObserver(records=>{
+ const Observer=view.MutationObserver||globalThis.MutationObserver;
+ const observer=new Observer(records=>{
   let rescan=false;
   for(const record of records){
    if(record.type==='attributes'&&controls.has(record.target))controls.get(record.target).refresh();
