@@ -77,7 +77,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   'staff':$('workspace-staff')
  };
  if(root['route-list'])root['route-list'].innerHTML=card('My routes',
-  '<p class="hint">Inactive route plans are loaded from your airline database. Drafts are not active flights and do not reserve airport slots.</p>'+
+  '<p class="hint">Only accepted operational routes are listed here. Unsubmitted and unapproved plans are kept separately in Route planning.</p>'+
   '<p id="operations-routes-feedback" class="route-cancel-result" role="status" aria-live="polite"></p>'+
   '<div id="operations-route-list" class="operations-route-table"></div>'+
   '<div class="workspace-actions"><button type="button" class="secondary" data-ops-page="routes">Create a route</button></div>'+
@@ -93,7 +93,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    '<p id="operations-route-cancel-info" role="status" aria-live="polite"></p>'+
    '<div id="operations-route-cancel-options" hidden>'+
     '<label class="workspace-label" for="operations-route-cancel-mode">Cancellation type</label>'+
-    '<select id="operations-route-cancel-mode"><option value="notice">Close entire route after 7 days</option><option value="immediate">Close entire route immediately</option><option value="today">Cancel today’s flight only</option><option value="flight">Cancel a specific flight</option></select>'+
+    '<select id="operations-route-cancel-mode"><option value="notice">Close entire route after 7 days</option><option value="notice3">Close entire route after 3 days</option><option value="tomorrow">Close entire route after 1 day</option><option value="immediate">Close entire route immediately</option><option value="today">Cancel today’s flight only</option><option value="flight">Cancel a specific flight</option></select>'+
     '<label id="operations-route-cancel-flight-label" class="workspace-label" for="operations-route-cancel-flight" hidden>Departure to cancel (UTC, game time)</label>'+
     '<select id="operations-route-cancel-flight" hidden><option value="">Select a departure</option></select>'+
     '<button type="button" class="secondary" id="operations-route-cancel-preview">Review cancellation</button>'+
@@ -204,7 +204,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     'Airline flight readiness could not be verified. No flight activation was confirmed.');
    renderRoutes();
    message('operations-routes-feedback',
-    'Server planning routes could not be loaded. Browser drafts are still visible; refresh when connected.');
+    'Accepted routes could not be verified. Refresh when connected. Saved drafts remain in Route planning.');
   }
  }
  const message=(id,text)=>{if($(id))$(id).textContent=text};
@@ -218,10 +218,13 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
  function renderRoutes(){
   const root=$('operations-route-list');if(!root)return;
   root.replaceChildren();
-  const candidates=allRoutes();
+  const all=allRoutes();
+  const candidates=all.map((route,index)=>({route,index})).filter(({route})=>route.operationallyVerified===true&&route.serverScheduleStatus==='active'&&!!route.serverScheduleId);
+  const drafts=$('operations-planning-drafts');
+  if(drafts){drafts.replaceChildren();for(const [index,route] of all.entries()){if(route.serverScheduleStatus==='cancelled'||route.operationallyVerified===true||route.serverScheduleId&&route.serverScheduleStatus==='active')continue;const row=doc.createElement('div');row.className='workspace-actions';const label=doc.createElement('span');label.textContent=String(route.flightNumber||'Draft')+' · '+String(route.from?.name||route.from?.key||'—')+' → '+String(route.to?.name||route.to?.key||'—');const open=doc.createElement('button');open.type='button';open.className='secondary';open.dataset.opsRouteEdit=String(index);open.textContent='Review draft';row.append(label,open);drafts.append(row);}if(!drafts.childElementCount)drafts.textContent='No saved planning drafts.';}
   if(!candidates.length){
    const p=doc.createElement('p');p.className='hint';
-   p.textContent='No saved route drafts. Use Create a route to prepare your first flight.';
+   p.textContent='No accepted operational routes. Use Create a route to start an operational route.';
    root.append(p);return;
   }
   const grid=doc.createElement('div');grid.className='operations-route-directory';
@@ -232,7 +235,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   }
   grid.append(head);
   const days=['Mo','Tu','We','Th','Fr','Sa','Su'];
-  for(const [index,route] of candidates.entries()){
+  for(const {index,route} of candidates){
    if(!route?.from||!route?.to)continue;
    const row=doc.createElement('div');row.className='operations-route-directory-row';
    const add=text=>{
@@ -513,7 +516,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     const effectiveUtc=new Date(reply.effectiveUtc).toISOString().replace('.000Z','Z');
     cancelQuote=Object.freeze({mode,occurrenceId,effectiveUtc,quote:reply.quote});
     cancelRequestId=globalThis.crypto?.randomUUID?.()||null;
-    message('operations-route-cancel-quote',(mode==='notice'?'Closure effective: '+effectiveUtc.replace('T',' ').replace('Z',' UTC')+'. Existing commitments before the cutoff remain.':mode==='immediate'?'Closure requested immediately. In-flight aircraft and final settlement must finish.':'Only the selected departure will be cancelled; the recurring route remains active.')+'\nAffected opened departures: '+reply.affectedFlights+' · Passenger reservations: '+reply.affectedSeats+' · Cash refunds: $0 (unpaid tickets). No additional compensation formula has been configured.');
+    message('operations-route-cancel-quote',(['notice','notice3','tomorrow'].includes(mode)?'Closure effective: '+effectiveUtc.replace('T',' ').replace('Z',' UTC')+'. Existing commitments before the cutoff remain.':mode==='immediate'?'Closure requested immediately. In-flight aircraft and final settlement must finish.':'Only the selected departure will be cancelled; the recurring route remains active.')+'\nAffected opened departures: '+reply.affectedFlights+' · Passenger reservations: '+reply.affectedSeats+' · Cash refunds: $0 (unpaid tickets). No additional compensation formula has been configured.');
     cancelConfirm.disabled=!cancelRequestId;
    }catch{message('operations-route-cancel-quote','Cancellation preview could not be verified. No changes were made.');}
    finally{cancelBusy=false;cancelPreview.disabled=false;cancelMode.disabled=false;cancelFlight.disabled=false;}
@@ -709,7 +712,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   state=playerStore?.ready('workplan')?playerStore.snapshot('workplan'):{};renderRoutes();void details.refresh();
   const flight=typeof event?.detail?.flightNumber==='string'?event.detail.flightNumber:'Route';
   message('operations-routes-feedback',event?.detail?.serverSaved?
-   flight+' saved in the airline database as an inactive planning route. No flight or slot was activated.':
+   flight+' saved. Only server-confirmed active routes appear in My routes.':
    flight+' saved as a non-operational planning draft in Supabase. No server flight was created.');
   if(event?.detail?.serverSaved)void loadRemotePlans();
  });
