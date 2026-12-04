@@ -352,7 +352,7 @@ test('lease budget is a non-binding preview and cannot bypass order release',asy
  assert.match(app,/Lease order not available/);
 });
 
-test('storage panel shows verified owner-scoped details and never releases actions',async()=>{
+test('storage panel shows verified owner-scoped details and enables only eligible planning actions',async()=>{
  const aircraft={id:'tail-a',ownershipType:'owned',fleetStatus:'stored'};
  const overview={status:'storage_overview_verified',readOnly:true,airlineId:'airline-a',aircraftId:'tail-a',ownershipType:'owned',fleetStatus:'stored',session:{airportKey:'OURAIRPORTS:316427',startedUtc:'2026-11-26T10:00:00Z',monthlyUsd:5000,billing:{arrearsUsd:0,nextDueGameDate:'2026-12-26'}},pendingRequest:{purpose:'storage_reactivation',departed:false,originAirportKey:'OURAIRPORTS:316427',destinationAirportKey:'OURAIRPORTS:999',departureUtc:'2026-11-27T10:00:00Z'},history:[]};
  const p=aircraftStoragePanelState(aircraft,'airline-a',overview);
@@ -363,6 +363,11 @@ test('storage panel shows verified owner-scoped details and never releases actio
   assert.equal(q.verified,false);assert.equal(q.monthly,'Not available');assert.equal(q.airport,'Not available');assert.equal(q.status,'Stored');
  }
  assert.equal(aircraftStoragePanelState({...aircraft,ownershipType:'leased'},'airline-a',overview).visible,false);
+ const ready={...overview,pendingRequest:null};
+ assert.equal(aircraftStoragePanelState(aircraft,'airline-a',ready).reactivateDisabled,false);
+ assert.equal(aircraftStoragePanelState(aircraft,'airline-a',{...ready,session:null}).reactivateDisabled,true);
+ assert.equal(aircraftStoragePanelState({...aircraft,fleetStatus:'in_service'},'airline-a',{...ready,fleetStatus:'in_service',session:null}).storeDisabled,false);
+ assert.equal(aircraftStoragePanelState(aircraft,'other',ready).reactivateDisabled,true);
  const workspace=await read('../website/airline-workspace.mjs');
  assert.match(workspace,/id="fleet-store-aircraft" disabled/);
  assert.match(workspace,/id="fleet-reactivate-aircraft" disabled/);
