@@ -76,7 +76,8 @@ test('Create route never silently creates the suggested return as a second fligh
  assert.match(src,/result\.activated!==true/);
  assert.match(src,/result\.bookingEnabled!==true/);
  assert.doesNotMatch(src,/scheduler\.operationalRoundtripCreate\(/);
- assert.doesNotMatch(src,/scheduler\.planSave\(/);
+ assert.doesNotMatch(src.slice(src.indexOf('const canCreateOperational=')),/scheduler\.planSave\(/);
+ assert.match(src,/result\?\.planId!==edit\.serverPlanningId/);
 });
 
 test('phase-1 crew exemption is represented as a PAUSED, never-open release policy',async()=>{

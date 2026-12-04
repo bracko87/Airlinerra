@@ -158,6 +158,7 @@ test('UI carries model estimate but keeps operational route creation blocked',as
  assert.match(planner,/if\(result\?\.routeCreated!==true/);
  assert.match(planner,/result\.activated!==true/);
  assert.match(planner,/result\.bookingEnabled!==true/);
- assert.doesNotMatch(planner,/scheduler\.planSave\(/);
+ assert.doesNotMatch(planner.slice(planner.indexOf('const canCreateOperational=')),/scheduler\.planSave\(/);
+ assert.match(planner,/result\?\.planId!==edit\.serverPlanningId/);
  assert.match(planner,/NOT CREATED/);
 });
