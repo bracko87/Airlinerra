@@ -26,7 +26,7 @@ test('real airline logo is on the right; verified live disclaimer and setup acti
  assert.match(html,/data-view-link="onboarding" data-setup-only hidden/);
  assert.match(html,/data-go-view="onboarding" data-setup-only hidden/);
  assert.match(js,/element\.hidden=hasAirline/);
- assert.match(js,/selected==='onboarding'&&hasRealAirline\?'overview':selected/);
+ assert.match(js,/selected==='onboarding'\?managerLandingView\(\{requestedView:selected,hasAirline:hasRealAirline\}\):selected/);
  assert.match(js,/name!==selected\)window\.history\.replaceState/);
  assert.match(js,/doc\.getElementById\('local-preview-note'\)\.hidden=true/);
  assert.match(js,/hasAirline\?'':'Awaiting onboarding'/);
