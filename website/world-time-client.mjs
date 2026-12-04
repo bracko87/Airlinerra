@@ -5,7 +5,7 @@
 export const WORLD_TIME_URL=
  'https://hwllkabgzaynalahvkpz.supabase.co/functions/v1/airlinerra-world-time';
 const FORMAT=new Intl.DateTimeFormat('en-GB',{
- timeZone:'Europe/Berlin',day:'2-digit',month:'short',year:'numeric',
+ timeZone:'Europe/Berlin',day:'2-digit',month:'2-digit',year:'numeric',
  hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'
 });
 export function formatBerlinGameTime(epochMillis){
@@ -13,7 +13,7 @@ export function formatBerlinGameTime(epochMillis){
  const data={};
  for(const part of FORMAT.formatToParts(new Date(epochMillis)))
   if(part.type!=='literal')data[part.type]=part.value;
- return data.day+' '+data.month+' '+data.year+' · '+
+ return data.day+'.'+data.month+'.'+data.year+' · '+
   data.hour+':'+data.minute+':'+data.second+' Berlin';
 }
 export function verifyWorldTimeResponse(value){
