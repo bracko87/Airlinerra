@@ -108,3 +108,24 @@ test('route cancellation confirms the selected route and reports only verified s
  const staffing=await read('../website/staffing-overview.mjs');
  assert.match(staffing,/Promise\.resolve\(\)\.then\(\(\)=>d\.fleetClient\.crewCapacity\(id\)\)/);
 });
+
+test('browser history records real navigation and restores previous route identity',async()=>{
+ const {playerHistoryTransition}=await import('../website/player-app-model.mjs');
+ const first=playerHistoryTransition('/player.html#overview',{},'route-list');
+ assert.equal(first.push,true);assert.equal(first.url,'/player.html#route-list');
+ const detail=playerHistoryTransition(first.url,first.state,'route-details',{routeFlight:'PA102'});
+ assert.equal(detail.push,true);assert.equal(detail.state.routeFlight,'PA102');
+ const second=playerHistoryTransition(detail.url,detail.state,'route-details',{routeFlight:'PA101'});
+ assert.equal(second.push,true);assert.equal(second.state.routeFlight,'PA101');
+ assert.equal(playerHistoryTransition(second.url,second.state,'route-details',{routeFlight:'PA101'}).push,false);
+ assert.equal(playerHistoryTransition(detail.url,detail.state,'routes').state.routeFlight,undefined);
+ const app=await read('../website/player-app.mjs');
+ assert.match(app,/history\.pushState\(transition.state/);
+ assert.match(app,/addEventListener\('popstate',restorePlayerHistory\)/);
+ assert.match(app,/addEventListener\('hashchange',restorePlayerHistory\)/);
+ assert.match(app,/navigatePlayer\(link.dataset.viewLink\)/);
+ assert.match(app,/goTo:navigatePlayer/);
+ const ops=await read('../website/airline-operations-center.mjs');
+ assert.match(ops,/restoreRouteDetails/);
+ assert.match(ops,/goTo\?\.\('route-details',\{routeFlight:/);
+});
