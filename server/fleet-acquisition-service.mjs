@@ -93,6 +93,7 @@ export function validateFleetAcquisitionRequest(body){
   ['economyType','premiumType','businessType','firstType'].every(k=>
    typeof body[k]==='string'&&/^[a-z][a-z0-9_]{2,39}$/u.test(body[k])) &&
   body.economy+body.premium+body.business+body.first>0;
+ if(body.action==='cabin-refit-availability')return Object.keys(body).length===4&&Object.keys(body).every(k=>['action','airlineId','aircraftInventoryId','startUtc'].includes(k))&&uuid(body.aircraftInventoryId)&&typeof body.startUtc==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00(?:\.000)?Z$/.test(body.startUtc)&&Number.isFinite(Date.parse(body.startUtc));
  if(body.action==='cabin-refit-book')return (Object.keys(body).length===10||Object.keys(body).length===11)&&Object.keys(body).every(k=>['action','airlineId','aircraftInventoryId','layoutSource','layoutKey','airportKey','providerKey','startUtc','expectedCostUsd','requestId','confirmHealthyReplacement'].includes(k))&&(body.confirmHealthyReplacement===undefined||typeof body.confirmHealthyReplacement==='boolean')&&uuid(body.aircraftInventoryId)&&uuid(body.requestId)&&['default','model','aircraft'].includes(body.layoutSource)&&(body.layoutSource==='default'?body.layoutKey==='default':uuid(body.layoutKey))&&typeof body.airportKey==='string'&&/^[A-Za-z0-9:_-]{1,100}$/.test(body.airportKey)&&typeof body.providerKey==='string'&&/^[A-Za-z0-9:_-]{1,100}$/.test(body.providerKey)&&typeof body.startUtc==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00(?:\.000)?Z$/.test(body.startUtc)&&Number.isFinite(Date.parse(body.startUtc))&&Number.isSafeInteger(body.expectedCostUsd)&&body.expectedCostUsd>0;
  if(body.action==='cabin-quote-status')return Object.keys(body).length===3 &&
   Object.keys(body).every(k=>['action','airlineId','aircraftInventoryId'].includes(k))&&
@@ -568,6 +569,25 @@ export const FLEET_SQL=Object.freeze({
   "WHERE q.airline_id=$1::uuid AND q.aircraft_inventory_id=$2::uuid "+
   "ORDER BY q.created_at DESC,q.quote_id DESC LIMIT 1",
  cabinRefitRelease:"SELECT to_regprocedure('airlinerra_game.book_owned_cabin_refit_v1(uuid,uuid,uuid,text,text,text,text,timestamp with time zone,numeric,uuid,boolean)') IS NOT NULL AS enabled,airlinerra_game.section9_verified_world_instant_v1() AS \"gameNowUtc\"",
+ cabinRefitAvailability:`WITH target AS (
+ SELECT i.id,i.airline_id,i.fleet_status,i.ownership_type,c.use_type
+ FROM airlinerra_game.airline_aircraft_inventory i
+ JOIN airlinerra_game.airlines a ON a.id=i.airline_id AND a.owner_player_id=$1::uuid AND a.world_id=1
+ JOIN airlinerra_game.world_memberships w ON w.player_id=$1::uuid AND w.world_id=1 AND w.state='active'
+ JOIN airlinerra_game.cabin_model_standard_v1 c ON c.configuration_id=i.configuration_id
+ WHERE i.airline_id=$2::uuid AND i.id=$3::uuid
+ ), clock AS (SELECT airlinerra_game.section9_verified_world_instant_v1() AS t),
+ details AS (
+ SELECT f.*,CASE WHEN f.fleet_status='in_service' AND f.ownership_type='owned' AND f.use_type<>'cargo' AND $4::timestamptz>=clock.t+interval '1 minute' AND $4::timestamptz<=clock.t+interval '7 days'
+ THEN airlinerra_game.section9_owned_hourly_maintenance_slot_preflight_v1($1::uuid,$2::uuid,$3::uuid,$4::timestamptz,$4::timestamptz+interval '48 hours') END AS proof,
+ (SELECT coalesce(jsonb_agg(jsonb_build_object('flightNumber',s.flight_number) ORDER BY s.flight_number),'[]'::jsonb) FROM airlinerra_game.airline_flight_schedule_drafts_v1 s WHERE s.airline_id=f.airline_id AND s.aircraft_inventory_id=f.id AND s.status='active') AS routes,
+ EXISTS(SELECT 1 FROM airlinerra_game.section9_game_maintenance_jobs_v1 j WHERE j.aircraft_inventory_id=f.id AND j.status IN('scheduled','in_progress','payment_required')) OR EXISTS(SELECT 1 FROM airlinerra_game.section9_maintenance_relocation_trips_v1 r WHERE r.aircraft_inventory_id=f.id AND r.status='reserved') OR EXISTS(SELECT 1 FROM airlinerra_game.aircraft_storage_relocation_requests_v1 r WHERE r.aircraft_inventory_id=f.id AND r.status NOT IN('completed','cancelled')) AS other_booking
+ FROM target f CROSS JOIN clock
+ )
+ SELECT jsonb_build_object('airlineId',airline_id,'aircraftInventoryId',id,'startUtc',$4::timestamptz,'endUtc',$4::timestamptz+interval '48 hours','readOnly',true,
+ 'available',coalesce(proof->>'slotClear'='true',false) AND jsonb_array_length(routes)=0 AND NOT other_booking,
+ 'status',CASE WHEN fleet_status<>'in_service' OR ownership_type<>'owned' OR use_type='cargo' THEN 'aircraft_not_eligible_for_refit' WHEN proof IS NULL THEN 'invalid_maintenance_start' WHEN proof->>'slotClear' IS DISTINCT FROM 'true' THEN 'maintenance_flight_conflict' WHEN jsonb_array_length(routes)>0 THEN 'active_routes_require_closure' WHEN other_booking THEN 'aircraft_already_booked_for_maintenance' ELSE 'schedule_clear' END,
+ 'slotEvidence',proof,'activeRoutes',routes,'otherBooking',other_booking) AS result FROM details`,
  cabinRefitBook:"SELECT airlinerra_game.book_owned_cabin_refit_v1($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::timestamptz,$9::numeric,$10::uuid,$11::boolean) AS result",
  cabinPrepareQuote:"SELECT airlinerra_game.prepare_owned_cabin_refit_quote_v1("+
   "$1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::uuid) AS result",
@@ -865,6 +885,15 @@ export function createFleetAcquisitionHandler({verifyUserToken,database}={}){
      indicativeDowntimeHours:body.premium+body.business+body.first>0?48:24,
      status:'draft_saved_not_installed',canScheduleRefit:false,
      aircraftLocationUnchanged:true,liveSeatsUnchanged:true,cashDebited:false});
+   }
+   if(body.action==='cabin-refit-availability'){
+    const owner=await client.query(FLEET_SQL.owner,[body.airlineId,playerId]);
+    if(owner.rowCount!==1)return respond(403,{error:'Airline not owned by this account'});
+    const result=await client.query(FLEET_SQL.cabinRefitAvailability,[playerId,body.airlineId,body.aircraftInventoryId,body.startUtc]);
+    const r=result.rows?.[0]?.result;
+    if(result.rowCount===0)return respond(403,{error:'Aircraft not owned by this account'});
+    if(result.rowCount!==1||!r||r.readOnly!==true||r.airlineId!==body.airlineId||r.aircraftInventoryId!==body.aircraftInventoryId||Date.parse(r.startUtc)!==Date.parse(body.startUtc)||typeof r.available!=='boolean'||!Array.isArray(r.activeRoutes))return respond(503,{error:'Unverified refit availability'});
+    return respond(200,r);
    }
    if(body.action==='cabin-refit-book'){
     const owner=await client.query(FLEET_SQL.owner,[body.airlineId,playerId]);
