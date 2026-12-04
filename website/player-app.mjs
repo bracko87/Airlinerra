@@ -1,3 +1,4 @@
+import {formatPlayerDate} from './player-app-model.mjs';
 /** Real, verified manager dashboard and backend-gated onboarding.
  * Gameplay flight operations remain separately disabled.
  */
@@ -290,7 +291,7 @@ function setManager(user){
   doc.getElementById('manager-hometown').value=typeof user.user_metadata?.hometown==='string'?user.user_metadata.hometown:'';
   doc.getElementById('manager-country').value=typeof user.user_metadata?.country==='string'?user.user_metadata.country:'';
   doc.getElementById('manager-email').textContent=manager.email;
-  doc.getElementById('manager-joined').textContent=manager.joined||'Not provided';
+  doc.getElementById('manager-joined').textContent=manager.joined?formatPlayerDate(manager.joined):'Not provided';
   doc.getElementById('setup-email').textContent=manager.email;
   doc.getElementById('top-email').textContent=manager.email;
   if(!workspaceController){

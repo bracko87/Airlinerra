@@ -1,3 +1,4 @@
+import {formatPlayerDate} from './player-app-model.mjs';
 /** Owner-verified, read-only detail page for one physical used aircraft.
  * Supplied record comes fresh from protected fleet-acquisition API by listing UUID.
  * Never infer model specifications from a seller name or a different aircraft.
@@ -26,7 +27,7 @@ const day=value=>{
  if(!known(value))return 'Not recorded';
  const date=new Date(value);
  return Number.isFinite(date.getTime())?
-  date.toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}):'Not recorded';
+  formatPlayerDate(date,{includeTime:true}):'Not recorded';
 };
 const line=(doc,name,value)=>{
  const el=node(doc,'div','used-aircraft-profile-row');

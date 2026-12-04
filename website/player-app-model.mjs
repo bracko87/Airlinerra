@@ -2,6 +2,18 @@
  * This module performs no network, database, mutation or storage operations.
  * Game records must come from a future verified server API, never from static previews.
  */
+/** Display dates only; ISO values used in APIs, calendar arithmetic and input fields stay intact. */
+export function formatPlayerDate(value,{timeZone,includeTime=false}={}){
+ if(value===null||value===undefined||value==='')return '—';
+ if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!includeTime){
+  return value.slice(8,10)+'.'+value.slice(5,7)+'.'+value.slice(0,4);
+ }
+ const date=value instanceof Date?value:new Date(value);
+ if(!Number.isFinite(date.getTime()))return '—';
+ const options={year:'numeric',month:'2-digit',day:'2-digit',...(timeZone?{timeZone}:{}),...(includeTime?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})};
+ const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',options).formatToParts(date).map(x=>[x.type,x.value]));
+ return p.day+'.'+p.month+'.'+p.year+(includeTime?' '+p.hour+':'+p.minute:'');
+}
 export const PLAYER_APP_PATH='/player.html';
 export const PLAYER_LOGIN_PATH='/account.html?screen=sign-in';
 export const PLAYER_VIEWS=Object.freeze([
