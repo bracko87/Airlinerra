@@ -481,9 +481,11 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     number+(route.serverScheduleStatus==='active'||route.operationallyVerified===true?' is an active route with a recurring flight schedule.':' has a protected flight schedule.')+'\n\n'+
     'Why is cancellation blocked? The game must safely stop future departures, handle any existing passenger bookings and release any reserved airport departure and arrival slots. Completed flight history must be preserved.\n\n'+
     'What should you do? There is no player action or other menu that can release this route at present. The game does not yet support cancellation of protected schedules. Once this feature is available, return to Operations → My routes → Route Details and select Cancel route.\n\n'+
-    'Until then, the route remains assigned to its aircraft. No route, booking or aircraft assignment has been changed.'\n   ):route.serverPlanningId&&(!server.airline?.id||typeof server.scheduler?.planDelete!=='function')?(
+    'Until then, the route remains assigned to its aircraft. No route, booking or aircraft assignment has been changed.'
+   ):route.serverPlanningId&&(!server.airline?.id||typeof server.scheduler?.planDelete!=='function')?(
     number+' is a saved planning route. This preview cannot send a protected cancellation request to the airline database.\n\n'+
-    'What should you do? If the game connection is unavailable, reconnect and reopen the route. If you are using the read-only local preview, test cancellation in a supported environment instead. No route has been changed.'\n   ):null;
+    'What should you do? If the game connection is unavailable, reconnect and reopen the route. If you are using the read-only local preview, test cancellation in a supported environment instead. No route has been changed.'
+   ):null;
    cancelSelection=blocked?null:{number,planId:route.serverPlanningId||null,airlineId:server.airline?.id||null,scheduler:server.scheduler};
    message('operations-route-cancel-title',blocked?'Cancellation unavailable — '+number:'Cancel '+number+'?');
    message('operations-route-cancel-info',blocked||'Are you sure you want to cancel '+number+'? This inactive planning route and its planned departures will be removed.');
