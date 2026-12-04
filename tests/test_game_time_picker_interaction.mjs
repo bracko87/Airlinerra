@@ -137,12 +137,12 @@ test('click hour and minute, keep menu open, Apply commits exact HH:MM and fires
   assert.equal(popup.hidden,false,'choosing hour must not close menu');
   assert.equal(hour.isConnected,true,'selecting an option must not detach it during click bubbling');
   assert.equal(hour.getAttribute('aria-pressed'),'true');
-  assert.equal(popup.children[0].textContent,'Departure time · 14:00');
+  assert.equal(popup.children[0].textContent,'Select time · 14:00');
   minute.click();
   assert.equal(popup.hidden,false,'choosing minute must not close menu');
   assert.equal(minute.isConnected,true);
   assert.equal(minute.getAttribute('aria-pressed'),'true');
-  assert.equal(popup.children[0].textContent,'Departure time · 14:25');
+  assert.equal(popup.children[0].textContent,'Select time · 14:25');
   assert.equal(input.value,'09:00','do not modify flight schedule until Apply');
   const apply=popup.children[2].children.find(x=>x.dataset.gameTimeAction==='apply');
   apply.click();
