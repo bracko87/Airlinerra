@@ -269,7 +269,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    const state=doc.createElement('span');
    state.className='operations-route-save-type';
    state.textContent=route.serverScheduleId?
-    (route.serverScheduleStatus==='cancelled'?'Cancelled · history retained':route.operationallyVerified?'Active':
+    (route.serverScheduleStatus==='cancelled'?'Cancelled · history retained':route.routeClosure&&!route.routeClosure.closedAt?'Closing · '+String(route.routeClosure.effectiveUtc||'').slice(0,10):route.operationallyVerified?'Active':
      'Server schedule draft · inactive'):
     route.serverPlanningId?'Airline planning draft':'Local planning draft';
    row.append(state);
@@ -461,13 +461,19 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    if(!route||!dialog||!confirm||!dismiss||cancelBusy||dialog.open)return;
    const number=String(route.flightNumber||'this route');
    if(route.serverScheduleId&&route.serverScheduleStatus==='active'&&route.operationallyVerified===true){
+    if(route.routeClosure&&!route.routeClosure.closedAt){
+     cancelOptions.hidden=true;cancelSelection=null;
+     message('operations-route-cancel-title','Route closure already scheduled — '+number);
+     message('operations-route-cancel-info','Effective game time: '+String(route.routeClosure.effectiveUtc)+'. Existing eligible flights before that time and final financial settlement must finish. The aircraft and recurring slots remain assigned until the game confirms closure.');
+     confirm.hidden=true;dismiss.disabled=false;dismiss.textContent='Close';dialog.showModal();return;
+    }
     const connected=typeof server.scheduler?.routeCancellationPreview==='function'&&typeof server.scheduler?.routeCancellationConfirm==='function'&&!!server.airline?.id;
     cancelSelection=connected?{number,planId:route.serverPlanningId||null,scheduleId:route.serverScheduleId,airlineId:server.airline.id,scheduler:server.scheduler}:null;
-    cancelOptions.hidden=false;cancelMode.value='notice';cancelMode.disabled=!connected;cancelFlight.hidden=true;cancelFlightLabel.hidden=true;cancelFlight.replaceChildren(new Option('Select a departure',''));cancelPreview.disabled=!connected;
+    cancelOptions.hidden=false;cancelMode.value='notice';cancelMode.disabled=false;cancelFlight.hidden=true;cancelFlightLabel.hidden=true;cancelFlight.replaceChildren(new Option('Select a departure',''));cancelPreview.disabled=!connected;
     invalidateCancellation();
     message('operations-route-cancel-title','Cancel '+number+'?');
     message('operations-route-cancel-info',connected?'Choose a cancellation type. The game will stop affected departures, handle existing reservations and release recurring airport slots when the route closes. Aircraft already in the air must finish their flights.':'This localhost preview cannot change live operational flights. You can inspect the options here; execution requires the isolated cancellation test database and API.');
-    confirm.hidden=false;confirm.disabled=true;dismiss.disabled=false;dismiss.textContent='Keep route';
+    confirm.hidden=false;confirm.disabled=true;dismiss.disabled=false;dismiss.textContent=connected?'Keep route':'Close';
     dialog.showModal();return;
    }
    cancelOptions.hidden=true;cancelQuote=null;cancelRequestId=null;
