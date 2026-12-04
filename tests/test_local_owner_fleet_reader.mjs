@@ -330,3 +330,30 @@ test('aircraft profile history and reliability use the authenticated local read 
  await local.scheduler.aircraftReliability({airlineId:AIRLINE,aircraftInventoryId:AIRCRAFT});
  assert.deepEqual(calls.slice(2).map(x=>x.action),actions);
 });
+
+
+test('localhost exposes and validates owner-scoped route details read requests',async()=>{
+ const scheduleId='44444444-4444-4444-8444-444444444444';
+ const calls=[];
+ const handler=createLiveReadOnlyPreviewHandler({fetchImpl:async(url,options)=>{
+  calls.push(JSON.parse(options.body));return Response.json({readOnly:true});
+ }});
+ const client=createLocalOwnerFleetReaders({auth:{getAccessToken:async()=>TOKEN},origin:LOCAL,
+  fetchImpl:(url,options)=>handler(new Request(url,{...options,headers:{...options.headers,origin:LOCAL}}))});
+ const common={airlineId:AIRLINE,scheduleId};
+ await client.scheduler.operationalBookings(common);
+ await client.scheduler.bookingWindowPreview(common);
+ await client.scheduler.demandPreview({...common,month:12});
+ await client.scheduler.routeFinancials(common);
+ await client.scheduler.routeForecast({airlineId:AIRLINE,aircraftInventoryId:AIRCRAFT,
+  originAirportKey:'OURAIRPORTS:2214',destinationAirportKey:'OURAIRPORTS:2212',
+  departureStand:'terminal',arrivalStand:'terminal',parkingMinutes:180,loadPercent:50,economyFareUsd:79});
+ assert.deepEqual(calls.map(x=>x.action),['operational-bookings','booking-window-preview','demand-preview','route-financials','route-forecast']);
+ for(const body of calls){
+  assert.equal(allowedLocalOwnerRead(pathSchedule,body),true);
+  assert.equal(allowedLocalOwnerRead(pathSchedule,{...body,playerId:AIRCRAFT}),false);
+  assert.equal(allowedLocalOwnerRead(pathSchedule,{...body,airlineId:'invalid'}),false);
+ }
+ assert.equal(allowedLocalOwnerRead(pathSchedule,{...common,action:'commercial-save'}),false);
+ assert.equal(allowedLocalOwnerRead(pathSchedule,{...common,action:'activate'}),false);
+});
