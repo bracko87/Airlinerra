@@ -157,7 +157,7 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
     for(const item of reply.occurrences){
      const row=doc.createElement('div');row.className='route-booking-preview-row';
      const dep=new Date(item.departureUtc),arr=new Date(item.arrivalUtc);
-     row.append(text(doc,'strong',String(item.flightDate).slice(0,10)+' - '+dep.toISOString().slice(11,16)+' UTC'),text(doc,'span','Arrival '+arr.toISOString().slice(11,16)+' UTC'),text(doc,'span',item.bookedSeats+' / '+item.capacity+' passengers'),text(doc,'span',capitalized(item.bookingStatus)+' - .toLocaleString('en-US')+' reserved fares'));
+     row.append(text(doc,'strong',String(item.flightDate).slice(0,10)+' - '+dep.toISOString().slice(11,16)+' UTC'),text(doc,'span','Arrival '+arr.toISOString().slice(11,16)+' UTC'),text(doc,'span',item.bookedSeats+' / '+item.capacity+' passengers'),text(doc,'span',capitalized(item.bookingStatus)+' - $'+Number(item.reservedTicketRevenueUsd).toLocaleString('en-US')+' reserved fares'));
      bookingRows.append(row);
     }
    }catch{if(mySerial===serial)bookingStatus.textContent='Live booking information unavailable.';}})();
