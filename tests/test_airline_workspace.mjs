@@ -373,3 +373,20 @@ test('storage panel shows verified owner-scoped details and enables only eligibl
  assert.match(workspace,/id="fleet-reactivate-aircraft" disabled/);
  assert.match(workspace,/version===storageReadVersion&&selectedFleetAircraftId===aircraft.id/);
 });
+
+test('routine maintenance defaults follow the Berlin game clock and the profile has ordered flight sections',async()=>{
+ const {routineMaintenanceUtc,nextRoutineMaintenanceDate}=await import('../website/airline-workspace.mjs');
+ assert.equal(routineMaintenanceUtc('2026-12-07','02:00'),'2026-12-07T01:00:00Z');
+ assert.equal(routineMaintenanceUtc('2026-07-06','02:00'),'2026-07-06T00:00:00Z');
+ assert.equal(routineMaintenanceUtc('2026-03-29','02:30'),null);
+ const now=Date.parse('2026-12-04T20:42:00Z');
+ assert.equal(nextRoutineMaintenanceDate(now,'daily','01:00'),'2026-12-05');
+ assert.equal(nextRoutineMaintenanceDate(now,'weekly','02:00'),'2026-12-07');
+ const source=await readFile(new URL('../website/airline-workspace.mjs',import.meta.url),'utf8');
+ assert.ok(source.indexOf('id="fleet-next-flights"')<source.indexOf('id="fleet-flight-history"'));
+ assert.ok(source.indexOf('id="fleet-maintenance-preview"')<source.indexOf('id="fleet-aircraft-picture-disclosure"'));
+ assert.ok(source.indexOf('id="fleet-maintenance-preview"')<source.indexOf('id="fleet-storage-panel"'));
+ assert.match(source,/renderRoutineMaintenanceAppointments/);
+ assert.match(source,/scheduler\.maintenanceProviderBook\(request\)/);
+ assert.match(source,/loadAircraftUpcomingFlights/);
+});
