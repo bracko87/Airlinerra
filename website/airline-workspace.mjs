@@ -31,7 +31,7 @@ export function aircraftStoragePanelState(aircraft,airlineId,overview){
  const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))?
   new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(value))+' UTC':'Not available';
  return Object.freeze({
-  visible:!!owned,verified,storeDisabled:true,reactivateDisabled:true,
+  visible:!!owned,verified,storeDisabled:!(verified&&!pending&&aircraft.fleetStatus==='in_service'),reactivateDisabled:!(verified&&!pending&&aircraft.fleetStatus==='stored'&&session),
   status:!owned?'Storage is available only for owned aircraft.':
    pending?.departed===true?'Relocation flight in progress':
    pending?.purpose==='storage_reactivation'?'Reactivation requested':
@@ -2226,7 +2226,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const eligible=q.bookingEligible===true&&Number.isFinite(amount)&&amount>0&&typeof ctx.client.confirmStorageBooking==='function';
    ctx.verifiedQuote=eligible?Object.freeze({destinationAirportKey,departureUtc,expectedCostUsd:amount.toFixed(2)}):null;
    $('fleet-storage-book').disabled=!eligible;
-   feedback.textContent=eligible?'Review the estimate and confirm to reserve both flight slots and protect relocation funds. Crew and monthly storage are excluded.':'Estimated relocation cost excludes crew and monthly storage. Booking remains unavailable.';
+   feedback.textContent=eligible?'Review the estimate and confirm to reserve both flight slots and protect relocation funds. Crew and monthly storage are excluded.':'Booking unavailable: '+String(q.bookingReadiness||'operational clearance not verified').replaceAll('_',' ')+'. Estimated relocation cost excludes crew and monthly storage.';
   }catch{if(storagePlanIsCurrent(ctx,version))feedback.textContent='Storage cost information is temporarily unavailable.';}
   finally{if(storagePlanIsCurrent(ctx,version))button.disabled=false;}
  }
@@ -2322,8 +2322,9 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     'fleet-storage-release-note':p.verified?'Verified storage information. Booking requires an approved flight quote.':'Storage details are not connected.',
     'fleet-storage-history':p.history.length?p.history.join(' | '):p.verified?'No completed storage sessions recorded.':'Storage history unavailable.'
    }))if($(id))$(id).textContent=value;
-   if($('fleet-store-aircraft'))$('fleet-store-aircraft').disabled=p.storeDisabled;
-   if($('fleet-reactivate-aircraft'))$('fleet-reactivate-aircraft').disabled=p.reactivateDisabled;
+   const store=$('fleet-store-aircraft'),reactivate=$('fleet-reactivate-aircraft');
+   if(store){store.disabled=p.storeDisabled||!storagePreviewAvailable;store.onclick=store.disabled?null:openStoragePlanning;}
+   if(reactivate){reactivate.disabled=p.reactivateDisabled||!storagePreviewAvailable;reactivate.onclick=reactivate.disabled?null:openStoragePlanning;}
   };
   paint(null);
   if(!data.connected||!airlineId||aircraft?.ownershipType!=='owned'||typeof client?.storageOverview!=='function')return;
