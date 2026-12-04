@@ -68,6 +68,7 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
   routeCancellationPreview:({airlineId,scheduleId,mode,occurrenceId=null})=>read(SCHEDULE_PATH,{action:'route-cancellation-preview',airlineId,scheduleId,mode,occurrenceId}),
   aircraftReliability:({airlineId,aircraftInventoryId})=>read(SCHEDULE_PATH,{action:'aircraft-reliability',airlineId,aircraftInventoryId}),
   aircraftHistory:({airlineId,aircraftInventoryId})=>read(SCHEDULE_PATH,{action:'aircraft-history',airlineId,aircraftInventoryId}),
+  maintenanceProviderQuotes:({airlineId,aircraftInventoryId,checkCode,airportKey=null})=>read(SCHEDULE_PATH,{action:'maintenance-provider-quotes',airlineId,aircraftInventoryId,checkCode,airportKey}),
   operationalCreate:({airlineId,aircraftInventoryId,flightNumber,originAirportKey,
    destinationAirportKey,weeklySchedule,departureStand=null,arrivalStand='terminal',
    turnaroundMinutes,fares,service,launchDelayDays=0,
