@@ -163,7 +163,7 @@ async function initialize(){
     // password sign-in form from already registered testers. Never reuse its
     // token or fragment. Only permit fallback on the canonical official page.
     const current=new URL(window.location.href);
-    if(current.origin!==TESTER_ORIGIN||current.pathname!=='/account.html'){
+    if(current.origin!==TESTER_ORIGIN||!['/account','/account.html'].includes(current.pathname)){
       heading.textContent='Private account access unavailable';
       feedbackMessage('Open the official Airlinerra account page.',true);
       return;
