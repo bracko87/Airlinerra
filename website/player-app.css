@@ -3286,3 +3286,20 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #player-main .route-economics-section .hint[hidden]{display:none}
 #workspace-fleet-aircraft .fleet-aircraft-image-panel{margin-top:16px}
 .fleet-routine-maintenance{margin:18px 0}.fleet-routine-check{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}.fleet-routine-check strong{min-width:110px}.fleet-routine-check input{width:auto;min-width:120px}.fleet-routine-check .hint{flex-basis:100%;margin:0}.fleet-routine-check [hidden]{display:none}
+
+/* Aircraft profile: use both sides of the available space. */
+#workspace-fleet-aircraft .fleet-profile-facts-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+#workspace-fleet-aircraft .fleet-profile-facts-columns>div{min-width:0}
+#workspace-fleet-aircraft .fleet-detail-grid>.fleet-detail-row{grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+#workspace-fleet-aircraft .fleet-detail-grid>.fleet-detail-row>strong{text-align:right}
+#workspace-fleet-aircraft .fleet-profile-facts-columns .fleet-detail-row{padding:9px 5px}
+#workspace-fleet-aircraft .fleet-detail-row:has(.fleet-configuration-value){grid-template-columns:minmax(150px,40%) minmax(0,1fr)}
+#workspace-fleet-aircraft .fleet-maintenance-cycle-table th:last-child,#workspace-fleet-aircraft .fleet-maintenance-cycle-table td:last-child{text-align:right;padding-right:15px}
+.fleet-flight-financial-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:10px 0}
+.fleet-flight-financial-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.fleet-flight-financial-line>span{color:var(--muted)}
+.fleet-flight-financial-line>strong{white-space:nowrap}
+#player-main .fleet-routine-check .game-time-wrap{flex:0 0 125px}
+#player-main .fleet-routine-check .game-calendar-wrap{flex:0 0 155px;max-width:155px}
+@media(max-width:850px){#workspace-fleet-aircraft .fleet-profile-facts-columns,.fleet-flight-financial-breakdown{grid-template-columns:1fr;gap:8px}}
+@media(max-width:620px){#workspace-fleet-aircraft .fleet-detail-grid>.fleet-detail-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#workspace-fleet-aircraft .fleet-detail-row:has(.fleet-configuration-value){grid-template-columns:1fr}}
