@@ -42,7 +42,7 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
    (route.from.name||route.from.code||'Origin')+' → '+
    (route.to.name||route.to.code||'Destination')));
   const subtitle=text(doc,'p',
-   route.serverScheduleId?(route.serverScheduleStatus==='cancelled'?'Cancelled route - history retained':route.operationallyVerified?'Active route - scheduled for operation':'Saved schedule - awaiting approval'):
+   route.serverScheduleId?(route.serverScheduleStatus==='cancelled'?'Cancelled route - history retained':route.routeClosure&&!route.routeClosure.closedAt?'Route closing · effective '+String(route.routeClosure.effectiveUtc||'') :route.operationallyVerified?'Active route - scheduled for operation':'Saved schedule - awaiting approval'):
    route.serverPlanningId?'Saved successfully - awaiting operational approval':
    'Local planning draft · not yet saved to airline database','route-details-state');
   host.append(subtitle);
@@ -73,14 +73,14 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
   fact(doc,overview,'Destination',(route.to.name||route.to.key||'—')+
    (route.to.code?' ('+route.to.code+')':''));
   fact(doc,overview,'Flight status',route.serverScheduleId?
-   (route.operationallyVerified?'Active - open for eligible departures':
+   (route.serverScheduleStatus==='cancelled'?'Cancelled - history retained':route.routeClosure&&!route.routeClosure.closedAt?'Closure scheduled':route.operationallyVerified?'Active - open for eligible departures':
     'Server schedule saved · not activated'):
    route.serverPlanningId?'Saved - awaiting approval':'Not saved');
   const launch=[0,3,7].includes(route.launchDelayDays)?route.launchDelayDays:0;
   fact(doc,overview,'Preferred launch',
    launch===0?'Next eligible departure after activation':
    'After '+launch+' game days (planning preference)');
-  if(!route.operationallyVerified)hint(doc,overview,'Your route is saved. Ticket sales and flight operation start only after the aircraft rotation and required approvals are confirmed.');
+  if(!route.operationallyVerified&&route.serverScheduleStatus!=='cancelled')hint(doc,overview,'Your route is saved. Ticket sales and flight operation start only after the aircraft rotation and required approvals are confirmed.');
   top.append(mapPanel,overview);
   host.append(top);
 
