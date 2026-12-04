@@ -77,7 +77,7 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
   const destinationField=fact(doc,overview,'Destination',airportLabel(route.to));
   showAirport(doc,originField,route.from);showAirport(doc,destinationField,route.to);
   const distanceField=fact(doc,overview,'Route distance','Unavailable');
-  distanceField.title='Straight-line geographic distance; not an operational flight path.';
+  distanceField.title='Straight-line geographic distance. No flight path is approved.';
   renderMap(route.from,route.to);
   fact(doc,overview,'Flight status',route.serverScheduleId?
    (route.serverScheduleStatus==='cancelled'?'Cancelled - history retained':route.routeClosure&&!route.routeClosure.closedAt?'Closure scheduled':route.operationallyVerified?'Active':
@@ -253,6 +253,7 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
   host.append(planHost);
   const financeHost=doc.createElement('section');
   financeHost.className='section9-route-finances';
+  hint(doc,economicHeading,'Forecasts are separate from actual results. The last seven settled flights and older cumulative totals appear only when verified financial history is available.');
   economicHeading.append(financeHost);
   const financePanel=createSection9RouteFinancePanel({
    doc,host:financeHost,getServer
