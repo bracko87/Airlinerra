@@ -78,22 +78,23 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
  };
  if(root['route-list'])root['route-list'].innerHTML=card('My routes',
   '<p class="hint">Inactive route plans are loaded from your airline database. Drafts are not active flights and do not reserve airport slots.</p>'+
+  '<p id="operations-routes-feedback" class="route-cancel-result" role="status" aria-live="polite"></p>'+
   '<div id="operations-route-list" class="operations-route-table"></div>'+
   '<div class="workspace-actions"><button type="button" class="secondary" data-ops-page="routes">Create a route</button></div>'+
-  '<p id="operations-routes-feedback" class="hint" role="status"></p>'+
+
   '<p id="operations-flight-readiness" class="hint" role="status">Flight readiness will appear after the airline database is checked.</p>'+
   '<div id="operations-partner-console" class="operations-partner-console"></div>',
   'ROUTE DIRECTORY');
  if(root['route-details'])root['route-details'].innerHTML=card('Route Details',
   '<div class="profile-back-link"><button type="button" class="route-text-action" data-ops-page="route-list">Back to My routes</button></div>'+
   '<div id="operations-route-detail" class="operations-route-detail-content"></div>'+
-  '<section id="operations-route-cancel-confirm" class="route-cancel-confirm" role="dialog" aria-labelledby="operations-route-cancel-title" hidden>'+
+  '<dialog id="operations-route-cancel-confirm" class="route-cancel-confirm" aria-labelledby="operations-route-cancel-title">'+
    '<h4 id="operations-route-cancel-title">Cancel this route?</h4>'+
-   '<p id="operations-route-cancel-info">This removes the local draft and all planned departures displayed for it. No real bookings or airport slots will be changed.</p>'+
+   '<p id="operations-route-cancel-info" role="status" aria-live="polite"></p>'+
    '<div class="workspace-actions">'+
     '<button type="button" class="secondary" id="operations-route-cancel-dismiss">Keep route</button>'+
     '<button type="button" class="primary" id="operations-route-cancel-confirm-button">Confirm cancellation</button></div>'+
-  '</section>'+
+  '</dialog>'+
   '<p id="operations-route-detail-save-status" class="hint" role="status"></p>'+
   '<div class="workspace-actions profile-action-footer">'+
   '<button type="button" class="secondary profile-action-button" id="operations-route-edit-from-details">Edit route</button>'+
@@ -133,6 +134,11 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   '<p class="hint">Budget estimates only. No employees are hired, no salaries charged, and no staff market orders are placed.</p>',
   'STAFF AND SALARIES');
  let state={},playerStore=null;
+ let cancelSelection=null,cancelBusy=false;
+ const closeRouteCancellation=()=>{const dialog=$('operations-route-cancel-confirm');if(dialog?.open)dialog.close();cancelSelection=null;};
+ const cancellationDialog=$('operations-route-cancel-confirm');
+ cancellationDialog?.addEventListener('cancel',e=>{if(cancelBusy)e.preventDefault();});
+ cancellationDialog?.addEventListener('close',()=>{cancelSelection=null;});
  let remotePlans=[],remotePlanTicket=0,loadedPlanAirline=null,loadedPlanScheduler=null;
  const persist=async(...fields)=>{
   if(!playerStore?.ready('workplan'))return false;
@@ -426,7 +432,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     saveButton.disabled=false;
    }
    message('operations-route-detail-save-status','');
-   if($('operations-route-cancel-confirm'))$('operations-route-cancel-confirm').hidden=true;
+   closeRouteCancellation();
    return;
   }
   if(target.id==='operations-route-edit-from-details'){
@@ -438,90 +444,54 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    return;
   }
   if(target.id==='operations-route-cancel-open'){
-   const route=allRoutes()[details.index()];
-   const confirmation=$('operations-route-cancel-confirm');
-   if(!route||!confirmation)return;
-   if(route.serverScheduleId){
-    confirmation.hidden=true;
-    message('operations-route-detail-save-status',
-     'This route has reserved airport slots. Cancellation remains unavailable until passenger and slot release checks are connected. Nothing changed.');
-    return;
-   }
-   if(route.serverPlanningId&&
-    (!server.airline?.id||typeof server.scheduler?.planDelete!=='function')){
-    confirmation.hidden=true;
-    message('operations-route-detail-save-status',
-     'Protected planning-route cancellation is not connected. Nothing changed.');
-    return;
-   }
-   confirmation.hidden=false;
-   message('operations-route-cancel-info','Cancel '+String(route.flightNumber||'this route')+
-    '? This is an inactive planning route with no passenger bookings or reserved airport slots. Its planned departures will be removed.');
+   const route=allRoutes()[details.index()],dialog=$('operations-route-cancel-confirm'),confirm=$('operations-route-cancel-confirm-button'),dismiss=$('operations-route-cancel-dismiss');
+   if(!route||!dialog||!confirm||!dismiss||cancelBusy||dialog.open)return;
+   const number=String(route.flightNumber||'this route');
+   const blocked=route.serverScheduleId?'Active or slot-reserved routes cannot yet be cancelled. Passenger bookings and airport slots must be released by the cancellation engine. No route has been changed.':
+    route.serverPlanningId&&(!server.airline?.id||typeof server.scheduler?.planDelete!=='function')?'Route cancellation is not available in this preview. No route has been changed.':null;
+   cancelSelection=blocked?null:{number,planId:route.serverPlanningId||null,airlineId:server.airline?.id||null,scheduler:server.scheduler};
+   message('operations-route-cancel-title',blocked?'Cancellation unavailable':'Cancel '+number+'?');
+   message('operations-route-cancel-info',blocked||'Are you sure you want to cancel '+number+'? This inactive planning route and its planned departures will be removed.');
+   confirm.hidden=!!blocked;confirm.disabled=!!blocked;dismiss.disabled=false;dismiss.textContent=blocked?'Close':'Keep route';
+   dialog.showModal();
    return;
   }
   if(target.id==='operations-route-cancel-dismiss'){
-   const confirmation=$('operations-route-cancel-confirm');
-   if(confirmation)confirmation.hidden=true;
-   return;
+   if(!cancelBusy)closeRouteCancellation();return;
   }
   if(target.id==='operations-route-cancel-confirm-button'){
-   const i=details.index(),route=allRoutes()[i];
-   const confirmation=$('operations-route-cancel-confirm');
-   if(!route||route.serverScheduleId||typeof route.flightNumber!=='string'){
-    if(confirmation)confirmation.hidden=true;
-    message('operations-route-detail-save-status','Cancellation not available. No route changed.');
-    return;
+   const route=allRoutes()[details.index()],selection=cancelSelection;
+   if(cancelBusy||target.disabled||!selection||!route||route.serverScheduleId||route.flightNumber!==selection.number||(route.serverPlanningId||null)!==selection.planId||(server.airline?.id||null)!==selection.airlineId||server.scheduler!==selection.scheduler){
+    message('operations-route-cancel-info','Cancellation not available. No route has been changed.');return;
    }
-   const number=route.flightNumber;
-   const serverPlanningId=route.serverPlanningId||null;
-   if(serverPlanningId){
-    if(!server.airline?.id||typeof server.scheduler?.planDelete!=='function'){
-     message('operations-route-detail-save-status',
-      'Server cancellation connection unavailable. Nothing changed.');return;
-    }
-    target.disabled=true;
-    message('operations-route-detail-save-status','Cancelling inactive server planning route…');
-    try{
-     const response=await server.scheduler.planDelete({
-      airlineId:server.airline.id,planId:serverPlanningId
-     });
-     if(response?.deleted!==true||response.planId!==serverPlanningId)
-      throw Error('Unconfirmed planning route cancellation');
+   const number=selection.number,serverPlanningId=selection.planId,dismiss=$('operations-route-cancel-dismiss');
+   cancelBusy=true;target.disabled=true;dismiss.disabled=true;
+   message('operations-route-cancel-info','Cancelling '+number+'…');
+   let serverDeleted=false;
+   try{
+    if(serverPlanningId){
+     const response=await selection.scheduler.planDelete({airlineId:selection.airlineId,planId:serverPlanningId});
+     if(response?.deleted!==true||response.planId!==serverPlanningId)throw Error('Unconfirmed cancellation');
+     serverDeleted=true;
+     if(server.airline?.id!==selection.airlineId||server.scheduler!==selection.scheduler){closeRouteCancellation();return;}
      remotePlans=remotePlans.filter(p=>p.serverPlanningId!==serverPlanningId);
-    }catch{
-     message('operations-route-detail-save-status',
-      'Cancellation not confirmed by the airline database. No route has been removed locally.');
-     target.disabled=false;return;
     }
-    target.disabled=false;
-   }
-   const previous=localRoutes(),next=previous.filter(r=>r?.flightNumber!==number);
-   const hadLocal=next.length!==previous.length;
-   if(hadLocal){
-    const oldState=state;
-    state={...state,routes:next,route:state.route?.flightNumber===number?null:state.route};
-    if(!await persist('routes','route')){
-     state=oldState;
-     if(confirmation)confirmation.hidden=true;
-     renderRoutes();
-     message('operations-route-detail-save-status',
-      serverPlanningId?'Server planning route cancelled, but the stored workspace draft could not be updated. Refresh My Routes to reconcile.':
-      'NOT SAVED — Supabase could not confirm draft cancellation.');
-     return;
-    }
-   }else if(!serverPlanningId){
-    if(confirmation)confirmation.hidden=true;
-    message('operations-route-detail-save-status','Draft already unavailable. Nothing changed.');
-    return;
-   }
-   if(confirmation)confirmation.hidden=true;
-   renderRoutes();
-   goTo?.('route-list');
-   message('operations-routes-feedback',number+
-    ' inactive planning route cancelled. Planned departures removed. No booked flights, passengers, airport slots or finances were changed.');
-   doc.dispatchEvent(new CustomEvent('airlinerra:route-draft-cancelled',
-    {detail:{flightNumber:number,serverSaved:Boolean(serverPlanningId)}}));
-   if(serverPlanningId)void loadRemotePlans();
+    const previous=localRoutes(),next=previous.filter(r=>r?.flightNumber!==number);
+    if(next.length!==previous.length){
+     const oldState=state;
+     state={...state,routes:next,route:state.route?.flightNumber===number?null:state.route};
+     if(!await persist('routes','route')){state=oldState;throw Error('Workplan save not confirmed');}
+    }else if(!serverDeleted){throw Error('Route no longer available');}
+    closeRouteCancellation();
+    renderRoutes();goTo?.('route-list');
+    message('operations-routes-feedback',number+' — Route successfully cancelled. Planned departures removed.');
+    doc.dispatchEvent(new CustomEvent('airlinerra:route-draft-cancelled',{detail:{flightNumber:number,serverSaved:serverDeleted}}));
+    if(serverDeleted)void loadRemotePlans();
+   }catch{
+    message('operations-route-cancel-title',serverDeleted?'Route cancelled; refresh needed':'Cancellation not confirmed');
+    message('operations-route-cancel-info',serverDeleted?number+' was cancelled by the database, but the workspace copy could not be updated. Refresh My routes to reconcile.':'The database did not confirm cancellation of '+number+'. The route has not been removed from this view.');
+    target.hidden=true;dismiss.textContent='Close';
+   }finally{cancelBusy=false;target.disabled=false;dismiss.disabled=false;}
    return;
   }
   if(target.dataset.opsRouteRemove!==undefined){
