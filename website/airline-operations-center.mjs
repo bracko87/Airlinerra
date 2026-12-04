@@ -93,12 +93,12 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    '<p id="operations-route-cancel-info" role="status" aria-live="polite"></p>'+
    '<div class="workspace-actions">'+
     '<button type="button" class="secondary" id="operations-route-cancel-dismiss">Keep route</button>'+
-    '<button type="button" class="primary" id="operations-route-cancel-confirm-button">Confirm cancellation</button></div>'+
+    '<button type="button" class="primary route-danger-button" id="operations-route-cancel-confirm-button">Confirm cancellation</button></div>'+
   '</dialog>'+
   '<p id="operations-route-detail-save-status" class="hint" role="status"></p>'+
   '<div class="workspace-actions profile-action-footer">'+
   '<button type="button" class="secondary profile-action-button" id="operations-route-edit-from-details">Edit route</button>'+
-  '<button type="button" class="secondary profile-action-button" id="operations-route-cancel-open">Cancel route</button>'+
+  '<button type="button" class="secondary profile-action-button route-danger-button" id="operations-route-cancel-open">Cancel route</button>'+
   '<button type="button" class="primary profile-action-button" id="operations-route-publish-plan" hidden>Save to airline database</button></div>',
   'ROUTE INFORMATION');
  if(root.tickets)root.tickets.innerHTML=card('Ticket prices and fare analysis',
@@ -447,10 +447,15 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    const route=allRoutes()[details.index()],dialog=$('operations-route-cancel-confirm'),confirm=$('operations-route-cancel-confirm-button'),dismiss=$('operations-route-cancel-dismiss');
    if(!route||!dialog||!confirm||!dismiss||cancelBusy||dialog.open)return;
    const number=String(route.flightNumber||'this route');
-   const blocked=route.serverScheduleId?'Active or slot-reserved routes cannot yet be cancelled. Passenger bookings and airport slots must be released by the cancellation engine. No route has been changed.':
-    route.serverPlanningId&&(!server.airline?.id||typeof server.scheduler?.planDelete!=='function')?'Route cancellation is not available in this preview. No route has been changed.':null;
+   const blocked=route.serverScheduleId?(
+    number+(route.serverScheduleStatus==='active'||route.operationallyVerified===true?' is an active route with a recurring flight schedule.':' has a protected flight schedule.')+'\n\n'+
+    'Why is cancellation blocked? The game must safely stop future departures, handle any existing passenger bookings and release any reserved airport departure and arrival slots. Completed flight history must be preserved.\n\n'+
+    'What should you do? There is no player action or other menu that can release this route at present. The game does not yet support cancellation of protected schedules. Once this feature is available, return to Operations → My routes → Route Details and select Cancel route.\n\n'+
+    'Until then, the route remains assigned to its aircraft. No route, booking or aircraft assignment has been changed.'\n   ):route.serverPlanningId&&(!server.airline?.id||typeof server.scheduler?.planDelete!=='function')?(
+    number+' is a saved planning route. This preview cannot send a protected cancellation request to the airline database.\n\n'+
+    'What should you do? If the game connection is unavailable, reconnect and reopen the route. If you are using the read-only local preview, test cancellation in a supported environment instead. No route has been changed.'\n   ):null;
    cancelSelection=blocked?null:{number,planId:route.serverPlanningId||null,airlineId:server.airline?.id||null,scheduler:server.scheduler};
-   message('operations-route-cancel-title',blocked?'Cancellation unavailable':'Cancel '+number+'?');
+   message('operations-route-cancel-title',blocked?'Cancellation unavailable — '+number:'Cancel '+number+'?');
    message('operations-route-cancel-info',blocked||'Are you sure you want to cancel '+number+'? This inactive planning route and its planned departures will be removed.');
    confirm.hidden=!!blocked;confirm.disabled=!!blocked;dismiss.disabled=false;dismiss.textContent=blocked?'Close':'Keep route';
    dialog.showModal();
