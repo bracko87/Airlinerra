@@ -1,7 +1,7 @@
 name: Focused route cancellation review
 on:
   push:
-    branches: ['review/dispatcher-diagnostics-observability']
+    branches: ['main']
     paths:
       - '.github/workflows/airlinerra-route-cancellation-review.yml'
       - 'server/sql/player_route_cancellation_local_candidate.sql'
