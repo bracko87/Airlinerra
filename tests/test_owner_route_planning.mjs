@@ -146,7 +146,7 @@ test('route detail uses geographic map and organised operational and finance sec
  assert.match(details,/route-details-top/);
  assert.match(details,/FLIGHT SCHEDULE/);
  assert.match(details,/PASSENGER & CARGO MARKET/);
- assert.match(details,/ROUTE FINANCES/);
+ assert.match(details,/route-finance-sections/);
  assert.match(details,/TICKETS & SERVICES/);
  assert.match(details,/No flight path is approved/);
  assert.match(details,/last seven settled flights/i);

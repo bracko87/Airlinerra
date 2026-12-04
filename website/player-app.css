@@ -3258,3 +3258,24 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 .operations-route-directory-row>span.operations-route-city{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
 #operations-route-pages[hidden]{display:none}
 #operations-route-pages{margin:8px 0 16px}
+
+/* Route booking and actual results tables: consistent with the route directory. */
+.operations-route-detail-content .route-finance-sections{display:grid;gap:18px;margin:0;padding:0;border:0;background:transparent}
+.route-data-table-wrap{overflow-x:auto;width:100%;margin:12px 0}
+.route-data-table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:12px;color:var(--navy)}
+.route-data-table th,.route-data-table td{padding:12px 9px;border-bottom:1px solid var(--line);text-align:left;font-weight:400}
+.route-data-table th{background:#f1f6fc;color:var(--muted);font-size:11px}
+.route-data-table td:last-child,.route-data-table th:last-child{text-align:right}
+.route-balance-negative,.route-finance-metric strong.route-balance-negative,.route-finance-line.route-balance-negative strong{color:#c62828!important;font-weight:700!important}
+.route-balance-positive,.route-finance-metric strong.route-balance-positive,.route-finance-line.route-balance-positive strong{color:#16794b!important;font-weight:700!important}
+.route-balance-neutral,.route-finance-metric strong.route-balance-neutral,.route-finance-line.route-balance-neutral strong{color:#a65a09!important;font-weight:700!important}
+:root[data-ui-theme="dark"] .route-data-table th{background:#253a54;color:#d1dfef}
+:root[data-ui-theme="dark"] .route-balance-negative{color:#ff8585!important}
+:root[data-ui-theme="dark"] .route-balance-positive{color:#72df9f!important}
+:root[data-ui-theme="dark"] .route-balance-neutral{color:#ffc477!important}
+#player-main dialog.route-calculator-dialog{position:fixed;inset:0;margin:auto;width:min(760px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;border:1px solid var(--line);border-radius:12px;padding:24px;color:var(--navy);background:var(--surface,#fff);box-shadow:0 12px 40px #0003}
+#player-main dialog.route-calculator-dialog:not([open]){display:none}
+#player-main dialog.route-calculator-dialog::backdrop{background:rgba(15,35,55,.48)}
+#player-main #route-plan-cancel-existing{background:#c62828;border-color:#c62828;color:#fff;box-shadow:none}
+#player-main #route-plan-cancel-existing:hover:not(:disabled){background:#a91f1f;border-color:#a91f1f}
+#player-main #route-plan-cancel-existing[hidden]{display:none}

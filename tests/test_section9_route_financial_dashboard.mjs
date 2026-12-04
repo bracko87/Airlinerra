@@ -222,3 +222,21 @@ test('route financial UI mounted beside commercial plan and refreshed on fare sa
  assert.match(files[2],/ownerAcceptedGameFeeRates/);
  assert.doesNotMatch(files[2],/UPDATE airlinerra_game\.airline_ledger|UPDATE airlinerra_game\.airlines/);
 });
+
+test('European date display and direct profitability classification are deterministic',async()=>{
+ const {formatGameDate,gameUtcTime,balanceClass,bookingProfitClass,validRouteForecast}=await import('../website/section9-route-finance-panel.mjs');
+ assert.equal(formatGameDate('2026-12-09'),'09.12.2026');
+ assert.equal(formatGameDate('2026-11-25T13:04:00Z'),'25.11.2026');
+ assert.equal(formatGameDate(null),'—');
+ assert.equal(gameUtcTime('2026-11-25T13:04:00Z'),'13:04');
+ assert.equal(gameUtcTime(null),'—');
+ assert.equal(bookingProfitClass(1106,[4000,4100]),'route-balance-negative');
+ assert.equal(bookingProfitClass(5000,[4000,4100]),'route-balance-positive');
+ assert.equal(bookingProfitClass(4050,[4000,4100]),'route-balance-neutral');
+ assert.equal(bookingProfitClass(5000,[null]),'');
+ assert.equal(balanceClass(-2971.06),'route-balance-negative');
+ assert.equal(balanceClass(1),'route-balance-positive');
+ const req={airlineId:AIRLINE,aircraftInventoryId:'44444444-4444-4444-8444-444444444444',originAirportKey:'OURAIRPORTS:1',destinationAirportKey:'OURAIRPORTS:2',loadPercent:50};
+ assert.equal(validRouteForecast({...req,status:'route_phase1_forecast',readOnly:true,ledgerPosted:false,directOperatingCostUsd:4000},req),true);
+ assert.equal(validRouteForecast({...req,status:'route_phase1_forecast',readOnly:true,ledgerPosted:false,directOperatingCostUsd:4000,loadPercent:25},req),false);
+});

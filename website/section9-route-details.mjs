@@ -1,7 +1,7 @@
 /** Section 9 read-only Route Details renderer; never activates flights or sells tickets. */
 import {createSection9CommercialPlanEditor} from './section9-commercial-plan-editor.mjs';
 import {createSection9RotationReview} from './section9-rotation-review.mjs';
-import {createSection9RouteFinancePanel} from './section9-route-finance-panel.mjs';
+import {createSection9RouteFinancePanel,formatGameDate,gameUtcTime,routeDataTable,routeForecastRequest,validRouteForecast,bookingProfitClass} from './section9-route-finance-panel.mjs';
 import {renderRouteMap,routeDistanceKm} from './route-map.mjs';
 import {planningClockEstimate} from './route-planning-times.mjs';
 const MONTHS=['January','February','March','April','May','June','July','August',
@@ -116,7 +116,7 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
    fact(doc,schedInfo,route.operationallyVerified?
     'Reference arrival':'Estimated arrival (provisional)',
     Number.isFinite(arrivedAt)?
-     new Date(arrivedAt).toISOString().slice(0,16).replace('T',' ')+' UTC':'—');
+     formatGameDate(new Date(arrivedAt).toISOString())+' '+gameUtcTime(new Date(arrivedAt).toISOString())+' UTC':'—');
    if(!route.operationallyVerified)
     hint(doc,schedInfo,'This arrival is a planning estimate, not an approved flight time or reserved airport slot.');
   }else if(firstEstimate){
@@ -152,13 +152,48 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
     if(mySerial!==serial)return;
     if(reply?.status!=='operating_booking_window'||reply.scheduleId!==route.serverScheduleId||!Array.isArray(reply.occurrences))throw Error('Invalid bookings');
     bookingStatus.textContent=reply.occurrences.length?'Next seven days - live passenger reservations':'No upcoming bookable departures in the next seven days.';
-    bookingRows.replaceChildren();
-    for(const item of reply.occurrences){
-     const row=doc.createElement('div');row.className='route-booking-preview-row';
-     const dep=new Date(item.departureUtc),arr=new Date(item.arrivalUtc);
-     row.append(text(doc,'strong',String(item.flightDate).slice(0,10)+' - '+dep.toISOString().slice(11,16)+' UTC'),text(doc,'span','Arrival '+arr.toISOString().slice(11,16)+' UTC'),text(doc,'span',item.bookedSeats+' / '+item.capacity+' passengers'),text(doc,'span',capitalized(item.bookingStatus)+' - $'+Number(item.reservedTicketRevenueUsd).toLocaleString('en-US')+' reserved fares'));
-     bookingRows.append(row);
+    const occurrences=reply.occurrences,colors=new Map();let page=0;
+    const parkingMinutes=Number.isInteger(route.operation?.turnaroundMinutes)?Math.max(0,Math.min(10080,route.operation.turnaroundMinutes)):60;
+    const quotes=new Map();
+    const quote=percent=>{
+     if(!quotes.has(percent)){
+      const req=routeForecastRequest(route,server.airline.id,percent,parkingMinutes);
+      quotes.set(percent,Promise.resolve().then(()=>server.scheduler.routeForecast(req)).then(q=>validRouteForecast(q,req)?q:null).catch(()=>null));
+     }
+     return quotes.get(percent);
+    };
+    function drawBookings(){
+     bookingRows.replaceChildren();
+     if(!occurrences.length)return;
+     const visible=occurrences.slice(page*10,page*10+10);
+     const rows=visible.map(item=>[
+      formatGameDate(item.flightDate),route.flightNumber||'—',gameUtcTime(item.departureUtc),gameUtcTime(item.arrivalUtc),
+      aircraftLabel(route),{value:item.bookedSeats+' / '+item.capacity,cls:colors.get(item)||''},
+      item.capacity>0?(100*item.bookedSeats/item.capacity).toFixed(1)+'%':'—',
+      typeof item.reservedTicketRevenueUsd==='number'||typeof item.reservedTicketRevenueUsd==='string'?'$'+Number(item.reservedTicketRevenueUsd).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—',
+      capitalized(item.bookingStatus)
+     ]);
+     bookingRows.append(routeDataTable(doc,['Date','Flight','Departure (UTC)','Arrival (UTC)','Aircraft','Passengers','Load','Reserved fares','Status'],rows));
+     if(occurrences.length>10){
+      const nav=text(doc,'div','','airport-office-pagination');
+      const prev=text(doc,'button','Previous','secondary'),next=text(doc,'button','Next','secondary');
+      prev.type=next.type='button';prev.disabled=page===0;next.disabled=(page+1)*10>=occurrences.length;
+      prev.addEventListener('click',()=>{if(page>0){page--;drawBookings();}});
+      next.addEventListener('click',()=>{if((page+1)*10<occurrences.length){page++;drawBookings();}});
+      nav.append(prev,text(doc,'span',(page*10+1)+'–'+Math.min((page+1)*10,occurrences.length)+' of '+occurrences.length),next);bookingRows.append(nav);
+     }
+     hint(doc,bookingRows,'Passenger color compares reserved fares with estimated direct operating costs: red = loss, orange = break-even or uncertain near break-even, green = positive direct margin. Unavailable estimates remain uncolored. Excludes crew, maintenance and ownership overhead.');
+     if(typeof server.scheduler?.routeForecast==='function')for(const item of visible){
+      if(colors.has(item)||!Number.isInteger(item.bookedSeats)||!Number.isInteger(item.capacity)||item.capacity<=0||item.bookedSeats<0||item.bookedSeats>item.capacity)continue;
+      colors.set(item,'');
+      const pct=100*item.bookedSeats/item.capacity;
+      void Promise.all([...new Set([Math.floor(pct),Math.ceil(pct)])].map(quote)).then(results=>{
+       if(mySerial!==serial||results.some(q=>!q||q.passengerCapacity!==item.capacity))return;
+       colors.set(item,bookingProfitClass(item.reservedTicketRevenueUsd,results.map(q=>q.directOperatingCostUsd)));drawBookings();
+      });
+     }
     }
+    drawBookings();
    }catch{if(mySerial===serial)bookingStatus.textContent='Live booking information unavailable.';}})();
   }else if(route.operationallyVerified){
    bookingStatus.textContent='Live booking information unavailable.';
@@ -185,8 +220,8 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
         d?.bookingEnabled!==false||d?.passengerBookings!==null))
       throw Error('Invalid booking-window preview');
      bookingStatus.textContent='Next seven game dates: '+
-      String(data.gameDate||'unavailable')+' through '+
-      String(data.lastGameDate||'unavailable')+
+      formatGameDate(data.gameDate)+' through '+
+      formatGameDate(data.lastGameDate)+
       '. Booking is not yet enabled; passenger counts are not available.';
      bookingRows.replaceChildren();
      if(!data.occurrences.length){
@@ -198,7 +233,7 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
       row.className='route-booking-preview-row';
       const time=d.timeIssue?'Departure time needs review':
        typeof d.departureLocal==='string'?d.departureLocal.slice(11,16):'Time unavailable';
-      row.append(text(doc,'strong',String(d.flightLocalDate||'Date unavailable')),
+      row.append(text(doc,'strong',formatGameDate(d.flightLocalDate)),
        text(doc,'span',time),
        text(doc,'span','Not open for booking'));
       bookingRows.append(row);
@@ -242,18 +277,13 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
   fact(doc,savedFares,'Cargo',capitalized(service.cargo));
   servicePanel.append(savedFares);host.append(servicePanel);
 
-  const economicHeading=doc.createElement('section');
-  economicHeading.className='route-detail-section route-detail-economics';
-  economicHeading.append(text(doc,'span','ROUTE FINANCES','panel-kicker'),
-   text(doc,'h4','Projected costs and actual profitability'));
-  hint(doc,economicHeading,'Estimated income and itemized airport, ground handling, security and ATC costs are separate from verified settled flights. The last seven settled flights and older cumulative totals appear only when genuine ledger data exists.');
-  host.append(economicHeading);
+  // Route economics and actual results are independent sections; last seven settled flights remain ledger-backed.
+  const financeHost=doc.createElement('div');
+  financeHost.className='section9-route-finances route-finance-sections';
+  host.append(financeHost);
   const planHost=doc.createElement('section');
   planHost.className='section9-commercial-plan';
   host.append(planHost);
-  const financeHost=doc.createElement('section');
-  financeHost.className='section9-route-finances';
-  economicHeading.append(financeHost);
   const financePanel=createSection9RouteFinancePanel({
    doc,host:financeHost,getServer
   });

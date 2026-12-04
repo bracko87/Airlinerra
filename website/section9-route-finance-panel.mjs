@@ -118,196 +118,134 @@ function safeDashboard(v,route,airlineId){
 }
 export {safeDashboard as validateRouteFinancialDashboard};
 
+export function formatGameDate(value){
+ const match=typeof value==='string'?value.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T| )/):null;
+ return match?match[3]+'.'+match[2]+'.'+match[1]:'—';
+}
+export function gameUtcTime(value){
+ if(!value)return '—';
+ const ms=Date.parse(value);return Number.isFinite(ms)?new Date(ms).toISOString().slice(11,16):'—';
+}
+export function balanceClass(value){
+ const n=number(value);return n===null?'':n<0?'route-balance-negative':n>0?'route-balance-positive':'';
+}
+export function bookingProfitClass(revenue,costs){
+ const n=number(revenue);
+ if(n===null||!costs.length||costs.some(x=>number(x)===null))return '';
+ const values=costs.map(number);
+ return n<Math.min(...values)-0.005?'route-balance-negative':n>Math.max(...values)+0.005?'route-balance-positive':'route-balance-neutral';
+}
+export function routeForecastRequest(route,airlineId,loadPercent,parkingMinutes){
+ return {airlineId,aircraftInventoryId:route.aircraftInventoryId||String(route.aircraftId||'').replace(/^owned:/,''),
+  originAirportKey:route.from.key,destinationAirportKey:route.to.key,
+  departureStand:route.operation?.departureStand||'terminal',arrivalStand:route.operation?.arrivalStand||'terminal',
+  parkingMinutes,loadPercent,economyFareUsd:number(route.operation?.fares?.economy)};
+}
+export function validRouteForecast(q,request){
+ return q?.status==='route_phase1_forecast'&&q.readOnly===true&&q.ledgerPosted===false&&q.airlineId===request.airlineId&&q.aircraftInventoryId===request.aircraftInventoryId&&q.originAirportKey===request.originAirportKey&&q.destinationAirportKey===request.destinationAirportKey&&q.loadPercent===request.loadPercent&&number(q.directOperatingCostUsd)!==null;
+}
+export function routeDataTable(doc,headers,rows){
+ const wrap=add(doc,'div','','route-data-table-wrap'),table=add(doc,'table','','route-data-table');
+ const head=add(doc,'thead'),tr=add(doc,'tr');
+ for(const label of headers)tr.append(add(doc,'th',label));
+ head.append(tr);table.append(head);
+ const body=add(doc,'tbody');
+ for(const row of rows){const tr=add(doc,'tr');for(const cell of row){const val=typeof cell==='object'&&cell!==null?cell:{value:cell};const td=add(doc,'td',val.value??'—',val.cls||'');tr.append(td);}body.append(tr);}
+ table.append(body);wrap.append(table);return wrap;
+}
 export function createSection9RouteFinancePanel({doc,host,getServer}={}){
- if(!doc?.createElement||!host?.replaceChildren)
-  return Object.freeze({open:async()=>{},refresh:async()=>{}});
- let route=null,airlineId=null,version=0;
- let loadPercent=100,parkingMinutes=180;
- const panel=add(doc,'article','','route-finance-panel');
- const kicker=add(doc,'span','ROUTE ECONOMICS','panel-kicker');
- const heading=add(doc,'h3','Income, costs and route profitability');
- const intro=add(doc,'p','Estimated values are not income already earned. Actual results appear only after a verified flight and its financial settlement.','hint');
- panel.append(kicker,heading,intro);
+ if(!doc?.createElement||!host?.replaceChildren)return Object.freeze({open:async()=>{},refresh:async()=>{}});
+ let route=null,airlineId=null,version=0,quoteVersion=0;
+ const panel=add(doc,'section','','route-detail-section route-economics-section');
+ panel.append(add(doc,'span','ROUTE ECONOMICS','panel-kicker'),add(doc,'h4','Known costs per flight'));
+ const status=add(doc,'p','Loading route costs…','hint');
+ const fixed=add(doc,'div','','route-finance-estimate-lines');
+ const calculator=add(doc,'button','Flight profitability calculator','secondary');calculator.type='button';
+ panel.append(status,fixed,calculator);
+ const historical=add(doc,'section','','route-detail-section route-actual-results');
+ const dialog=add(doc,'dialog','','route-calculator-dialog');
+ dialog.append(add(doc,'h3','Flight profitability calculator'),add(doc,'p','Estimate direct flight costs and revenue before departure. Crew, maintenance, ownership and extra service costs are excluded.','hint'));
  const controls=add(doc,'div','','route-finance-controls');
- const makeSelect=(label,options)=>{
-  const container=add(doc,'label','','route-finance-control');
-  container.append(add(doc,'span',label));
-  const input=doc.createElement('select');
-  for(const [v,t] of options){
-   const option=add(doc,'option',t);
-   option.value=String(v);input.append(option);
-  }
-  container.append(input);controls.append(container);
-  return input;
- };
- const loadInput=makeSelect('Estimated load',[
-  [25,'25%'],[50,'50%'],[75,'75%'],[100,'100%']
- ]);
- const parkInput=makeSelect('Destination parking time',[
-  [60,'1 hour'],[180,'3 hours'],[360,'6 hours'],[1440,'24 hours']
- ]);
- loadInput.value='100';parkInput.value='180';
- const status=add(doc,'p','Choose a saved route to view financial figures.','hint route-finance-status');
- if(typeof status.setAttribute==='function')status.setAttribute('role','status');
- const estimate=add(doc,'section','','route-finance-estimate');
- const historical=add(doc,'section','','route-finance-history');
- panel.append(controls,status,estimate,historical);host.replaceChildren(panel);
-
- function render(v){
-  const e=v.estimate,q=e.airportFeeQuote,h=v.history;
-  estimate.replaceChildren();historical.replaceChildren();
-  estimate.append(add(doc,'h4','Estimated cost and potential ticket/cargo income'));
-  const metrics=add(doc,'div','','route-finance-metrics');
-  for(const [label,value] of [
-   ['Potential income at chosen load',money(e.potentialRevenueUsd)],
-   ['Known airport + ATC expenses',money(e.knownAirportNavigationCostsUsd)],
-   ['Margin before other expenses',money(e.partialMarginBeforeOtherCostsUsd)]
-  ]){
-   const cell=add(doc,'div','','route-finance-metric');
-   cell.append(add(doc,'span',label),add(doc,'strong',value));
-   metrics.append(cell);
-  }
-  estimate.append(metrics);
-  if(e.potentialRevenueUsd===null||e.potentialRevenueUsd===undefined){
-   estimate.append(add(doc,'p',
-    'Save a commercial economy fare (or cargo rate) for this route to calculate potential income. No price has been assumed.','hint'));
-  }
-  const summary=add(doc,'div','','route-finance-estimate-lines');
-  line(doc,summary,'Aircraft',q.aircraftModel||String(v.aircraftConfigurationId));
-  line(doc,summary,'Route / model distance',
-   String(q.greatCircleDistanceKm)+' km');
-  line(doc,summary,'Passenger load',
-   String(e.passengers)+' booked only if sold · '+String(e.loadPercent)+'% capacity assumption');
-  line(doc,summary,'Cargo load',String(e.cargoTonnes)+' t assumed');
-  line(doc,summary,'Planned economy fare',
-   money(e.plannedEconomyFareUsd));
-  line(doc,summary,'Ticket income if sold',money(e.ticketIncomeIfSoldUsd));
-  line(doc,summary,'Cargo income if sold',money(e.cargoIncomeIfSoldUsd));
-  const fees=add(doc,'div','','route-finance-fees');
-  fees.append(add(doc,'h5','All implemented flight cost components'));
-  for(const [key,title] of FEES)
-   line(doc,fees,title,money(q.fees[key]));
-  line(doc,fees,'Total airport and navigation fees',
-   money(e.knownAirportNavigationCostsUsd),'route-finance-total');
-  summary.append(fees);
-  estimate.append(summary);
-  estimate.append(add(doc,'p',
-   'Excluded from this estimate: fuel, crew, maintenance, aircraft leasing/ownership, insurance and other unsettled charges. The margin above is NOT final flight profit.','hint'));
-  estimate.append(add(doc,'p',
-   'Parking is estimated from the selected duration; actual billed stand time will depend on the real rotation. This quote does not charge the airline.','hint'));
-
-  historical.append(add(doc,'h4','Actual route results'));
+ const select=(label,choices,initial)=>{const container=add(doc,'label','','route-finance-control');container.append(add(doc,'span',label));const input=doc.createElement('select');for(const [v,t] of choices){const option=add(doc,'option',t);option.value=String(v);input.append(option);}input.value=String(initial);container.append(input);controls.append(container);return input;};
+ const load=select('Estimated load',Array.from({length:21},(_,i)=>[i*5,i*5+'%']),100);
+ const park=select('Destination parking time (minutes)',[[30,'30 minutes'],[45,'45 minutes'],[50,'50 minutes'],[60,'1 hour'],[90,'90 minutes'],[180,'3 hours'],[360,'6 hours'],[1440,'24 hours']],60);
+ const calcStatus=add(doc,'p','','hint'),calcOutput=add(doc,'div','','route-finance-estimate-lines');
+ const close=add(doc,'button','Close','secondary');close.type='button';
+ dialog.append(controls,calcStatus,calcOutput,close);
+ host.replaceChildren(panel,historical,dialog);
+ const parking=()=>Number.isInteger(route?.operation?.turnaroundMinutes)?Math.max(0,Math.min(10080,route.operation.turnaroundMinutes)):60;
+ const header=()=>{historical.replaceChildren(add(doc,'span','ROUTE RESULTS','panel-kicker'),add(doc,'h4','Actual route results'));};
+ async function quote(loadPercent,parkingMinutes){
+  const server=getServer?.()||{};
+  if(!route?.from?.key||!route?.to?.key||!server.connected||!airlineId||typeof server.scheduler?.routeForecast!=='function')return null;
+  const request=routeForecastRequest(route,airlineId,loadPercent,parkingMinutes);
+  const q=await server.scheduler.routeForecast(request);
+  return validRouteForecast(q,request)?q:null;
+ }
+ function renderFixed(q){
+  fixed.replaceChildren();
+  const fixedFees=FEES.slice(0,6);
+  if(!q||fixedFees.some(([key])=>number(q.feeLinesUsd?.[key])===null)){status.textContent='Known cost quote unavailable.';return;}
+  status.textContent='Fixed airport and navigation costs at planned turnaround ('+parking()+' minutes). Passenger charges, cargo, fuel and other variable costs are excluded.';
+  for(const [key,label] of fixedFees)line(doc,fixed,label,money(q.feeLinesUsd[key]));
+  line(doc,fixed,'Total known fixed charges',money(fixedFees.reduce((n,[key])=>n+number(q.feeLinesUsd[key]),0)),'route-finance-total');
+ }
+ async function calculate(){
+  const serial=++quoteVersion;calcStatus.textContent='Calculating…';calcOutput.replaceChildren();
+  try{const q=await quote(Number(load.value),Number(park.value));if(serial!==quoteVersion)return;
+   if(!q)throw Error('Unavailable');
+   calcStatus.textContent='Direct operating estimate only; not posted income or final net profit.';
+   line(doc,calcOutput,'Estimated passengers',q.estimatedPassengers+' / '+q.passengerCapacity);
+   line(doc,calcOutput,'Flight duration',q.phases.totalMinutes+' min');
+   line(doc,calcOutput,'Trip fuel',Math.round(q.fuel.tripBurnKg)+' kg');
+   line(doc,calcOutput,'Fuel on board including reserve',Math.round(q.fuel.minimumPlannedFuelOnBoardKg)+' kg');
+   line(doc,calcOutput,'Fuel cost',money(q.fuelCostUsd));
+   for(const [key,label] of FEES)line(doc,calcOutput,label,money(q.feeLinesUsd[key]));
+   line(doc,calcOutput,'Total direct costs',money(q.directOperatingCostUsd),'route-finance-total');
+   line(doc,calcOutput,'Estimated ticket income',money(q.ticketIncomeUsd));
+   const row=line(doc,calcOutput,'Estimated direct balance',money(q.estimatedDirectProfitUsd),'route-finance-total');
+   row.className+=' '+balanceClass(q.estimatedDirectProfitUsd);
+  }catch{if(serial===quoteVersion)calcStatus.textContent='Route forecast unavailable.';}
+ }
+ calculator.addEventListener('click',()=>{if(typeof dialog.showModal==='function')dialog.showModal();else dialog.open=true;void calculate();});
+ close.addEventListener('click',()=>{++quoteVersion;if(typeof dialog.close==='function')dialog.close();else dialog.open=false;});
+ load.addEventListener('change',()=>void calculate());park.addEventListener('change',()=>void calculate());
+ async function renderHistory(v,serial){
+  const h=v.history;header();
   const totals=add(doc,'div','','route-finance-metrics');
-  for(const [label,value] of [
-   ['Completed, financially posted flights',String(h.completedFlightCount)],
-   ['Total posted revenue',money(h.totalRevenueUsd)],
-   ['Total posted costs',money(h.totalCostsUsd)],
-   ['Route profit / loss',money(h.totalProfitLossUsd)]
-  ]){
-   const box=add(doc,'div','','route-finance-metric');
-   box.append(add(doc,'span',label),add(doc,'strong',value));totals.append(box);
+  for(const [label,value,cls] of [['Completed, financially posted flights',String(h.completedFlightCount),''],['Total posted revenue',money(h.totalRevenueUsd),''],['Total posted costs',money(h.totalCostsUsd),''],['Route profit / loss',money(h.totalProfitLossUsd),balanceClass(h.totalProfitLossUsd)]]){
+   const box=add(doc,'div','','route-finance-metric');box.append(add(doc,'span',label),add(doc,'strong',value,cls));totals.append(box);
   }
   historical.append(totals);
-  if(h.completedFlightCount===0){
-   historical.append(add(doc,'p',
-    'No verified completed flights or posted revenue/expenses yet. This route has no actual profit or loss history.','hint'));
-   return;
-  }
+  if(!h.completedFlightCount){historical.append(add(doc,'p','No financially settled flights yet.','hint'));return;}
   historical.append(add(doc,'h5','Latest 7 completed flights'));
-  for(const f of h.lastSevenFlights){
-   const item=add(doc,'details','','route-finance-flight');
-   const head=add(doc,'summary',
-    f.gameDate+' · Revenue '+money(f.revenueUsd)+
-    ' · Costs '+money(f.totalCostsUsd)+
-    ' · Balance '+money(f.profitLossUsd));
-   item.append(head);
-   const details=add(doc,'div','','route-finance-flight-lines');
-   line(doc,details,'Passengers',String(f.passengers));
-   line(doc,details,'Cargo',String(f.cargoTonnes)+' t');
-   for(const [key,label] of FLIGHT_INCOME)
-    line(doc,details,label,money(f[key]));
-   line(doc,details,'Revenue total',money(f.revenueUsd),'route-finance-total');
-   details.append(add(doc,'h5','Airport and navigation expenses'));
-   for(const [key,label] of FEES)
-    line(doc,details,label,money(f.fees?.[key]));
-   line(doc,details,'Airport and ATC total',money(f.airportNavigationCostsUsd));
-   for(const [key,label] of OTHER_COSTS)
-    line(doc,details,label,money(f[key]));
-   line(doc,details,'Total expenses',money(f.totalCostsUsd),'route-finance-total');
-   line(doc,details,'Final profit / loss',money(f.profitLossUsd),'route-finance-total');
-   item.append(details);historical.append(item);
-  }
-  if(h.olderFlightCount>0){
-   historical.append(add(doc,'h5','Older flights · totals only'));
-   const old=add(doc,'div','','route-finance-estimate-lines');
-   line(doc,old,'Older flights included in statistics',String(h.olderFlightCount));
-   line(doc,old,'Older flight revenue',money(h.olderRevenueUsd));
-   line(doc,old,'Older flight expenses',money(h.olderCostsUsd));
-   line(doc,old,'Older flight final balance',money(h.olderProfitLossUsd),'route-finance-total');
-   historical.append(old);
-  }
- }
-
- async function open(nextRoute,nextAirline){
-  route=nextRoute;airlineId=nextAirline;return refresh();
- }
- async function refresh(){
-  const serial=++version;
-  const fn=getServer?.()?.scheduler?.routeFinancials;
-  estimate.replaceChildren();historical.replaceChildren();
-  const server=getServer?.()||{};
-  const aircraftId=route?.aircraftInventoryId||String(route?.aircraftId||'').replace(/^owned:/,'');
-  const fare=number(route?.operation?.fares?.economy);
-  const quote=async()=>{
-   if(!server.connected||!airlineId||!aircraftId||!route?.from?.key||!route?.to?.key||typeof server.scheduler?.routeForecast!=='function')return null;
-   return server.scheduler.routeForecast({airlineId,aircraftInventoryId:aircraftId,originAirportKey:route.from.key,destinationAirportKey:route.to.key,departureStand:route.operation?.departureStand||'terminal',arrivalStand:route.operation?.arrivalStand||'terminal',parkingMinutes,loadPercent,economyFareUsd:fare});
-  };
-  const renderQuote=q=>{
-   if(q?.status!=='route_phase1_forecast'||q.ledgerPosted!==false||q.aircraftInventoryId!==aircraftId)return;
-   estimate.replaceChildren();
-   estimate.append(add(doc,'h4','Estimated direct route profitability'));
-   const planned=add(doc,'div','','route-finance-estimate-lines');
-   line(doc,planned,'Estimated passengers',q.estimatedPassengers+' / '+q.passengerCapacity);
-   line(doc,planned,'Flight duration',q.phases.totalMinutes+' min');
-   line(doc,planned,'Trip fuel',Math.round(q.fuel.tripBurnKg)+' kg');
-   line(doc,planned,'Fuel on board including reserve',Math.round(q.fuel.minimumPlannedFuelOnBoardKg)+' kg');
-   line(doc,planned,'Fuel cost',money(q.fuelCostUsd));
-   for(const [key,label] of FEES)line(doc,planned,label,money(q.feeLinesUsd[key]));
-   line(doc,planned,'Total direct costs',money(q.directOperatingCostUsd),'route-finance-total');
-   line(doc,planned,'Estimated ticket income',money(q.ticketIncomeUsd));
-   line(doc,planned,'Estimated direct profit / loss',money(q.estimatedDirectProfitUsd),'route-finance-total');
-   planned.append(add(doc,'p','Phase 1 direct flight forecast. Separately booked maintenance and ownership overhead, crew and additional cabin/cargo services are excluded. Actual results appear below.','hint'));
-   estimate.append(planned);
-  };
-  if(!route?.serverScheduleId||!airlineId||typeof fn!=='function'){
-   status.textContent='Route forecast - not actual sales or expenses.';
-   try{const q=await quote();if(serial!==version)return;renderQuote(q);if(!q)status.textContent='Route forecast unavailable.';}catch{if(serial===version)status.textContent='Route forecast unavailable.';}
-   historical.append(add(doc,'h4','Actual route results'));
-   historical.append(add(doc,'p','No verified completed flights yet.','hint'));
-   return;
-  }
-  const refId=route.serverScheduleId;
-  status.textContent='Loading verified route costs and posted-flight history…';
-  try{
-   const v=await fn({
-    airlineId,scheduleId:refId,loadPercent,parkingMinutes
+  const tableHost=add(doc,'div');historical.append(tableHost);
+  const draw=movements=>{
+   const rows=h.lastSevenFlights.map(f=>{
+    const m=movements.find(x=>x.occurrenceId===f.physicalFlightId&&x.scheduleId===route.serverScheduleId);
+    return [formatGameDate(f.gameDate),v.flightNumber||route.flightNumber||'—',gameUtcTime(f.departureUtc||m?.departureUtc),gameUtcTime(f.arrivalUtc||m?.arrivalUtc),String(f.passengers??'—'),{value:money(f.profitLossUsd),cls:balanceClass(f.profitLossUsd)}];
    });
-   if(serial!==version)return;
-   const checked=safeDashboard(v,route,airlineId);
-   status.textContent='Planning estimate above · actual history below. No route charge is posted by this view.';
-   render(checked);
-   try{const q=await quote();if(serial===version)renderQuote(q);}catch{/* retain verified historical dashboard */}
-  }catch{
-   if(serial!==version)return;
-   status.textContent='Route financial data is unavailable. No cost, revenue or profit has been invented.';
-   estimate.replaceChildren();historical.replaceChildren();
+   tableHost.replaceChildren(routeDataTable(doc,['Date','Flight','Takeoff (UTC)','Landing (UTC)','Passengers','Balance'],rows));
+  };
+  draw([]);
+  if(h.olderFlightCount>0){historical.append(add(doc,'h5','Older flights · totals only'));line(doc,historical,'Older flights',String(h.olderFlightCount));line(doc,historical,'Revenue',money(h.olderRevenueUsd));line(doc,historical,'Costs',money(h.olderCostsUsd));const row=line(doc,historical,'Balance',money(h.olderProfitLossUsd),'route-finance-total');row.className+=' '+balanceClass(h.olderProfitLossUsd);}
+  const scheduler=getServer?.()?.scheduler,aircraftId=route.aircraftInventoryId||String(route.aircraftId||'').replace(/^owned:/,'');
+  if(aircraftId&&typeof scheduler?.aircraftHistory==='function'){
+   try{const m=await scheduler.aircraftHistory({airlineId,aircraftInventoryId:aircraftId});if(serial===version&&m?.status==='verified_aircraft_history'&&m.readOnly===true&&m.aircraftInventoryId===aircraftId&&Array.isArray(m.flights))draw(m.flights);}catch{}
   }
  }
- loadInput.addEventListener('change',()=>{
-  loadPercent=Number(loadInput.value);void refresh();
- });
- parkInput.addEventListener('change',()=>{
-  parkingMinutes=Number(parkInput.value);void refresh();
- });
+ async function open(nextRoute,nextAirline){route=nextRoute;airlineId=nextAirline;return refresh();}
+ async function refresh(){
+  const serial=++version;header();fixed.replaceChildren();status.textContent='Loading known costs…';
+  historical.append(add(doc,'p','Loading settled flight history…','hint'));
+  const scheduler=getServer?.()?.scheduler;
+  const fixedTask=(async()=>{try{const q=await quote(0,parking());if(serial===version)renderFixed(q);}catch{if(serial===version)renderFixed(null);}})();
+  const historyTask=(async()=>{try{
+   if(!route?.serverScheduleId||!airlineId||typeof scheduler?.routeFinancials!=='function')throw Error('Unavailable');
+   const v=await scheduler.routeFinancials({airlineId,scheduleId:route.serverScheduleId,loadPercent:0,parkingMinutes:parking()});
+   if(serial!==version)return;await renderHistory(safeDashboard(v,route,airlineId),serial);
+  }catch{if(serial===version){header();historical.append(add(doc,'p','Verified settled-flight history unavailable.','hint'));}}})();
+  await Promise.all([fixedTask,historyTask]);
+ }
  return Object.freeze({open,refresh});
 }
