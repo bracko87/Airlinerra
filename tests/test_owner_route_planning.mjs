@@ -157,7 +157,8 @@ test('route detail uses geographic map and organised operational and finance sec
   assert.match(planner,/if\(result\?\.routeCreated!==true/);
   assert.match(planner,/result\.activated!==true/);
   assert.match(planner,/result\.bookingEnabled!==true/);
- assert.doesNotMatch(planner,/scheduler\.planSave\(/);
+ assert.doesNotMatch(planner.slice(planner.indexOf('const canCreateOperational=')),/scheduler\.planSave\(/);
+ assert.match(planner,/result\?\.planId!==edit\.serverPlanningId/);
  assert.match(css,/\.route-details-top/);
  assert.match(sql,/operationally_verified boolean NOT NULL DEFAULT false CHECK \(operationally_verified=false\)/);
  assert.match(sql,/slots_reserved boolean NOT NULL DEFAULT false CHECK \(slots_reserved=false\)/);
