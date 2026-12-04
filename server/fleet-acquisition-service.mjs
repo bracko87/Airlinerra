@@ -93,7 +93,7 @@ export function validateFleetAcquisitionRequest(body){
   ['economyType','premiumType','businessType','firstType'].every(k=>
    typeof body[k]==='string'&&/^[a-z][a-z0-9_]{2,39}$/u.test(body[k])) &&
   body.economy+body.premium+body.business+body.first>0;
- if(body.action==='cabin-refit-book')return Object.keys(body).length===10&&Object.keys(body).every(k=>['action','airlineId','aircraftInventoryId','layoutSource','layoutKey','airportKey','providerKey','startUtc','expectedCostUsd','requestId'].includes(k))&&uuid(body.aircraftInventoryId)&&uuid(body.requestId)&&['default','model','aircraft'].includes(body.layoutSource)&&(body.layoutSource==='default'?body.layoutKey==='default':uuid(body.layoutKey))&&typeof body.airportKey==='string'&&/^[A-Za-z0-9:_-]{1,100}$/.test(body.airportKey)&&typeof body.providerKey==='string'&&/^[A-Za-z0-9:_-]{1,100}$/.test(body.providerKey)&&typeof body.startUtc==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00(?:\.000)?Z$/.test(body.startUtc)&&Number.isFinite(Date.parse(body.startUtc))&&Number.isSafeInteger(body.expectedCostUsd)&&body.expectedCostUsd>0;
+ if(body.action==='cabin-refit-book')return (Object.keys(body).length===10||Object.keys(body).length===11)&&Object.keys(body).every(k=>['action','airlineId','aircraftInventoryId','layoutSource','layoutKey','airportKey','providerKey','startUtc','expectedCostUsd','requestId','confirmHealthyReplacement'].includes(k))&&(body.confirmHealthyReplacement===undefined||typeof body.confirmHealthyReplacement==='boolean')&&uuid(body.aircraftInventoryId)&&uuid(body.requestId)&&['default','model','aircraft'].includes(body.layoutSource)&&(body.layoutSource==='default'?body.layoutKey==='default':uuid(body.layoutKey))&&typeof body.airportKey==='string'&&/^[A-Za-z0-9:_-]{1,100}$/.test(body.airportKey)&&typeof body.providerKey==='string'&&/^[A-Za-z0-9:_-]{1,100}$/.test(body.providerKey)&&typeof body.startUtc==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00(?:\.000)?Z$/.test(body.startUtc)&&Number.isFinite(Date.parse(body.startUtc))&&Number.isSafeInteger(body.expectedCostUsd)&&body.expectedCostUsd>0;
  if(body.action==='cabin-quote-status')return Object.keys(body).length===3 &&
   Object.keys(body).every(k=>['action','airlineId','aircraftInventoryId'].includes(k))&&
   uuid(body.aircraftInventoryId);
@@ -307,6 +307,8 @@ export const FLEET_SQL=Object.freeze({
   "$1::uuid,$2::uuid,$3::uuid,$4::numeric,$5::text,$6::uuid) AS result",
  fleet:"SELECT i.id::text AS id,i.configuration_id::int AS \"configurationId\", "+
   "i.registration,i.nickname,i.ownership_type AS \"ownershipType\",i.fleet_status AS \"fleetStatus\", "+
+  "airlinerra_game.cabin_condition_summary_v1(i.airline_id,i.id)->>'conditionPct' AS \"cabinConditionPct\", "+
+  "airlinerra_game.cabin_condition_summary_v1(i.airline_id,i.id)->>'configurationLabel' AS \"cabinConfigurationLabel\", "+
   "c.manufacturer_name AS manufacturer,c.model_name AS model,c.family_name AS family, "+
   "c.configuration_code AS configuration,c.use_type AS \"useType\", "+
   "c.reference_passenger_capacity AS \"referenceSeats\",c.maximum_cargo_payload_kg::text AS \"cargoKg\", "+
@@ -436,6 +438,8 @@ export const FLEET_SQL=Object.freeze({
   "c.manufacturer_name AS manufacturer,c.family_name AS family,c.model_name AS model, "+
   "c.use_type AS \"useType\",s.reference_seat_units::text AS \"referenceUnits\", "+
   "s.standard_economy_seats AS \"standardEconomy\", "+
+  "airlinerra_game.cabin_condition_summary_v1(i.airline_id,i.id)->>'conditionPct' AS \"cabinConditionPct\", "+
+  "airlinerra_game.cabin_condition_summary_v1(i.airline_id,i.id)->>'configurationLabel' AS \"cabinConfigurationLabel\", "+
   "installed.installed_economy AS \"installedEconomy\", "+
   "installed.installed_premium AS \"installedPremium\", "+
   "installed.installed_business AS \"installedBusiness\", "+
@@ -563,8 +567,8 @@ export const FLEET_SQL=Object.freeze({
   "ON g.world_id=1 "+
   "WHERE q.airline_id=$1::uuid AND q.aircraft_inventory_id=$2::uuid "+
   "ORDER BY q.created_at DESC,q.quote_id DESC LIMIT 1",
- cabinRefitRelease:"SELECT to_regprocedure('airlinerra_game.book_owned_cabin_refit_v1(uuid,uuid,uuid,text,text,text,text,timestamp with time zone,numeric,uuid)') IS NOT NULL AS enabled,airlinerra_game.section9_verified_world_instant_v1() AS \"gameNowUtc\"",
- cabinRefitBook:"SELECT airlinerra_game.book_owned_cabin_refit_v1($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::timestamptz,$9::numeric,$10::uuid) AS result",
+ cabinRefitRelease:"SELECT to_regprocedure('airlinerra_game.book_owned_cabin_refit_v1(uuid,uuid,uuid,text,text,text,text,timestamp with time zone,numeric,uuid,boolean)') IS NOT NULL AS enabled,airlinerra_game.section9_verified_world_instant_v1() AS \"gameNowUtc\"",
+ cabinRefitBook:"SELECT airlinerra_game.book_owned_cabin_refit_v1($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::timestamptz,$9::numeric,$10::uuid,$11::boolean) AS result",
  cabinPrepareQuote:"SELECT airlinerra_game.prepare_owned_cabin_refit_quote_v1("+
   "$1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::uuid) AS result",
  delivery:"SELECT airlinerra_game.check_owned_aircraft_delivery_v1($1::uuid,$2::uuid,$3::uuid) AS result",
@@ -867,7 +871,7 @@ export function createFleetAcquisitionHandler({verifyUserToken,database}={}){
     if(owner.rowCount!==1)return respond(403,{error:'Airline not owned by this account'});
     const release=(await client.query(FLEET_SQL.cabinRefitRelease)).rows?.[0];
     if(release?.enabled!==true)return respond(200,{status:'refit_booking_not_released',created:false});
-    const result=await client.query(FLEET_SQL.cabinRefitBook,[playerId,body.airlineId,body.aircraftInventoryId,body.layoutSource,body.layoutKey,body.airportKey,body.providerKey,body.startUtc,body.expectedCostUsd,body.requestId]);
+    const result=await client.query(FLEET_SQL.cabinRefitBook,[playerId,body.airlineId,body.aircraftInventoryId,body.layoutSource,body.layoutKey,body.airportKey,body.providerKey,body.startUtc,body.expectedCostUsd,body.requestId,body.confirmHealthyReplacement===true]);
     const r=result.rows?.[0]?.result;
     if(result.rowCount!==1||!r||typeof r.status!=='string'||typeof r.created!=='boolean'||(r.created===true&&(r.status!=='scheduled'||r.airlineId!==body.airlineId||r.aircraftInventoryId!==body.aircraftInventoryId||!uuid(r.jobId)||Date.parse(r.startUtc)!==Date.parse(body.startUtc)||Date.parse(r.endUtc)-Date.parse(r.startUtc)!==48*3600000)))return respond(503,{error:'Unverified refit booking result'});
     return respond(200,r);
