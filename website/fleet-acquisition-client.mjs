@@ -50,6 +50,7 @@ export function createFleetAcquisitionClient({auth,origin,fetchImpl=(...a)=>fetc
   cabinOverview:airlineId=>post({action:'cabin-overview',airlineId}),
   saveCabinDraft:layout=>post({action:'cabin-save-draft',...layout}),
   saveCabinModelDesign:design=>post({action:'cabin-save-model-design',...design}),
+  cabinRefitAvailability:({airlineId,aircraftInventoryId,startUtc})=>post({action:'cabin-refit-availability',airlineId,aircraftInventoryId,startUtc}),
   bookCabinRefit:details=>post({action:'cabin-refit-book',...details}),
   prepareCabinRefitQuote:details=>post({action:'cabin-prepare-quote',...details}),
   cabinRefitQuoteStatus:({airlineId,aircraftInventoryId})=>
