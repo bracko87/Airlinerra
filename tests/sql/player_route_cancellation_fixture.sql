@@ -3,7 +3,7 @@
 \set ON_ERROR_STOP on
 DO $$ BEGIN IF current_database()<>'airlinerra_route_cancel_test' OR coalesce(inet_server_addr()::text,'127.0.0.1') NOT IN('127.0.0.1','::1') THEN RAISE EXCEPTION 'Isolated test DB only'; END IF;END $$;
 CREATE SCHEMA airlinerra_game;
-DO $ DECLARE r text;BEGIN FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=r) THEN EXECUTE format('CREATE ROLE %I NOLOGIN',r);END IF;END LOOP;END $;
+DO $$ DECLARE r text;BEGIN FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=r) THEN EXECUTE format('CREATE ROLE %I NOLOGIN',r);END IF;END LOOP;END $$;
 
 CREATE TABLE airlinerra_game.airlines(id uuid PRIMARY KEY,owner_player_id uuid,world_id smallint);
 CREATE TABLE airlinerra_game.world_memberships(world_id smallint,player_id uuid,state text);
