@@ -143,7 +143,7 @@ const aircraftPerformanceDetails=
  '</div>'+
  '<div id="route-fuel-phases" class="route-fuel-phases" aria-live="polite"></div>';
 export function routePlannerMarkup(){
- return '<div class="route-planner-grid route-planner-first-step">'+
+ return section('DRAFTS','Saved planning drafts','<p class="hint">These are not accepted routes. Review or remove unfinished plans here.</p><div id="operations-planning-drafts"></div>')+'<div class="route-planner-grid route-planner-first-step">'+
   section('STEP 1','Define your flight',
    '<p class="hint">Choose your flight number, origin and destination. Airport information is available for route evaluation; flight scheduling requires separate approval.</p>'+
    '<div class="route-flight-number-entry">'+
@@ -1863,12 +1863,12 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
    operation,status:'draft',operationallyVerified:false};
   const latest=loadDraft?.()||{},routes=Array.isArray(latest.routes)?latest.routes:[];
   if(routes.some(x=>x?.flightNumber===flightNumber&&x?.flightNumber!==editingFlightNumber)){
-   message('route-plan-status','Flight number already exists. Open that draft from My routes to edit it.');
+   message('route-plan-status','Flight number already exists. Open the saved plan in Route planning to edit it.');
    return;
   }
   const filtered=routes.filter((x,i)=>i!==editingLegacyIndex&&x?.flightNumber!==editingFlightNumber&&x?.flightNumber!==flightNumber);
   if(filtered.length>=25){
-   message('route-plan-status','Maximum 25 route drafts. Remove another draft in My routes.');
+   message('route-plan-status','Maximum 25 route drafts. Remove another draft in Route planning.');
    return;
   }
   const previousServerDraft=routes.find(x=>x?.flightNumber===editingFlightNumber);
