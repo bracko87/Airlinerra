@@ -5,7 +5,6 @@
 import {createAirportOffice} from './airline-airports-office.mjs';
 import {createSection9RouteDetails} from './section9-route-details.mjs';
 import {createSection9PartnerConsole} from './section9-partner-console.mjs';
-import {summarizeSection9FlightReadiness} from './section9-flight-readiness.mjs';
 import {ownerPlanningEstimate,planningClockEstimate} from './route-planning-times.mjs';
 export const STAFF_DEPARTMENTS=Object.freeze({
  'Board and Executive':[
@@ -63,6 +62,21 @@ export function ticketRevenueEstimate({flights,seats,occupancy,price,cost}={}){
 }
 const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
 const escText=(t)=>String(t||'');
+export const ROUTES_PER_PAGE=20;
+export function routeDirectoryPage(routes,page=1){
+ const pageCount=Math.max(1,Math.ceil(routes.length/ROUTES_PER_PAGE));
+ const current=Math.min(pageCount,Math.max(1,Number.isInteger(page)?page:1));
+ const start=(current-1)*ROUTES_PER_PAGE;
+ return {current,pageCount,total:routes.length,start,rows:routes.slice(start,start+ROUTES_PER_PAGE)};
+}
+export function routeDirectoryAirport(airport={},profile={}){
+ const city=String(profile.municipality||airport.municipality||'').trim();
+ const codes=[profile.icao,airport.icao,profile.code,airport.code];
+ const icao=codes.find(x=>typeof x==='string'&&/^[A-Z]{4}$/.test(x));
+ const code=icao||codes.find(x=>typeof x==='string'&&/^[A-Z0-9]{2,7}$/.test(x));
+ return city?(code?city+' ('+code+')':city):code||'—';
+}
+export const routeDirectoryAircraft=route=>route.aircraftRegistration||String(route.aircraftLabel||'Not assigned').replace(/\s+·\s+[A-Z0-9]+(?:[-_][A-Z0-9]+)+$/,'');
 const card=(title,body,kicker='OPERATIONS PLANNING')=>'<article class="panel workspace-panel"><span class="panel-kicker">'+kicker+'</span><h2>'+title+'</h2>'+body+'</article>';
 export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogoUrl}={}){
  if(!doc||!identity||typeof identity!=='string'||!/^[\w-]{3,128}$/.test(identity))throw Error('Verified account required');
@@ -71,6 +85,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
  let server={connected:false,reader:null,scheduler:null,countries:[],airline:null};
  const root={
   'route-list':$('workspace-route-list'),
+  'interline':$('workspace-interline'),
   'route-details':$('workspace-route-details'),
   'hubs':$('workspace-hubs'),
   'tickets':$('workspace-tickets'),
@@ -80,11 +95,11 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   '<p class="hint">Only accepted operational routes are listed here. Unsubmitted and unapproved plans are kept separately in Route planning.</p>'+
   '<p id="operations-routes-feedback" class="route-cancel-result" role="status" aria-live="polite"></p>'+
   '<div id="operations-route-list" class="operations-route-table"></div>'+
-  '<div class="workspace-actions"><button type="button" class="secondary" data-ops-page="routes">Create a route</button></div>'+
-
-  '<p id="operations-flight-readiness" class="hint" role="status">Flight readiness will appear after the airline database is checked.</p>'+
-  '<div id="operations-partner-console" class="operations-partner-console"></div>',
+  '<div id="operations-route-pages" class="airport-office-pagination" aria-label="My routes pages" hidden></div>'+
+  '<div class="workspace-actions"><button type="button" class="secondary" data-ops-page="routes">Create a route</button></div>',
   'ROUTE DIRECTORY');
+ if(root.interline)root.interline.innerHTML=card('Airline partnerships',
+  '<div id="operations-partner-console" class="operations-partner-console"></div>','INTERLINE COOPERATION');
  if(root['route-details'])root['route-details'].innerHTML=card('Route Details',
   '<div class="profile-back-link"><button type="button" class="route-text-action" data-ops-page="route-list">Back to My routes</button></div>'+
   '<div id="operations-route-detail" class="operations-route-detail-content"></div>'+
@@ -186,8 +201,6 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   const ticket=++remotePlanTicket;
   if(!server.connected||!airlineId||typeof scheduler?.list!=='function'){
    remotePlans=[];
-   message('operations-flight-readiness',
-    'Airline database is not connected. Flight readiness cannot be verified.');
    renderRoutes();return;
   }
   try{
@@ -195,14 +208,10 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    if(ticket!==remotePlanTicket)return;
    if(!Array.isArray(reply?.plans))throw Error('Plan list unavailable');
    remotePlans=reply.plans.map(normalizePlan).filter(Boolean);
-   message('operations-flight-readiness',
-    summarizeSection9FlightReadiness(reply).text);
    renderRoutes();
   }catch{
    if(ticket!==remotePlanTicket)return;
    remotePlans=[];
-   message('operations-flight-readiness',
-    'Airline flight readiness could not be verified. No flight activation was confirmed.');
    renderRoutes();
    message('operations-routes-feedback',
     'Accepted routes could not be verified. Refresh when connected. Saved drafts remain in Route planning.');
@@ -216,6 +225,21 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   doc,host:$('operations-route-detail'),getServer:()=>server,
   getRoutes:()=>allRoutes()
  });
+ let routePage=1;
+ const airportDirectoryProfiles=new Map();
+ function directoryAirportProfile(airport){
+  if(!airport?.key||!server.connected||typeof server.reader?.airportProfile!=='function')return Promise.resolve({});
+  if(airport.icao&&airport.municipality)return Promise.resolve(airport);
+  const key=airport.key;
+  if(!airportDirectoryProfiles.has(key)){
+   const pending=Promise.resolve().then(()=>server.reader.airportProfile(key)).then(reply=>{
+    if(reply?.airport?.key!==key)throw Error('Airport profile mismatch');
+    return reply.airport;
+   }).catch(()=>{airportDirectoryProfiles.delete(key);return {};});
+   airportDirectoryProfiles.set(key,pending);
+  }
+  return airportDirectoryProfiles.get(key);
+ }
  function renderRoutes(){
   const root=$('operations-route-list');if(!root)return;
   root.replaceChildren();
@@ -223,6 +247,16 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   const candidates=all.map((route,index)=>({route,index})).filter(({route})=>route.operationallyVerified===true&&route.serverScheduleStatus==='active'&&!!route.serverScheduleId);
   const drafts=$('operations-planning-drafts');
   if(drafts){drafts.replaceChildren();for(const [index,route] of all.entries()){if(route.serverScheduleStatus==='cancelled'||route.operationallyVerified===true||route.serverScheduleId&&route.serverScheduleStatus==='active')continue;const row=doc.createElement('div');row.className='workspace-actions';const label=doc.createElement('span');label.textContent=String(route.flightNumber||'Draft')+' · '+String(route.from?.name||route.from?.key||'—')+' → '+String(route.to?.name||route.to?.key||'—');const open=doc.createElement('button');open.type='button';open.className='secondary';open.dataset.opsRouteEdit=String(index);open.textContent='Review draft';row.append(label,open);drafts.append(row);}if(!drafts.childElementCount)drafts.textContent='No saved planning drafts.';}
+  const pages=$('operations-route-pages'),page=routeDirectoryPage(candidates,routePage);
+  routePage=page.current;
+  if(pages){
+   pages.replaceChildren();pages.hidden=page.pageCount<=1;
+   if(page.pageCount>1){
+    const button=(label,direction,disabled)=>{const b=doc.createElement('button');b.type='button';b.className='secondary';b.textContent=label;b.dataset.opsRoutePage=String(direction);b.disabled=disabled;return b;};
+    const summary=doc.createElement('span');summary.textContent=(page.start+1)+'–'+(page.start+page.rows.length)+' of '+page.total+' routes · Page '+page.current+' / '+page.pageCount;
+    pages.append(button('Previous',-1,page.current===1),summary,button('Next',1,page.current===page.pageCount));
+   }
+  }
   if(!candidates.length){
    const p=doc.createElement('p');p.className='hint';
    p.textContent='No accepted operational routes. Use Create a route to start an operational route.';
@@ -236,7 +270,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   }
   grid.append(head);
   const days=['Mo','Tu','We','Th','Fr','Sa','Su'];
-  for(const {index,route} of candidates){
+  for(const {index,route} of page.rows){
    if(!route?.from||!route?.to)continue;
    const row=doc.createElement('div');row.className='operations-route-directory-row';
    const add=text=>{
@@ -244,8 +278,11 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     cell.textContent=String(text??'—');row.append(cell);return cell;
    };
    add(route.flightNumber||'—');
-   add((route.from.name||route.from.municipality||'—')+' → '+
-    (route.to.name||route.to.municipality||'—'));
+   const cityCell=add(routeDirectoryAirport(route.from)+' → '+routeDirectoryAirport(route.to));
+   cityCell.className='operations-route-city';
+   void Promise.all([directoryAirportProfile(route.from),directoryAirportProfile(route.to)]).then(([from,to])=>{
+    cityCell.textContent=routeDirectoryAirport(route.from,from)+' → '+routeDirectoryAirport(route.to,to);
+   });
    const schedule=Array.isArray(route.schedule)?route.schedule.filter(x=>
     Number.isInteger(x?.day)&&x.day>=0&&x.day<=6&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(x.time)):[];
    const times=[...new Set(schedule.map(x=>x.time))];
@@ -260,7 +297,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    }
    add(savedArrivalLocal?(route.operationallyVerified?'':'~')+savedArrivalLocal:
     timed&&route.from.timezoneIana&&route.from.timezoneIana===route.to.timezoneIana?'~'+timed.arrivalClock:'—');
-   add(route.aircraftLabel||'Not assigned');
+   add(routeDirectoryAircraft(route));
    const weekdays=doc.createElement('span');weekdays.className='operations-route-weekdays';
    weekdays.setAttribute('aria-label','Days: '+(schedule.length?schedule.map(x=>days[x.day]).join(', '):'None selected'));
    for(let day=0;day<7;day++){
@@ -403,6 +440,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   return {values:p,estimate};
  }
  function updateData(value){
+  if(value?.airline?.id!==server.airline?.id||value?.reader!==server.reader){routePage=1;airportDirectoryProfiles.clear();}
   server={...server,...value};
   playerStore=value?.playerDraftStore||null;
   state=playerStore?.ready('workplan')?playerStore.snapshot('workplan'):{};
@@ -434,6 +472,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
  const main=$('player-main');
  main?.addEventListener('click',async e=>{
   const target=e.target.closest('button');if(!target)return;
+  if(target.dataset.opsRoutePage!==undefined){const direction=Number(target.dataset.opsRoutePage);if(!target.disabled&&[-1,1].includes(direction)){routePage+=direction;renderRoutes();}return;}
   if(target.dataset.opsPage){goTo?.(target.dataset.opsPage);return;}
   if(target.dataset.opsRouteEdit!==undefined){
    const i=Number(target.dataset.opsRouteEdit);
