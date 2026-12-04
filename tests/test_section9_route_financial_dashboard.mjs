@@ -250,3 +250,15 @@ test('settled flight finance itemization remains available in a modal',async()=>
  assert.match(source,/for\(const \[key,label\] of FEES\)/);
  assert.match(source,/Final profit \/ loss/);
 });
+
+test('shared completed flight details include all itemized costs and income',async()=>{
+ const {settledFlightFinancialLines}=await import('../website/section9-route-finance-panel.mjs');
+ const lines=settledFlightFinancialLines({ticketIncomeUsd:3160,revenueUsd:3160,totalCostsUsd:6131.06,profitLossUsd:-2971.06,fees:{arrivalLandingUsd:2340}});
+ assert.equal(lines.find(x=>x[0]==='Destination landing')[1],'$2,340.00');
+ assert.equal(lines.find(x=>x[0]==='Ticket income')[1],'$3,160.00');
+ assert.equal(lines.find(x=>x[0]==='Balance')[1],'-$2,971.06');
+ assert.equal(lines.find(x=>x[0]==='Balance')[2],'route-balance-negative');
+ assert.ok(lines.some(x=>x[0]==='Crew'));
+ const server=await readFile(new URL('../server/flight-schedule-service.mjs',import.meta.url),'utf8');
+ assert.match(server,/AS "financialDetails"/);
+});
