@@ -118,6 +118,10 @@ function safeDashboard(v,route,airlineId){
  return v;
 }
 export {safeDashboard as validateRouteFinancialDashboard};
+export function settledFlightFinancialLines(f){
+ const rows=[...FLIGHT_INCOME.map(([key,label])=>[label,money(f[key])]),['Total revenue',money(f.revenueUsd)],...FEES.map(([key,label])=>[label,money(f.fees?.[key])]),['Airport and navigation total',money(f.airportNavigationCostsUsd)],...OTHER_COSTS.map(([key,label])=>[label,money(f[key])]),['Total operating cost',money(f.totalCostsUsd)],['Balance',money(f.profitLossUsd),balanceClass(f.profitLossUsd)]];
+ return rows;
+}
 
 export function formatGameDate(value){return formatPlayerDate(value,{timeZone:'UTC'});}
 export function gameUtcTime(value){
