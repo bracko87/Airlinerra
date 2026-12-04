@@ -46,6 +46,7 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
   storageCostPreview:({airlineId,aircraftInventoryId,purpose,destinationAirportKey,departureUtc})=>read(FLEET_PATH,{action:'storage-cost-preview',airlineId,aircraftInventoryId,purpose,destinationAirportKey,departureUtc}),
   storageOverview:(airlineId,aircraftInventoryId)=>read(FLEET_PATH,{action:'storage-overview',airlineId,aircraftInventoryId}),
   cabinOverview:airlineId=>read(FLEET_PATH,{action:'cabin-overview',airlineId}),
+  cabinRefitAvailability:({airlineId,aircraftInventoryId,startUtc})=>read(FLEET_PATH,{action:'cabin-refit-availability',airlineId,aircraftInventoryId,startUtc}),
   saveCabinDraft:layout=>read(FLEET_PATH,{action:'cabin-save-draft',...layout}),
   prepareCabinRefitQuote:details=>read(FLEET_PATH,{action:'cabin-prepare-quote',...details}),
   cabinRefitQuoteStatus:({airlineId,aircraftInventoryId})=>
