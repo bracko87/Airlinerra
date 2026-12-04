@@ -121,7 +121,7 @@ test('settings and local hypothetical briefs remain separate from owner-scoped p
  assert.match(workspace,/loadMaintenancePreview/);
  assert.match(workspace,/Maintenance data loading/);
  assert.match(workspace,/canScheduleMaintenance!==false/);
- assert.match(workspace,/Base game cost/);
+ assert.match(workspace,/Base cost/);
  assert.match(workspace,/data-fleet-aircraft-open/);
  assert.match(workspace,/Location not verified/);
  assert.match(workspace,/fleet-detail-save/);
