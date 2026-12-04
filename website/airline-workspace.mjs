@@ -988,14 +988,15 @@ const pages=Object.freeze({
     <div id="fleet-configuration-preview" class="fleet-configuration-preview" aria-live="polite"></div>
     <label class="workspace-label" for="fleet-configuration-facility">Refit facility</label>
     <select id="fleet-configuration-facility" disabled><option value="">No confirmed refit appointment</option></select>
-    <p id="fleet-configuration-slot-status" class="hint">Refit booking slots and confirmed installation dates are not available yet.</p>
-    <div class="fleet-configuration-dialog-actions">
-      <button type="button" class="secondary" id="fleet-configuration-create">Design new company layout</button>
-      <button type="button" class="primary" id="fleet-configuration-save-draft" disabled>Save configuration proposal</button>
-      <button type="button" class="secondary" id="fleet-configuration-prepare-quote" disabled>Prepare refit quote (no booking)</button>
+    <div class="fleet-refit-datetime">
+      <div><label class="workspace-label" for="fleet-configuration-date">Refit start date (game UTC)</label><input id="fleet-configuration-date" type="date" required></div>
+      <div><label class="workspace-label" for="fleet-configuration-time">Start time (UTC)</label><input id="fleet-configuration-time" type="time" required step="60"></div>
+    </div>
+    <p id="fleet-configuration-slot-status" class="hint" role="status" aria-live="polite"></p>
+    <div class="fleet-configuration-dialog-actions profile-action-footer">
+      <button type="button" class="primary" id="fleet-configuration-confirm" disabled>Change aircraft configuration</button>
     </div>
     <p id="fleet-configuration-feedback" class="hint" role="status" aria-live="polite"></p>
-    <p class="hint">Saving a proposal does not replace installed seats, ground the aircraft, reserve a maintenance slot, or charge the airline. Final refit cost and installation date need a verified booking.</p>
   </div>
 </dialog>
 <section id="fleet-storage-panel" class="fleet-detail-section" hidden>
@@ -1337,11 +1338,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    getAirline:()=>data.airline,
    getAircraft:()=>marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId)||null,
    getFleetClient:()=>data.fleetClient,
-   onDesign:id=>{
-    cabinConfigurationManager?.selectAircraft(id);
-    if(typeof goTo==='function')goTo('cabin-configurations');
-   },
-   onSaved:()=>cabinConfigurationManager?.updateData(data)
+   onSaved:()=>{cabinConfigurationManager?.updateData(data);void loadRealFleetMarket();void syncScheduleCalendar();}
   });
  }catch{console.warn('Aircraft configuration popup unavailable')}
  function applyPreferences(){
