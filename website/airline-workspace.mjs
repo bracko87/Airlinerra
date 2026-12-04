@@ -954,27 +954,7 @@ const pages=Object.freeze({
       <p id="fleet-detail-feedback" class="hint" role="status" aria-live="polite"></p>
     </div>
   </div>
-  <section class="fleet-aircraft-image-panel" aria-label="Aircraft photo or livery">
-    <details id="fleet-aircraft-picture-disclosure" class="fleet-aircraft-picture-disclosure">
-      <summary class="fleet-aircraft-picture-summary"><span>Aircraft picture and livery</span><span class="fleet-aircraft-picture-chevron" aria-hidden="true"></span></summary>
-      <div class="fleet-aircraft-picture-content">
-    <div class="fleet-aircraft-image-frame">
-      <img id="fleet-aircraft-image" alt="Current aircraft photo or custom livery" hidden>
-      <p id="fleet-aircraft-image-empty" class="hint">Aircraft image unavailable</p>
-    </div>
-    <div class="fleet-aircraft-image-actions">
-      <label class="workspace-label" for="fleet-aircraft-image-file">Aircraft picture or livery (only this airplane)</label>
-      <input id="fleet-aircraft-image-file" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="fleet-aircraft-image-help">
-      <div class="fleet-aircraft-image-buttons">
-        <button id="fleet-aircraft-image-save" type="button" class="primary" disabled>Save this aircraft image</button>
-        <button id="fleet-aircraft-image-reset" type="button" class="secondary" disabled>Use standard picture</button>
-      </div>
-      <p id="fleet-aircraft-image-help" class="hint">PNG, JPG or WebP up to 6 MB. Your uploaded image is private and applies only to this registered aircraft.</p>
-      <p id="fleet-aircraft-image-status" class="hint" role="status" aria-live="polite"></p>
-    </div>
-      </div>
-    </details>
-  </section>
+
 </div>
 <dialog id="fleet-configuration-dialog" class="fleet-configuration-dialog" aria-labelledby="fleet-configuration-dialog-heading">
   <div class="fleet-configuration-dialog-inner">
@@ -1011,38 +991,7 @@ const pages=Object.freeze({
     <p id="fleet-configuration-feedback" class="hint" role="status" aria-live="polite"></p>
   </div>
 </dialog>
-<section id="fleet-storage-panel" class="fleet-detail-section" hidden>
- <h4>Long-term aircraft storage</h4>
- <p id="fleet-storage-release-note" class="hint" role="status">Storage actions are not released yet.</p>
- <div class="fleet-detail-grid">
- <div class="fleet-detail-row"><span>Storage status</span><strong id="fleet-storage-state">—</strong></div>
- <div class="fleet-detail-row"><span>Storage airport</span><strong id="fleet-storage-airport">—</strong></div>
- <div class="fleet-detail-row"><span>Stored since</span><strong id="fleet-storage-started">—</strong></div>
- <div class="fleet-detail-row"><span>Monthly storage fee</span><strong id="fleet-storage-monthly">—</strong></div>
- <div class="fleet-detail-row"><span>Outstanding storage fees</span><strong id="fleet-storage-arrears">—</strong></div>
- <div class="fleet-detail-row"><span>Next payment date (game)</span><strong id="fleet-storage-due">—</strong></div>
- <div class="fleet-detail-row"><span>Pending relocation</span><strong id="fleet-storage-flight">—</strong></div>
- </div>
 
- <dialog id="fleet-storage-dialog" class="fleet-configuration-dialog" aria-labelledby="fleet-storage-dialog-title">
- <div class="fleet-configuration-dialog-inner">
- <div class="fleet-configuration-dialog-title"><h3 id="fleet-storage-dialog-title">Storage relocation preview</h3><button type="button" class="secondary" id="fleet-storage-close">Close</button></div>
- <p id="fleet-storage-planning-origin" class="hint"></p>
- <label class="workspace-label" for="fleet-storage-search">Search destination airport</label>
- <div class="workspace-actions"><input id="fleet-storage-search" type="search" maxlength="80" placeholder="Airport name or code"><button type="button" class="secondary" id="fleet-storage-search-button">Search</button></div>
- <label class="workspace-label" for="fleet-storage-destination">Destination airport</label>
- <select id="fleet-storage-destination" disabled><option value="">Select an airport</option></select>
- <label class="workspace-label" for="fleet-storage-departure">Departure (UTC, game time)</label>
- <input id="fleet-storage-departure" type="datetime-local" step="60">
- <div class="workspace-actions"><button type="button" class="secondary" id="fleet-storage-quote" disabled>Calculate relocation cost</button></div>
- <p id="fleet-storage-planning-feedback" class="hint" role="status" aria-live="polite"></p>
- <div id="fleet-storage-quote-result" class="fleet-detail-grid" aria-live="polite"></div>
- <button type="button" class="primary" disabled id="fleet-storage-book">Confirm relocation booking</button>
- <p class="hint">Preview does not reserve slots or charge money. Confirmation requires verified operational clearance.</p>
- </div></dialog>
- <p class="hint">Unlimited storage duration. A physical relocation flight is required; creating a request alone does not change aircraft location or status.</p>
- <details><summary>Storage history</summary><div id="fleet-storage-history" class="hint">Storage history unavailable.</div></details>
-</section>
 <section class="fleet-detail-section"><h4>Airframe condition and usage</h4><div class="fleet-detail-grid"><div class="fleet-detail-row"><span>Individual aircraft manufacture year</span><strong id="fleet-detail-manufacture-year">—</strong></div>
 <div class="fleet-detail-row"><span>Individual aircraft age</span><strong id="fleet-detail-aircraft-age">—</strong></div>
 <div class="fleet-detail-row"><span>Verified condition</span><strong id="fleet-detail-condition">—</strong></div>
@@ -1088,6 +1037,7 @@ const pages=Object.freeze({
  </div>
  <p id="fleet-reliability-notice" class="hint" role="status" aria-live="polite"></p>
 </section>
+<section id="fleet-next-flights" class="fleet-maintenance-preview" aria-label="Next 10 scheduled flights"><h3>Next 10 scheduled flights</h3><div id="fleet-next-flights-content" aria-live="polite">Loading verified flight schedule…</div></section>
 <section id="fleet-flight-history" class="fleet-maintenance-preview" aria-label="Last 10 flights"><h3>Last 10 flights</h3><div id="fleet-flight-history-content" aria-live="polite">Loading verified flight history…</div></section>
 <section id="fleet-maintenance-preview" class="fleet-maintenance-preview" aria-label="Aircraft maintenance cycle" aria-live="polite">Maintenance information loads when you open this aircraft.</section>
 <section id="fleet-starter-commissioning" class="fleet-maintenance-preview" aria-label="Starter aircraft commissioning" hidden>
@@ -1114,6 +1064,59 @@ const pages=Object.freeze({
  <h4>Compare maintenance providers</h4>
  <p class="hint">Compare AI providers and reserve a service at the aircraft's present airport. Future starts require a confirmed ground window. For another airport, estimate a round-trip relocation before booking becomes available.</p>
  <div id="fleet-maintenance-providers" aria-live="polite"></div>
+</section>
+  <section class="fleet-aircraft-image-panel" aria-label="Aircraft photo or livery">
+    <details id="fleet-aircraft-picture-disclosure" class="fleet-aircraft-picture-disclosure">
+      <summary class="fleet-aircraft-picture-summary"><span>Aircraft picture and livery</span><span class="fleet-aircraft-picture-chevron" aria-hidden="true"></span></summary>
+      <div class="fleet-aircraft-picture-content">
+    <div class="fleet-aircraft-image-frame">
+      <img id="fleet-aircraft-image" alt="Current aircraft photo or custom livery" hidden>
+      <p id="fleet-aircraft-image-empty" class="hint">Aircraft image unavailable</p>
+    </div>
+    <div class="fleet-aircraft-image-actions">
+      <label class="workspace-label" for="fleet-aircraft-image-file">Aircraft picture or livery (only this airplane)</label>
+      <input id="fleet-aircraft-image-file" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="fleet-aircraft-image-help">
+      <div class="fleet-aircraft-image-buttons">
+        <button id="fleet-aircraft-image-save" type="button" class="primary" disabled>Save this aircraft image</button>
+        <button id="fleet-aircraft-image-reset" type="button" class="secondary" disabled>Use standard picture</button>
+      </div>
+      <p id="fleet-aircraft-image-help" class="hint">PNG, JPG or WebP up to 6 MB. Your uploaded image is private and applies only to this registered aircraft.</p>
+      <p id="fleet-aircraft-image-status" class="hint" role="status" aria-live="polite"></p>
+    </div>
+      </div>
+    </details>
+  </section>
+<section id="fleet-storage-panel" class="fleet-detail-section" hidden>
+ <h4>Long-term aircraft storage</h4>
+ <p id="fleet-storage-release-note" class="hint" role="status">Storage actions are not released yet.</p>
+ <div class="fleet-detail-grid">
+ <div class="fleet-detail-row"><span>Storage status</span><strong id="fleet-storage-state">—</strong></div>
+ <div class="fleet-detail-row"><span>Storage airport</span><strong id="fleet-storage-airport">—</strong></div>
+ <div class="fleet-detail-row"><span>Stored since</span><strong id="fleet-storage-started">—</strong></div>
+ <div class="fleet-detail-row"><span>Monthly storage fee</span><strong id="fleet-storage-monthly">—</strong></div>
+ <div class="fleet-detail-row"><span>Outstanding storage fees</span><strong id="fleet-storage-arrears">—</strong></div>
+ <div class="fleet-detail-row"><span>Next payment date (game)</span><strong id="fleet-storage-due">—</strong></div>
+ <div class="fleet-detail-row"><span>Pending relocation</span><strong id="fleet-storage-flight">—</strong></div>
+ </div>
+
+ <dialog id="fleet-storage-dialog" class="fleet-configuration-dialog" aria-labelledby="fleet-storage-dialog-title">
+ <div class="fleet-configuration-dialog-inner">
+ <div class="fleet-configuration-dialog-title"><h3 id="fleet-storage-dialog-title">Storage relocation preview</h3><button type="button" class="secondary" id="fleet-storage-close">Close</button></div>
+ <p id="fleet-storage-planning-origin" class="hint"></p>
+ <label class="workspace-label" for="fleet-storage-search">Search destination airport</label>
+ <div class="workspace-actions"><input id="fleet-storage-search" type="search" maxlength="80" placeholder="Airport name or code"><button type="button" class="secondary" id="fleet-storage-search-button">Search</button></div>
+ <label class="workspace-label" for="fleet-storage-destination">Destination airport</label>
+ <select id="fleet-storage-destination" disabled><option value="">Select an airport</option></select>
+ <label class="workspace-label" for="fleet-storage-departure">Departure (UTC, game time)</label>
+ <input id="fleet-storage-departure" type="datetime-local" step="60">
+ <div class="workspace-actions"><button type="button" class="secondary" id="fleet-storage-quote" disabled>Calculate relocation cost</button></div>
+ <p id="fleet-storage-planning-feedback" class="hint" role="status" aria-live="polite"></p>
+ <div id="fleet-storage-quote-result" class="fleet-detail-grid" aria-live="polite"></div>
+ <button type="button" class="primary" disabled id="fleet-storage-book">Confirm relocation booking</button>
+ <p class="hint">Preview does not reserve slots or charge money. Confirmation requires verified operational clearance.</p>
+ </div></dialog>
+ <p class="hint">Unlimited storage duration. A physical relocation flight is required; creating a request alone does not change aircraft location or status.</p>
+ <details><summary>Storage history</summary><div id="fleet-storage-history" class="hint">Storage history unavailable.</div></details>
 </section>
 <section id="fleet-profile-actions" class="fleet-detail-section" hidden aria-label="Aircraft actions">
  <p id="fleet-storage-booking-feedback" class="hint" role="status" aria-live="polite"></p>
@@ -1494,6 +1497,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    if(ticket!==scheduleFetchVersion||data.airline?.id!==airlineId)return;
    if(result?.status!=='verified_aircraft_calendar'||result.readOnly!==true||!Array.isArray(result.fleet)||!Array.isArray(result.events))throw Error('Invalid calendar response');
    scheduleSnapshot=result;scheduleReadError=false;renderSchedule();
+   if(selectedFleetAircraftId)void loadAircraftUpcomingFlights(selectedFleetAircraftId);
   }catch{
    if(ticket!==scheduleFetchVersion)return;
    scheduleSnapshot=null;scheduleReadError=true;renderSchedule();
@@ -1795,6 +1799,36 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   notice.textContent='A–D checks require an eligible maintenance facility. Local maintenance reservations are available below. Relocation reservations remain subject to the release status.';
   host.append(notice);
  }
+ let upcomingFlightVersion=0;
+ async function loadAircraftUpcomingFlights(aircraftId){
+  const ticket=++upcomingFlightVersion,airlineId=data.airline?.id,scheduler=data.scheduler,host=$('fleet-next-flights-content');
+  if(!host)return;
+  host.textContent='Loading verified flight schedule…';
+  const current=()=>ticket===upcomingFlightVersion&&selectedFleetAircraftId===aircraftId&&data.airline?.id===airlineId;
+  if(!data.connected||!airlineId||!aircraftId||typeof scheduler?.aircraftCalendar!=='function'){host.textContent='Verified flight schedule unavailable.';return;}
+  try{
+   const fetcher=doc.defaultView?.fetch?.bind(doc.defaultView)||globalThis.fetch;
+   const [r,time]=await Promise.all([scheduler.aircraftCalendar(airlineId),fetcher(WORLD_TIME_URL,{method:'GET',headers:{Accept:'application/json'},cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'}).then(async response=>response.ok?verifyWorldTimeResponse(await response.json()):null)]);
+   if(!current())return;
+   if(r?.status!=='verified_aircraft_calendar'||r.readOnly!==true||!Array.isArray(r.fleet)||!Array.isArray(r.events)||!Number.isFinite(time))throw Error('Unverified calendar');
+   const events=r.events.filter(e=>e.aircraftInventoryId===aircraftId&&['flight','relocation'].includes(e.kind)&&!['arrived','completed','cancelled','in_flight','departed','closed'].includes(e.status)&&Date.parse(e.startUtc)>=time&&Date.parse(e.arrivalUtc)>Date.parse(e.startUtc)).sort((a,b)=>Date.parse(a.startUtc)-Date.parse(b.startUtc)||String(a.id).localeCompare(String(b.id))).slice(0,10);
+   host.replaceChildren();
+   const el=(parent,tag,label,cls)=>{const n=doc.createElement(tag);if(label!=null)n.textContent=String(label);if(cls)n.className=cls;parent.append(n);return n;};
+   if(!events.length){el(host,'p','No upcoming scheduled aircraft movements in the available seven-day calendar.','hint');return;}
+   const table=el(el(host,'div',null,'fleet-maintenance-scroll'),'table',null,'fleet-maintenance-table fleet-history-table');
+   const header=el(el(table,'thead'),'tr');
+   for(const label of ['Flight','From','To','Departure (UTC)','Arrival (UTC)','Airborne time','Passengers','Operating cost','Details'])el(header,'th',label);
+   const body=el(table,'tbody'),stamp=v=>formatPlayerDate(v,{timeZone:'UTC',includeTime:true});
+   for(const e of events){
+    const row=el(body,'tr'),minutes=Math.round((Date.parse(e.arrivalUtc)-Date.parse(e.startUtc))/60000);
+    for(const value of [e.label||'Relocation',e.fromCode||'—',e.toCode||'—',stamp(e.startUtc),stamp(e.arrivalUtc),Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m',e.kind==='relocation'?'—':'Not recorded',e.costUsd==null?'Not quoted':usd(e.costUsd)])el(row,'td',value);
+    const cell=el(row,'td');
+    if(e.kind==='flight'&&/^[A-Z0-9]{2}[0-9]{1,4}$/.test(e.label||'')){const b=el(cell,'button','View','fleet-history-open');b.type='button';b.dataset.scheduleFlight=e.label;}
+    else el(cell,'span',String(e.status||'Scheduled').replaceAll('_',' '));
+   }
+   el(host,'p','Earliest confirmed departures first. Includes available commercial and relocation movements; calendar coverage is seven game days. Future costs and passenger counts are shown only when supplied.','hint');
+  }catch{if(current())host.textContent='Verified flight schedule unavailable. Reopen this aircraft to retry.';}
+ }
  let historyFetchVersion=0;
  async function loadAircraftHistory(aircraftId){
   const ticket=++historyFetchVersion,airlineId=data.airline?.id,scheduler=data.scheduler,host=$('fleet-flight-history-content'),cost=$('fleet-detail-operating-cost');
@@ -1831,7 +1865,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    for(const flight of r.flights){
     if(typeof flight?.occurrenceId!=='string'||!Number.isInteger(flight.airborneMinutes)||flight.airborneMinutes<=0||!Number.isFinite(Date.parse(flight.departureUtc))||!Number.isFinite(Date.parse(flight.arrivalUtc)))throw Error('Unverified flight row');
     const row=el(body,'tr');
-    const flightLabel=flight.flightNumber||'Relocation';
+    const flightLabel=flight.flightNumber||flight.movementLabel||'Relocation';
     for(const value of [flightLabel,flight.fromCode,flight.toCode,stamp(flight.departureUtc),stamp(flight.arrivalUtc),duration(flight.airborneMinutes),flight.passengers??'—',money(flight.costUsd)])el(row,'td',value);
     const cell=el(row,'td');const more=el(cell,'button','View','fleet-history-open');
     more.type='button';more.setAttribute('aria-expanded','false');
@@ -1871,6 +1905,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
  async function loadMaintenancePreview(aircraftId){
   void loadAircraftReliability(aircraftId);
   void loadAircraftHistory(aircraftId);
+  void loadAircraftUpcomingFlights(aircraftId);
   const ticket=++maintenanceFetchVersion;
   const airlineId=data.airline?.id,client=data.fleetClient;
   maintenanceLast=null;renderMaintenancePreview();
