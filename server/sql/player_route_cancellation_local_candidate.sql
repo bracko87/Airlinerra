@@ -9,7 +9,7 @@ CREATE TABLE airlinerra_game.route_closure_requests_v1(
  schedule_id uuid PRIMARY KEY REFERENCES airlinerra_game.airline_flight_schedule_drafts_v1(id),
  airline_id uuid NOT NULL REFERENCES airlinerra_game.airlines(id),
  effective_utc timestamptz NOT NULL, requested_at timestamptz NOT NULL,
- mode text NOT NULL CHECK(mode IN('immediate','notice')),
+ mode text NOT NULL CHECK(mode IN('immediate','notice','notice3','tomorrow')),
  closed_at timestamptz, slots_released integer CHECK(slots_released>=0)
 );
 CREATE TABLE airlinerra_game.route_cancellation_receipts_v1(
@@ -252,10 +252,10 @@ REVOKE ALL ON FUNCTION airlinerra_game.finalize_player_route_closure_v1(uuid) FR
 CREATE FUNCTION airlinerra_game.owned_route_cancellation_v1(p_player uuid,p_airline uuid,p_schedule uuid,p_mode text,p_occurrence uuid,p_effective timestamptz,p_quote text,p_request uuid)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
 DECLARE s record; o record; prior record; c record; t timestamptz; cutoff timestamptz;
- flights jsonb; affected jsonb; q text; response jsonb; closure jsonb;n int;seats int;
+ flights jsonb; affected jsonb; q text; response jsonb; closure jsonb;n int;seats int;notice_interval interval;
 BEGIN
  IF current_user<>'postgres' THEN RAISE EXCEPTION USING ERRCODE='42501';END IF;
- IF p_mode IS NULL OR p_mode NOT IN('immediate','notice','flight','today') THEN RAISE EXCEPTION USING ERRCODE='22023';END IF;
+ IF p_mode IS NULL OR p_mode NOT IN('immediate','notice','notice3','tomorrow','flight','today') THEN RAISE EXCEPTION USING ERRCODE='22023';END IF;
  IF p_request IS NOT NULL THEN
   PERFORM pg_advisory_xact_lock(583729,10041);PERFORM pg_advisory_xact_lock(583729,10027);
  END IF;
@@ -279,20 +279,21 @@ BEGIN
  IF s.status<>'active' OR NOT s.operationally_verified THEN RETURN jsonb_build_object('status','active_route_required','confirmed',false);END IF;
  t:=airlinerra_game.section9_verified_world_instant_v1();
  IF t IS NULL THEN RETURN jsonb_build_object('status','game_clock_unavailable','confirmed',false);END IF;
- cutoff:=coalesce(p_effective, date_trunc('minute',t)+CASE WHEN p_mode='notice' THEN interval '168 hours 5 minutes' ELSE interval '0' END);
- IF p_request IS NOT NULL AND (p_effective IS NULL OR p_quote IS NULL OR CASE WHEN p_mode='notice' THEN cutoff<t+interval '168 hours' OR cutoff>t+interval '168 hours 5 minutes' ELSE cutoff<t-interval '5 minutes' OR cutoff>t END) THEN RETURN jsonb_build_object('status','preview_expired','confirmed',false);END IF;
+ notice_interval:=CASE p_mode WHEN 'notice' THEN interval '168 hours' WHEN 'notice3' THEN interval '72 hours' WHEN 'tomorrow' THEN interval '24 hours' ELSE interval '0' END;
+ cutoff:=coalesce(p_effective, date_trunc('minute',t)+notice_interval+CASE WHEN notice_interval>interval '0' THEN interval '5 minutes' ELSE interval '0' END);
+ IF p_request IS NOT NULL AND (p_effective IS NULL OR p_quote IS NULL OR CASE WHEN notice_interval>interval '0' THEN cutoff<t+notice_interval OR cutoff>t+notice_interval+interval '5 minutes' ELSE cutoff<t-interval '5 minutes' OR cutoff>t END) THEN RETURN jsonb_build_object('status','preview_expired','confirmed',false);END IF;
  SELECT coalesce(jsonb_agg(jsonb_build_object('occurrenceId',x.id,'departureUtc',x.departure_utc,'bookedSeats',x.booked_seats) ORDER BY x.departure_utc,x.id),'[]'::jsonb) INTO flights
  FROM airlinerra_game.section9_dated_flight_occurrences_v1 x WHERE x.schedule_id=p_schedule AND x.booking_status='open'
  AND NOT EXISTS(SELECT 1 FROM airlinerra_game.section9_operated_flight_movements_v1 m WHERE m.flight_occurrence_id=x.schedule_id::text||':'||x.flight_local_date::text||':'||x.weekly_entry::text)
  AND (p_mode<>'today' OR x.flight_local_date=(t AT TIME ZONE (SELECT timezone_iana FROM airlinerra_game.airport_reference_profiles WHERE world_id=1 AND airport_key=s.origin_airport_key))::date);
  IF p_mode IN('flight','today') AND p_occurrence IS NULL THEN RETURN jsonb_build_object('status','choose_flight','scheduleId',p_schedule,'flights',flights,'confirmed',false);END IF;
  SELECT coalesce(jsonb_agg(f ORDER BY f->>'departureUtc',f->>'occurrenceId'),'[]'::jsonb),count(*)::int,coalesce(sum((f->>'bookedSeats')::int),0)::int INTO affected,n,seats
- FROM jsonb_array_elements(flights) f WHERE p_mode='immediate' OR p_mode='notice' AND (f->>'departureUtc')::timestamptz>=cutoff OR p_mode IN('flight','today') AND f->>'occurrenceId'=p_occurrence::text;
+ FROM jsonb_array_elements(flights) f WHERE p_mode='immediate' OR p_mode IN('notice','notice3','tomorrow') AND (f->>'departureUtc')::timestamptz>=cutoff OR p_mode IN('flight','today') AND f->>'occurrenceId'=p_occurrence::text;
  IF p_mode IN('flight','today') AND n<>1 THEN RETURN jsonb_build_object('status','flight_not_available','confirmed',false);END IF;
  -- Do not silently drop closed-but-unflown flights, orphan capacity, prepaid tickets or cargo.
- IF p_mode IN('immediate','notice') AND EXISTS(SELECT 1 FROM airlinerra_game.section9_dated_flight_occurrences_v1 x WHERE x.schedule_id=p_schedule AND x.booking_status='closed' AND (p_mode='immediate' OR x.departure_utc>=cutoff) AND NOT EXISTS(SELECT 1 FROM airlinerra_game.section9_operated_flight_movements_v1 m WHERE m.flight_occurrence_id=x.schedule_id::text||':'||x.flight_local_date::text||':'||x.weekly_entry::text))
+ IF p_mode IN('immediate','notice','notice3','tomorrow') AND EXISTS(SELECT 1 FROM airlinerra_game.section9_dated_flight_occurrences_v1 x WHERE x.schedule_id=p_schedule AND x.booking_status='closed' AND (p_mode='immediate' OR x.departure_utc>=cutoff) AND NOT EXISTS(SELECT 1 FROM airlinerra_game.section9_operated_flight_movements_v1 m WHERE m.flight_occurrence_id=x.schedule_id::text||':'||x.flight_local_date::text||':'||x.weekly_entry::text))
  THEN RETURN jsonb_build_object('status','closed_unflown_flight_requires_recovery','confirmed',false);END IF;
- IF p_mode IN('immediate','notice') AND EXISTS(SELECT 1 FROM airlinerra_game.section9_occurrence_capacity_inventory_v1 x WHERE x.schedule_id=p_schedule AND (p_mode='immediate' OR x.departure_utc>=cutoff) AND (x.passengers_held>0 OR x.cargo_held_tonnes>0) AND NOT EXISTS(SELECT 1 FROM airlinerra_game.section9_dated_flight_occurrences_v1 o WHERE o.schedule_id=p_schedule AND o.schedule_id::text||':'||o.flight_local_date::text||':'||o.weekly_entry::text=x.physical_flight_id))
+ IF p_mode IN('immediate','notice','notice3','tomorrow') AND EXISTS(SELECT 1 FROM airlinerra_game.section9_occurrence_capacity_inventory_v1 x WHERE x.schedule_id=p_schedule AND (p_mode='immediate' OR x.departure_utc>=cutoff) AND (x.passengers_held>0 OR x.cargo_held_tonnes>0) AND NOT EXISTS(SELECT 1 FROM airlinerra_game.section9_dated_flight_occurrences_v1 o WHERE o.schedule_id=p_schedule AND o.schedule_id::text||':'||o.flight_local_date::text||':'||o.weekly_entry::text=x.physical_flight_id))
  THEN RETURN jsonb_build_object('status','unmatched_capacity_requires_recovery','confirmed',false);END IF;
  IF EXISTS(SELECT 1 FROM airlinerra_game.section9_passenger_reservation_batches_v1 b WHERE b.occurrence_id IN(SELECT (x->>'occurrenceId')::uuid FROM jsonb_array_elements(affected) x) AND (b.paid_upfront OR b.recognized_revenue_usd<>0))
  OR EXISTS(SELECT 1 FROM airlinerra_game.section9_occurrence_capacity_inventory_v1 x JOIN airlinerra_game.section9_dated_flight_occurrences_v1 o ON x.physical_flight_id=o.schedule_id::text||':'||o.flight_local_date::text||':'||o.weekly_entry::text WHERE o.id IN(SELECT (a->>'occurrenceId')::uuid FROM jsonb_array_elements(affected) a) AND x.cargo_held_tonnes<>0)
@@ -305,7 +306,7 @@ BEGIN
   response:=airlinerra_game.section9_cancel_with_passenger_recovery_v1(o.id,CASE WHEN p_mode IN('flight','today') THEN 'player_flight_cancellation' ELSE 'player_route_cancellation' END);
   IF response->>'cancelled' IS DISTINCT FROM 'true' THEN RAISE SQLSTATE 'ZX004';END IF;
  END LOOP;
- IF p_mode IN('immediate','notice') THEN
+ IF p_mode IN('immediate','notice','notice3','tomorrow') THEN
   INSERT INTO airlinerra_game.route_closure_requests_v1(schedule_id,airline_id,effective_utc,mode,requested_at) VALUES(p_schedule,p_airline,CASE WHEN p_mode='immediate' THEN t ELSE cutoff END,p_mode,t);
   closure:=airlinerra_game.finalize_player_route_closure_v1(p_schedule);
  ELSE closure:=jsonb_build_object('status','flight_cancelled');END IF;
