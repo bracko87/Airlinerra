@@ -288,7 +288,7 @@ test('Finance view uses posted ledger totals and labels bounded history accurate
  assert.equal(verifiedFinanceView(null,null,null).available,false);
 });
 
-test('aircraft profile stacks full-width identity above aircraft image and livery on desktop and mobile',async()=>{
+test('aircraft profile places full-width image and livery below the maintenance cycle',async()=>{
  const [css,workspace]=await Promise.all([read('../website/player-app.css'),read('../website/airline-workspace.mjs')]);
  const rules=[...css.matchAll(/\.fleet-aircraft-profile-top\{([^}]+)\}/g)];
  assert.ok(rules.length>=1);
@@ -297,8 +297,9 @@ test('aircraft profile stacks full-width identity above aircraft image and liver
  const top=workspace.indexOf('<div class="fleet-aircraft-profile-top">');
  const identity=workspace.indexOf('<div class="fleet-aircraft-identity-panel">',top);
  const image=workspace.indexOf('<section class="fleet-aircraft-image-panel"',identity);
- const airframe=workspace.indexOf('Airframe condition and usage',image);
- assert.ok(top>=0&&top<identity&&identity<image&&image<airframe);
+ const airframe=workspace.indexOf('Airframe condition and usage',identity);
+ const maintenance=workspace.indexOf('id="fleet-maintenance-preview"',airframe);
+ assert.ok(top>=0&&top<identity&&identity<airframe&&airframe<maintenance&&maintenance<image);
  assert.match(css,/\.fleet-aircraft-image-frame img\{display:block;width:auto;height:auto;max-width:min\(100%,800px\);max-height:420px;object-fit:contain;border-radius:10px\}/);
 });
 
