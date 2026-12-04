@@ -146,6 +146,8 @@ export function createFlightScheduleClient({auth,origin,fetchImpl=(...args)=>fet
      arrivalStand,turnaroundMinutes,fares,service,launchDelayDays,
      referenceDepartureUtc,referenceArrivalUtc}),
 
+  routeCancellationPreview:({airlineId,scheduleId,mode,occurrenceId=null})=>post({action:'route-cancellation-preview',airlineId,scheduleId,mode,occurrenceId}),
+  routeCancellationConfirm:({airlineId,scheduleId,mode,occurrenceId=null,effectiveUtc,quote,requestId})=>post({action:'route-cancellation-confirm',airlineId,scheduleId,mode,occurrenceId,effectiveUtc,quote,requestId}),
   planDelete:({airlineId,planId})=>
    post({action:'plan-delete',airlineId,planId}),
   save:({airlineId,aircraftInventoryId,flightNumber,originAirportKey,destinationAirportKey,
