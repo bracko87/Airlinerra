@@ -91,6 +91,14 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   '<dialog id="operations-route-cancel-confirm" class="route-cancel-confirm" aria-labelledby="operations-route-cancel-title">'+
    '<h4 id="operations-route-cancel-title">Cancel this route?</h4>'+
    '<p id="operations-route-cancel-info" role="status" aria-live="polite"></p>'+
+   '<div id="operations-route-cancel-options" hidden>'+
+    '<label class="workspace-label" for="operations-route-cancel-mode">Cancellation type</label>'+
+    '<select id="operations-route-cancel-mode"><option value="notice">Close entire route after 7 days</option><option value="immediate">Close entire route immediately</option><option value="today">Cancel today’s flight only</option><option value="flight">Cancel a specific flight</option></select>'+
+    '<label id="operations-route-cancel-flight-label" class="workspace-label" for="operations-route-cancel-flight" hidden>Departure to cancel (UTC, game time)</label>'+
+    '<select id="operations-route-cancel-flight" hidden><option value="">Select a departure</option></select>'+
+    '<button type="button" class="secondary" id="operations-route-cancel-preview">Review cancellation</button>'+
+    '<p class="hint" id="operations-route-cancel-quote" role="status" aria-live="polite"></p>'+
+   '</div>'+
    '<div class="workspace-actions">'+
     '<button type="button" class="secondary" id="operations-route-cancel-dismiss">Keep route</button>'+
     '<button type="button" class="primary route-danger-button" id="operations-route-cancel-confirm-button">Confirm cancellation</button></div>'+
@@ -134,8 +142,13 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
   '<p class="hint">Budget estimates only. No employees are hired, no salaries charged, and no staff market orders are placed.</p>',
   'STAFF AND SALARIES');
  let state={},playerStore=null;
- let cancelSelection=null,cancelBusy=false;
- const closeRouteCancellation=()=>{const dialog=$('operations-route-cancel-confirm');if(dialog?.open)dialog.close();cancelSelection=null;};
+ let cancelSelection=null,cancelBusy=false,cancelQuote=null,cancelRequestId=null;
+ const cancelOptions=$('operations-route-cancel-options'),cancelMode=$('operations-route-cancel-mode'),cancelFlight=$('operations-route-cancel-flight'),cancelFlightLabel=$('operations-route-cancel-flight-label');
+ const cancelPreview=$('operations-route-cancel-preview'),cancelConfirm=$('operations-route-cancel-confirm-button');
+ const invalidateCancellation=()=>{cancelQuote=null;cancelRequestId=null;if(cancelConfirm)cancelConfirm.disabled=true;const el=$('operations-route-cancel-quote');if(el)el.textContent='Review cancellation before confirming.';};
+ cancelMode?.addEventListener('change',()=>{invalidateCancellation();const single=['today','flight'].includes(cancelMode.value);cancelFlight.hidden=!single;cancelFlightLabel.hidden=!single;cancelFlight.replaceChildren(new Option('Select a departure',''));});
+ cancelFlight?.addEventListener('change',invalidateCancellation);
+ const closeRouteCancellation=()=>{const dialog=$('operations-route-cancel-confirm');if(dialog?.open)dialog.close();cancelSelection=null;cancelQuote=null;cancelRequestId=null;};
  const cancellationDialog=$('operations-route-cancel-confirm');
  cancellationDialog?.addEventListener('cancel',e=>{if(cancelBusy)e.preventDefault();});
  cancellationDialog?.addEventListener('close',()=>{cancelSelection=null;});
@@ -256,7 +269,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    const state=doc.createElement('span');
    state.className='operations-route-save-type';
    state.textContent=route.serverScheduleId?
-    (route.operationallyVerified?'Active':
+    (route.serverScheduleStatus==='cancelled'?'Cancelled · history retained':route.operationallyVerified?'Active':
      'Server schedule draft · inactive'):
     route.serverPlanningId?'Airline planning draft':'Local planning draft';
    row.append(state);
@@ -447,6 +460,17 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    const route=allRoutes()[details.index()],dialog=$('operations-route-cancel-confirm'),confirm=$('operations-route-cancel-confirm-button'),dismiss=$('operations-route-cancel-dismiss');
    if(!route||!dialog||!confirm||!dismiss||cancelBusy||dialog.open)return;
    const number=String(route.flightNumber||'this route');
+   if(route.serverScheduleId&&route.serverScheduleStatus==='active'&&route.operationallyVerified===true){
+    const connected=typeof server.scheduler?.routeCancellationPreview==='function'&&typeof server.scheduler?.routeCancellationConfirm==='function'&&!!server.airline?.id;
+    cancelSelection=connected?{number,planId:route.serverPlanningId||null,scheduleId:route.serverScheduleId,airlineId:server.airline.id,scheduler:server.scheduler}:null;
+    cancelOptions.hidden=false;cancelMode.value='notice';cancelMode.disabled=!connected;cancelFlight.hidden=true;cancelFlightLabel.hidden=true;cancelFlight.replaceChildren(new Option('Select a departure',''));cancelPreview.disabled=!connected;
+    invalidateCancellation();
+    message('operations-route-cancel-title','Cancel '+number+'?');
+    message('operations-route-cancel-info',connected?'Choose a cancellation type. The game will stop affected departures, handle existing reservations and release recurring airport slots when the route closes. Aircraft already in the air must finish their flights.':'This localhost preview cannot change live operational flights. You can inspect the options here; execution requires the isolated cancellation test database and API.');
+    confirm.hidden=false;confirm.disabled=true;dismiss.disabled=false;dismiss.textContent='Keep route';
+    dialog.showModal();return;
+   }
+   cancelOptions.hidden=true;cancelQuote=null;cancelRequestId=null;
    const blocked=route.serverScheduleId?(
     number+(route.serverScheduleStatus==='active'||route.operationallyVerified===true?' is an active route with a recurring flight schedule.':' has a protected flight schedule.')+'\n\n'+
     'Why is cancellation blocked? The game must safely stop future departures, handle any existing passenger bookings and release any reserved airport departure and arrival slots. Completed flight history must be preserved.\n\n'+
@@ -461,11 +485,55 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    dialog.showModal();
    return;
   }
+  if(target.id==='operations-route-cancel-preview'){
+   const sel=cancelSelection;
+   if(cancelBusy||!sel?.scheduleId||!cancelMode||server.airline?.id!==sel.airlineId||server.scheduler!==sel.scheduler)return;
+   const mode=cancelMode.value,occurrenceId=cancelFlight.hidden?null:cancelFlight.value||null;
+   invalidateCancellation();cancelBusy=true;cancelPreview.disabled=true;cancelMode.disabled=true;cancelFlight.disabled=true;
+   try{
+    const reply=await sel.scheduler.routeCancellationPreview({airlineId:sel.airlineId,scheduleId:sel.scheduleId,mode,occurrenceId});
+    if(cancelSelection!==sel||server.airline?.id!==sel.airlineId||server.scheduler!==sel.scheduler)return;
+    if(reply?.status==='choose_flight'&&reply.scheduleId===sel.scheduleId&&Array.isArray(reply.flights)){
+     cancelFlight.replaceChildren(new Option('Select a departure',''));
+     for(const f of reply.flights){if(typeof f.occurrenceId==='string'&&Number.isFinite(Date.parse(f.departureUtc)))cancelFlight.append(new Option(new Date(f.departureUtc).toISOString().replace('T',' ').slice(0,16)+' UTC · '+String(f.bookedSeats)+' passengers',f.occurrenceId));}
+     message('operations-route-cancel-quote',reply.flights.length?'Select the departure, then review again.':'No cancellable departures are available for this selection.');return;
+    }
+    if(reply?.status!=='cancellation_preview'||reply.scheduleId!==sel.scheduleId||reply.mode!==mode||reply.confirmed!==false||!/^[a-f0-9]{32}$/.test(reply.quote||'')||!Number.isFinite(Date.parse(reply.effectiveUtc))||!Number.isInteger(reply.affectedFlights)||!Number.isInteger(reply.affectedSeats)||reply.refundUsd!==0){
+     const hints={closure_already_scheduled:'Route closure is already scheduled. Aircraft and slots remain assigned until final commitments are cleared.',route_already_closed:'This route has already been closed.',paid_or_cargo_recovery_required:'Existing paid reservations or cargo require recovery before cancellation.',closed_unflown_flight_requires_recovery:'A closed, unflown departure requires recovery before cancellation.',unmatched_capacity_requires_recovery:'Existing capacity commitments require reconciliation before cancellation.'};
+     message('operations-route-cancel-quote',hints[reply?.status]||'Cancellation preview unavailable. No route has been changed.');return;
+    }
+    const effectiveUtc=new Date(reply.effectiveUtc).toISOString().replace('.000Z','Z');
+    cancelQuote=Object.freeze({mode,occurrenceId,effectiveUtc,quote:reply.quote});
+    cancelRequestId=globalThis.crypto?.randomUUID?.()||null;
+    message('operations-route-cancel-quote',(mode==='notice'?'Closure effective: '+effectiveUtc.replace('T',' ').replace('Z',' UTC')+'. Existing commitments before the cutoff remain.':mode==='immediate'?'Closure requested immediately. In-flight aircraft and final settlement must finish.':'Only the selected departure will be cancelled; the recurring route remains active.')+'\nAffected opened departures: '+reply.affectedFlights+' · Passenger reservations: '+reply.affectedSeats+' · Cash refunds: $0 (unpaid tickets). No additional compensation formula has been configured.');
+    cancelConfirm.disabled=!cancelRequestId;
+   }catch{message('operations-route-cancel-quote','Cancellation preview could not be verified. No changes were made.');}
+   finally{cancelBusy=false;cancelPreview.disabled=false;cancelMode.disabled=false;cancelFlight.disabled=false;}
+   return;
+  }
   if(target.id==='operations-route-cancel-dismiss'){
    if(!cancelBusy)closeRouteCancellation();return;
   }
   if(target.id==='operations-route-cancel-confirm-button'){
    const route=allRoutes()[details.index()],selection=cancelSelection;
+   if(selection?.scheduleId){
+    if(cancelBusy||target.disabled||!cancelQuote||!cancelRequestId||!route||route.serverScheduleId!==selection.scheduleId||server.airline?.id!==selection.airlineId||server.scheduler!==selection.scheduler)return;
+    const q=cancelQuote,dismiss=$('operations-route-cancel-dismiss');
+    cancelBusy=true;target.disabled=true;dismiss.disabled=true;cancelPreview.disabled=true;cancelMode.disabled=true;cancelFlight.disabled=true;
+    message('operations-route-cancel-quote','Confirming cancellation with the airline database…');
+    try{
+     const response=await selection.scheduler.routeCancellationConfirm({airlineId:selection.airlineId,scheduleId:selection.scheduleId,...q,requestId:cancelRequestId});
+     if(cancelSelection!==selection||server.airline?.id!==selection.airlineId||server.scheduler!==selection.scheduler)return;
+     if(response?.confirmed!==true||response.scheduleId!==selection.scheduleId||response.mode!==q.mode||!['route_closed','closure_scheduled','awaiting_final_flights','flight_cancelled'].includes(response.status)){
+      invalidateCancellation();message('operations-route-cancel-quote','Cancellation not confirmed: '+String(response?.status||'unverified response').replaceAll('_',' ')+'. Review again.');return;
+     }
+     const outcome=response.status==='route_closed'?'Route successfully cancelled. Recurring airport slots released.':response.status==='flight_cancelled'?'Selected departure successfully cancelled. The route remains active.':response.status==='closure_scheduled'?'Route closure confirmed for '+String(response.effectiveUtc)+'. Existing commitments before that time remain.':'Cancellation confirmed. Final flights or settlement must finish before the aircraft and slots can be released.';
+     closeRouteCancellation();goTo?.('route-list');message('operations-routes-feedback',selection.number+' — '+outcome);
+     await loadRemotePlans();doc.dispatchEvent(new CustomEvent('airlinerra:route-draft-cancelled',{detail:{flightNumber:selection.number,serverSaved:true}}));
+    }catch{message('operations-route-cancel-quote','Cancellation result unavailable. Retry the same confirmation to check the original request.');target.disabled=false;}
+    finally{cancelBusy=false;dismiss.disabled=false;cancelPreview.disabled=false;cancelMode.disabled=false;cancelFlight.disabled=false;}
+    return;
+   }
    if(cancelBusy||target.disabled||!selection||!route||route.serverScheduleId||route.flightNumber!==selection.number||(route.serverPlanningId||null)!==selection.planId||(server.airline?.id||null)!==selection.airlineId||server.scheduler!==selection.scheduler){
     message('operations-route-cancel-info','Cancellation not available. No route has been changed.');return;
    }
