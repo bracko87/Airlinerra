@@ -9,11 +9,11 @@ test('Berlin timetable starts today and shows exactly one seven-day window',()=>
  const days=berlinSevenDayWindow(Date.parse('2026-11-11T08:28:30Z'));
  assert.equal(days.length,7);
  assert.equal(days[0].iso,'2026-11-11');
- assert.equal(days[0].label,'Wednesday, 11 Nov 2026');
+ assert.equal(days[0].label,'Wednesday, 11.11.2026');
  assert.equal(days[0].weekday,2);
  assert.equal(days[0].isToday,true);
  assert.equal(days[6].iso,'2026-11-17');
- assert.equal(days[6].label,'Tuesday, 17 Nov 2026');
+ assert.equal(days[6].label,'Tuesday, 17.11.2026');
  assert.equal(days[6].isToday,false);
  assert.deepEqual(days.map(x=>x.weekday),[2,3,4,5,6,0,1]);
 });
@@ -76,3 +76,5 @@ test('route map shows general, origin and destination data before Step 2',async(
  assert.match(css,/route-right-icon.is-approved/);
  assert.match(src,/Maintenance and aircraft ownership are separate company expenses; crew and additional cabin\/cargo services are excluded\. No charge\./);
 });
+
+test('shared player display format preserves civil dates and UTC/Berlin time zones',async()=>{const {formatPlayerDate}=await import('../website/player-app-model.mjs');assert.equal(formatPlayerDate('2026-12-09'),'09.12.2026');assert.equal(formatPlayerDate('2026-11-25T23:30:00Z',{timeZone:'Europe/Berlin',includeTime:true}),'26.11.2026 00:30');assert.equal(formatPlayerDate('2026-11-25T23:30:00Z',{timeZone:'UTC',includeTime:true}),'25.11.2026 23:30');assert.equal(formatPlayerDate(null),'—');});
