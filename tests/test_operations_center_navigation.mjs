@@ -77,3 +77,16 @@ test('staff structure includes executive board, crew, engineering, ground, suppo
  assert.match(workspace,/freshest=getDraft\(\)/);
  assert.doesNotMatch(workspace,/\.setItem\s*\(/);
 });
+
+test('route and fleet profiles place compact lifecycle actions after content',async()=>{
+ const [ops,fleet,css]=await Promise.all([read('../website/airline-operations-center.mjs'),read('../website/airline-workspace.mjs'),read('../website/player-app.css')]);
+ const route=ops.slice(ops.indexOf("if(root['route-details'])"),ops.indexOf('if(root.tickets)'));
+ assert.match(route,/class="route-text-action" data-ops-page="route-list">Back to My routes/);
+ assert.ok(route.indexOf('id="operations-route-detail"')<route.indexOf('profile-action-footer'));
+ assert.ok(route.indexOf('profile-action-footer')<route.indexOf('id="operations-route-cancel-open"'));
+ const profile=fleet.slice(fleet.indexOf("'fleet-aircraft':()=>card"),fleet.indexOf("'aircraft-new-orders':()=>card"));
+ assert.ok(profile.indexOf('id="fleet-game-maintenance-jobs"')<profile.indexOf('id="fleet-profile-actions"'));
+ assert.ok(profile.indexOf('id="fleet-profile-actions"')<profile.indexOf('id="fleet-store-aircraft"'));
+ assert.match(css,/\.profile-action-footer\{[^}]*justify-content:flex-end/);
+ assert.match(fleet,/storagePreviewAvailable=!!\(planningReady&&p\.verified/);
+});
