@@ -1,3 +1,4 @@
+import {formatPlayerDate} from './player-app-model.mjs';
 /**
  * Protected Route Details financials: planning estimate and verified actuals.
  * The private DB supplies trusted Section8 fees and ledger-backed history.
@@ -118,10 +119,7 @@ function safeDashboard(v,route,airlineId){
 }
 export {safeDashboard as validateRouteFinancialDashboard};
 
-export function formatGameDate(value){
- const match=typeof value==='string'?value.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T| )/):null;
- return match?match[3]+'.'+match[2]+'.'+match[1]:'—';
-}
+export function formatGameDate(value){return formatPlayerDate(value,{timeZone:'UTC'});}
 export function gameUtcTime(value){
  if(!value)return '—';
  const ms=Date.parse(value);return Number.isFinite(ms)?new Date(ms).toISOString().slice(11,16):'—';
