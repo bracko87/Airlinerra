@@ -67,7 +67,7 @@ export function renderUsedAircraftProfile({
  const back=()=>onBack?.();
  const reload=()=>onRefresh?.();
  const nav=node(doc,'div','used-aircraft-profile-navigation');
- const backButton=node(doc,'button','secondary used-aircraft-profile-back','← Back to used aircraft auctions');
+ const backButton=node(doc,'button','route-text-action used-aircraft-profile-back','← Back to used aircraft auctions');
  backButton.type='button';backButton.addEventListener('click',back);
  const refreshButton=node(doc,'button','secondary','Refresh aircraft information');
  refreshButton.type='button';refreshButton.addEventListener('click',reload);
