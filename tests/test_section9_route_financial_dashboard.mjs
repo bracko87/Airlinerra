@@ -236,7 +236,7 @@ test('European date display and direct profitability classification are determin
  assert.equal(bookingProfitClass(5000,[null]),'');
  assert.equal(balanceClass(-2971.06),'route-balance-negative');
  assert.equal(balanceClass(1),'route-balance-positive');
- const req={airlineId:AIRLINE,aircraftInventoryId:AIRCRAFT,originAirportKey:'OURAIRPORTS:1',destinationAirportKey:'OURAIRPORTS:2',loadPercent:50};
+ const req={airlineId:AIRLINE,aircraftInventoryId:'44444444-4444-4444-8444-444444444444',originAirportKey:'OURAIRPORTS:1',destinationAirportKey:'OURAIRPORTS:2',loadPercent:50};
  assert.equal(validRouteForecast({...req,status:'route_phase1_forecast',readOnly:true,ledgerPosted:false,directOperatingCostUsd:4000},req),true);
  assert.equal(validRouteForecast({...req,status:'route_phase1_forecast',readOnly:true,ledgerPosted:false,directOperatingCostUsd:4000,loadPercent:25},req),false);
 });
