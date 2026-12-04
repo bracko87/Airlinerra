@@ -1,3 +1,4 @@
+import {formatPlayerDate} from './player-app-model.mjs';
 // A dated, UTC aircraft calendar. Only confirmed server events are rendered.
 const MINUTE=60000, DAY=1440*MINUTE;
 export function utilizationForMinutes(minutes,windowMinutes=1440){
@@ -39,7 +40,7 @@ export function compactAircraftFamily(row){
  if(match)return match[1].toUpperCase().replace(/\s+/g,'');
  return source.replace(/^(Airbus|Boeing|Embraer|Bombardier|De Havilland)\s+/i,'').replace(/\s+family$/i,'').slice(0,14);
 }
-const dt=x=>{const n=time(x);return Number.isFinite(n)?new Date(n).toISOString().slice(0,16).replace('T',' ')+' UTC':'Unavailable';};
+const dt=x=>{const n=time(x);return Number.isFinite(n)?formatPlayerDate(n,{timeZone:'UTC',includeTime:true})+' UTC':'Unavailable';};
 export function renderDatedCalendar(doc,host,rows,date){
  host.replaceChildren();
  const range=calendarRange(date);
@@ -49,7 +50,7 @@ export function renderDatedCalendar(doc,host,rows,date){
  const header=add(doc,add(doc,table,'thead'),'tr');
  add(doc,header,'th','Aircraft','schedule-board-aircraft-col');
  const rolling=range.minutes===720;
- const h=add(doc,header,'th',rolling?null:date+' - UTC');
+ const h=add(doc,header,'th',rolling?null:formatPlayerDate(date)+' - UTC');
  if(rolling)h.setAttribute('aria-label','Next 12 hours, UTC');
  const ticks=add(doc,h,'div',null,'schedule-board-hour-labels');
  for(let n=0;n<=range.minutes;n+=rolling?120:180){
