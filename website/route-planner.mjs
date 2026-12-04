@@ -206,11 +206,12 @@ export function routePlannerMarkup(){
     '<option value="0">As soon as operationally ready</option>'+
     '<option value="3">After 3 game days</option>'+
     '<option value="7">After 7 game days</option></select>')+
-  '<p class="route-subtle-note">The route is created only when all required checks pass. Ticket sales then open automatically.</p>'+
+  '<p id="route-plan-action-note" class="route-subtle-note">The route is created only when all required checks pass. Ticket sales then open automatically.</p>'+
   '<div class="workspace-actions route-apply-actions">'+
    '<button type="button" id="route-plan-save" class="primary">Create new route</button>'+
    '<button type="button" id="route-plan-new" class="secondary">Blank new flight</button>'+
-   '<button type="button" class="route-text-action" data-workspace-go="route-list">My routes</button></div>'+
+   '<button type="button" id="route-plan-cancel-existing" class="secondary route-danger-button" hidden>Cancel route</button>'+
+   '<button type="button" id="route-plan-back" class="route-text-action" data-workspace-go="route-list">Back to My routes</button></div>'+
   '<p id="route-plan-status" class="hint" role="status" aria-live="polite"></p>'+
   '<div id="route-plan-review" class="workspace-detail"></div>')+
  section('FLIGHT COSTS','Estimated operating costs per flight',
@@ -618,7 +619,15 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
 
  const days=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
  let homeKey=null,homeLocation=null,currentAirlineId=null,homeTicket=0,detailTicket=0;
- let lastKeys='',airportProfiles={},editingFlightNumber=null,editingLegacyIndex=null,editSerial=0;
+ let lastKeys='',airportProfiles={},editingFlightNumber=null,editingLegacyIndex=null,editSerial=0,editingRoute=null;
+ const syncEditActions=()=>{
+  const editing=!!editingRoute,save=$('route-plan-save'),cancel=$('route-plan-cancel-existing');
+  if(save)save.textContent=editing?'Save changes':'Create new route';
+  for(const id of ['route-plan-new','route-plan-next','route-plan-blank'])if($(id))$(id).hidden=editing;
+  if(cancel){cancel.hidden=!editing;cancel.dataset.flightNumber=editingRoute?.flightNumber||'';cancel.dataset.scheduleId=editingRoute?.serverScheduleId||'';cancel.dataset.planId=editingRoute?.serverPlanningId||'';}
+  if($('route-plan-number'))$('route-plan-number').readOnly=editing&&!!editingRoute?.flightNumber;
+  message('route-plan-action-note',editing?editingRoute.serverScheduleId?'Active or protected routes require an atomic operational update. No replacement route will be created.':'Save changes to the existing planning route. No new operational route will be created.':'The route is created only when all required checks pass. Ticket sales then open automatically.');
+ };
  let preflightCatalogFor=null,preflightLoadToken=0,preflightRequest=0;
  let catalogAircraft=[],preflightCache=null,preflightPromise=null;
  let ownedFleet=[],serverDrafts=[],serverPlans=[],fleetTicket=0,fleetReadState='unavailable';
@@ -1178,7 +1187,7 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
  const resetRouteForm=async({blank=false}={})=>{
   suggestedSourceFlight=null;
   const serial=++editSerial;
-  editingFlightNumber=null;editingLegacyIndex=null;++detailTicket;lastKeys='';airportProfiles={};
+  editingFlightNumber=null;editingLegacyIndex=null;editingRoute=null;syncEditActions();++detailTicket;lastKeys='';airportProfiles={};
   showDetails();
   if($('route-plan-number'))$('route-plan-number').value='';
   if($('route-aircraft'))$('route-aircraft').value='';
@@ -1312,7 +1321,7 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
   const index=Number.isInteger(ref)?ref:null;
   const route=index!==null?routes[index]:ref;
   if(!route?.from||!route?.to)return;
-  const serial=++editSerial;editingFlightNumber=route.flightNumber||null;
+  const serial=++editSerial;editingRoute=route;editingFlightNumber=route.flightNumber||null;syncEditActions();
   editingLegacyIndex=route.flightNumber?null:index;
   message('route-plan-status','Loading saved route draft for editing...');
   for(const [side,airport] of [['from',route.from],['to',route.to]]){
@@ -1358,7 +1367,7 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
   refreshCabinPackages(route.operation?.service?.cabinPackageId||'basic');
   show();
   message('route-plan-status',route.flightNumber?
-   'Editing '+route.flightNumber+' · Create new route will save the updated planning draft to your airline where connected.':
+   'Editing existing route '+route.flightNumber+' · Save changes will never create a duplicate route.':
    'Previous route idea loaded. Enter a flight number and choose days to save it as a draft.');
  };
  doc.addEventListener('airlinerra:edit-route-draft',event=>{
@@ -1744,17 +1753,24 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
    message('route-feedback','Route preview ready. Select an aircraft and weekday departures below.');
    return;
   }
+  if(target.id==='route-plan-back'){await resetRouteForm({blank:true});return;}
   if(target.id==='route-plan-next'){
+   if(editingRoute)return;
    await suggestReturnFromSavedFlight();
    return;
   }
   if(target.id==='route-plan-new'||target.id==='route-plan-blank'){
+   if(editingRoute)return;
    await resetRouteForm({blank:true});
    message('route-plan-status','Blank new flight. The suggestion was cleared, but no saved route was removed.');
    message('route-next-flight-hint','Blank flight selected. Choose any aircraft, airports and departure schedule.');
    return;
   }
   if(target.id!=='route-plan-save')return;
+  const edit=editingRoute;
+  if(edit?.serverScheduleId||edit?.operationallyVerified){
+   message('route-plan-status','Changes not saved — the active-route update service is not available. The existing route, bookings and slots remain unchanged.');return;
+  }
   const data=getData(),from=selected('from'),to=selected('to');
   const flightNumber=flightNumberFor(flightPrefixFor(data?.airline).prefix,
    $('route-plan-number')?.value);
@@ -1800,6 +1816,25 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
   }
   if(!ownedChoice){
    message('route-plan-status','Select an in-service aircraft owned or leased by this company. Test and catalogue aircraft cannot be scheduled.');
+   return;
+  }
+  if(edit){
+   if(!edit.serverPlanningId||flightNumber!==edit.flightNumber||typeof data.scheduler?.planSave!=='function'){
+    message('route-plan-status','Existing planning route could not be verified. No changes were saved.');return;
+   }
+   const submit=$('route-plan-save');if(submit)submit.disabled=true;
+   message('route-plan-status','Saving changes to '+flightNumber+'…');
+   try{
+    const result=await data.scheduler.planSave({airlineId:data.airline.id,aircraftInventoryId:ownedChoice.id,flightNumber,
+     originAirportKey:from.key,destinationAirportKey:to.key,weeklySchedule:schedule,
+     departureStand:operation.departureStand,arrivalStand:operation.arrivalStand,turnaroundMinutes:operation.turnaroundMinutes,
+     fares:operation.fares,service:operation.service,launchDelayDays:Number($('route-launch-delay')?.value??0),
+     referenceDepartureUtc:utcFromInput($('route-preflight-departure-utc')?.value),referenceArrivalUtc:utcFromInput($('route-preflight-arrival-utc')?.value)});
+    if(result?.planId!==edit.serverPlanningId||result.flightNumber!==flightNumber||result.airlineId!==data.airline.id||result.canActivateNormalFlight!==false||result.slotsReserved!==false||result.passengerBookingsCreated!==false||result.ledgerPosted!==false)throw Error('UNVERIFIED_ROUTE_UPDATE');
+    doc.dispatchEvent(new CustomEvent('airlinerra:route-draft-saved',{detail:{flightNumber,serverSaved:true}}));
+    if(editingRoute===edit)message('route-plan-status','Changes saved to existing planning route '+flightNumber+'.');
+   }catch{if(editingRoute===edit)message('route-plan-status','Changes were not confirmed. Refresh My routes before retrying.');}
+   finally{if(submit)submit.disabled=false;}
    return;
   }
   const canCreateOperational=typeof data?.scheduler?.operationalSingleCreate==='function';
@@ -1980,6 +2015,6 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
   show();
  }
  plannerInitialized=true;
- updateWeek();refreshCabinPackages('basic');show();
+ syncEditActions();updateWeek();refreshCabinPackages('basic');show();
  return Object.freeze({updateData,preview:show,selected});
 }
