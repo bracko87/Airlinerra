@@ -19,7 +19,7 @@ export function consumeInvitedTesterEntry({href,replaceState}={}){
     throw new Error('A trusted browser location and history are required.');
   }
   const url=new URL(href);
-  if(url.origin!==TESTER_ORIGIN||url.pathname!=='/account.html'){
+  if(url.origin!==TESTER_ORIGIN||!['/account','/account.html'].includes(url.pathname)){
     throw new Error('Private tester callbacks require the official domain.');
   }
   const requested=url.searchParams.get('screen');
