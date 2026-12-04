@@ -31,6 +31,15 @@ BEGIN
  proof:=airlinerra_game.section9_verified_saleable_departure_window_v1(s,'2026-12-11',1,'2026-12-11 15:00+00');
  IF proof->>'withinWindow' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Ticket sales allowed after cutoff';END IF;
  RAISE NOTICE 'PASS seven-day notice keeps current commitments and stops affected ticket sales';
+ -- Verify the shorter notice choices independently against the same booked flights.
+ s:='00000000-0000-4000-8000-000000000014';
+ -- The paid-reservation scenario must continue to be blocked if affected.
+ p:=airlinerra_game.owned_route_cancellation_v1(player,airline,s,'notice3',NULL,NULL,NULL,NULL);
+ IF p->>'status' IS DISTINCT FROM 'cancellation_preview' OR (p->>'effectiveUtc')::timestamptz< '2026-12-07 15:00+00'::timestamptz OR (p->>'affectedFlights')::int<>0 THEN RAISE EXCEPTION 'Three-day preview wrong %',p;END IF;
+ p:=airlinerra_game.owned_route_cancellation_v1(player,airline,s,'tomorrow',NULL,NULL,NULL,NULL);
+ IF p->>'status' IS DISTINCT FROM 'cancellation_preview' OR (p->>'effectiveUtc')::timestamptz< '2026-12-05 15:00+00'::timestamptz OR (p->>'affectedFlights')::int<>0 THEN RAISE EXCEPTION 'One-day preview wrong %',p;END IF;
+ RAISE NOTICE 'PASS one-day and three-day notice cutoff previews';
+
 
  s:='00000000-0000-4000-8000-000000000012';o:='00000000-0000-4000-8000-000000000112';key:='00000000-0000-4000-8000-000000000312';
  p:=airlinerra_game.owned_route_cancellation_v1(player,airline,s,'today',NULL,NULL,NULL,NULL);
