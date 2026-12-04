@@ -102,6 +102,7 @@ test('cabins overview fetches only airline-owned aircraft and source-linked faci
    aircraftInventoryId:aircraft,standardEconomy:156,installedEconomy:156,registration:'YU-PAN01'
   }]};
   if(sql===FLEET_SQL.cabinModelDesigns)return {rowCount:0,rows:[]};
+  if(sql===FLEET_SQL.cabinRefitRelease)return {rowCount:1,rows:[{enabled:false,gameNowUtc:'2026-12-04T10:00:00Z'}]};
   if(sql===FLEET_SQL.cabinDirectory)return {rowCount:1,rows:[{continent:'Europe',airportCode:'LBSF'}]};
   if(sql===FLEET_SQL.cabinRefitSites)return {rowCount:1,rows:[{aircraftInventoryId:aircraft,airportCode:'LBSF'}]};
   if(sql===FLEET_SQL.cabinGeometry)return {rowCount:1,rows:[{
