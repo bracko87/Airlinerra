@@ -41,7 +41,7 @@ export function allowedLocalOwnerRead(pathname,payload){
    Object.keys(payload).every(x=>x==='action'||x==='airlineId');
  if(pathname===SCHEDULE_READ_PATH&&payload.action==='route-cancellation-preview')
   return validateFlightSchedulePayload(payload);
- if(pathname===SCHEDULE_READ_PATH&&['aircraft-reliability','aircraft-history'].includes(payload.action))
+ if(pathname===SCHEDULE_READ_PATH&&['aircraft-reliability','aircraft-history','maintenance-provider-quotes'].includes(payload.action))
   return validateFlightSchedulePayload(payload);
  // New and used marketplace discovery and individual aircraft details are read-only.
  // The deployed Edge service independently validates airline ownership and the

@@ -93,7 +93,7 @@ test('grouped horizontal dropdowns keep all ten game routes accessible',async()=
   assert.doesNotMatch(html,/class="sidebar"/);
   const order=['operations','fleet','infrastructure','employees','marketing','finance','statistics','account','settings'];
   const expected={
-    operations:['hubs','route-list','interline','routes','schedule','service','cabin-configurations','licenses'],
+    operations:['hubs','route-list','routes','schedule','service','cabin-configurations','interline','licenses'],
     fleet:['fleet','aircraft-new-orders','aircraft-market','maintenance'],
     infrastructure:['infrastructure','infrastructure-hq','infrastructure-maintenance','infrastructure-facilities'],
     employees:['staff','fleet-crew-capacity','management-responsibilities','salary-management','employees-pilots','employees-cabin','employees-ground','employees-technical','employees-board','employees-payroll'],

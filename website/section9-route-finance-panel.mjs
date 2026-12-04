@@ -148,7 +148,7 @@ export function routeDataTable(doc,headers,rows){
  for(const label of headers)tr.append(add(doc,'th',label));
  head.append(tr);table.append(head);
  const body=add(doc,'tbody');
- for(const row of rows){const tr=add(doc,'tr');for(const cell of row){const val=typeof cell==='object'&&cell!==null?cell:{value:cell};const td=add(doc,'td',val.value??'—',val.cls||'');tr.append(td);}body.append(tr);}
+ for(const row of rows){const tr=add(doc,'tr');for(const cell of row){const val=typeof cell==='object'&&cell!==null?cell:{value:cell};const td=add(doc,'td',val.node?'':val.value??'—',val.cls||'');if(val.node)td.append(val.node);tr.append(td);}body.append(tr);}
  table.append(body);wrap.append(table);return wrap;
 }
 export function createSection9RouteFinancePanel({doc,host,getServer}={}){
@@ -158,7 +158,7 @@ export function createSection9RouteFinancePanel({doc,host,getServer}={}){
  panel.append(add(doc,'span','ROUTE ECONOMICS','panel-kicker'),add(doc,'h4','Known costs per flight'));
  const status=add(doc,'p','Loading route costs…','hint');
  const fixed=add(doc,'div','','route-finance-estimate-lines');
- const calculator=add(doc,'button','Flight profitability calculator','secondary');calculator.type='button';
+ const calculator=add(doc,'button','Flight profitability calculator','secondary route-calculator-compact');calculator.type='button';
  panel.append(status,fixed,calculator);
  const historical=add(doc,'section','','route-detail-section route-actual-results');
  const dialog=add(doc,'dialog','','route-calculator-dialog');
@@ -170,7 +170,32 @@ export function createSection9RouteFinancePanel({doc,host,getServer}={}){
  const calcStatus=add(doc,'p','','hint'),calcOutput=add(doc,'div','','route-finance-estimate-lines');
  const close=add(doc,'button','Close','secondary');close.type='button';
  dialog.append(controls,calcStatus,calcOutput,close);
- host.replaceChildren(panel,historical,dialog);
+ const flightDialog=add(doc,'dialog','','route-calculator-dialog route-settled-flight-dialog');
+ const flightTitle=add(doc,'h3','Completed flight financial details'),flightLines=add(doc,'div','','route-finance-estimate-lines');
+ const flightClose=add(doc,'button','Close','secondary route-calculator-compact');flightClose.type='button';
+ flightClose.addEventListener('click',()=>{if(typeof flightDialog.close==='function')flightDialog.close();else flightDialog.open=false;});
+ flightDialog.append(flightTitle,flightLines,flightClose);
+ host.replaceChildren(panel,historical,dialog,flightDialog);
+ function showSettledFlight(f,m,flightNumber){
+  flightTitle.textContent=flightNumber+' · '+formatGameDate(f.gameDate);
+  flightLines.replaceChildren();
+  line(doc,flightLines,'Takeoff (UTC)',gameUtcTime(f.departureUtc||m?.departureUtc));
+  line(doc,flightLines,'Landing (UTC)',gameUtcTime(f.arrivalUtc||m?.arrivalUtc));
+  line(doc,flightLines,'Passengers',String(f.passengers??'—'));
+  line(doc,flightLines,'Cargo',String(f.cargoTonnes??'—')+' t');
+  flightLines.append(add(doc,'h4','Revenue'));
+  for(const [key,label] of FLIGHT_INCOME)line(doc,flightLines,label,money(f[key]));
+  line(doc,flightLines,'Total revenue',money(f.revenueUsd),'route-finance-total');
+  flightLines.append(add(doc,'h4','Airport and navigation expenses'));
+  for(const [key,label] of FEES)line(doc,flightLines,label,money(f.fees?.[key]));
+  line(doc,flightLines,'Airport and navigation total',money(f.airportNavigationCostsUsd),'route-finance-total');
+  flightLines.append(add(doc,'h4','Other expenses'));
+  for(const [key,label] of OTHER_COSTS)line(doc,flightLines,label,money(f[key]));
+  line(doc,flightLines,'Total expenses',money(f.totalCostsUsd),'route-finance-total');
+  const balance=line(doc,flightLines,'Final profit / loss',money(f.profitLossUsd),'route-finance-total');
+  balance.className+=' '+balanceClass(f.profitLossUsd);
+  if(typeof flightDialog.showModal==='function')flightDialog.showModal();else flightDialog.open=true;
+ }
  const parking=()=>Number.isInteger(route?.operation?.turnaroundMinutes)?Math.max(0,Math.min(10080,route.operation.turnaroundMinutes)):60;
  const header=()=>{historical.replaceChildren(add(doc,'span','ROUTE RESULTS','panel-kicker'),add(doc,'h4','Actual route results'));};
  async function quote(loadPercent,parkingMinutes){
@@ -183,8 +208,8 @@ export function createSection9RouteFinancePanel({doc,host,getServer}={}){
  function renderFixed(q){
   fixed.replaceChildren();
   const fixedFees=FEES.slice(0,6);
-  if(!q||fixedFees.some(([key])=>number(q.feeLinesUsd?.[key])===null)){status.textContent='Known cost quote unavailable.';return;}
-  status.textContent='Fixed airport and navigation costs at planned turnaround ('+parking()+' minutes). Passenger charges, cargo, fuel and other variable costs are excluded.';
+  if(!q||fixedFees.some(([key])=>number(q.feeLinesUsd?.[key])===null)){status.hidden=false;status.textContent='Known cost quote unavailable.';return;}
+  status.hidden=true;
   for(const [key,label] of fixedFees)line(doc,fixed,label,money(q.feeLinesUsd[key]));
   line(doc,fixed,'Total known fixed charges',money(fixedFees.reduce((n,[key])=>n+number(q.feeLinesUsd[key]),0)),'route-finance-total');
  }
@@ -221,7 +246,9 @@ export function createSection9RouteFinancePanel({doc,host,getServer}={}){
   const draw=movements=>{
    const rows=h.lastSevenFlights.map(f=>{
     const m=movements.find(x=>x.occurrenceId===f.physicalFlightId&&x.scheduleId===route.serverScheduleId);
-    return [formatGameDate(f.gameDate),v.flightNumber||route.flightNumber||'—',gameUtcTime(f.departureUtc||m?.departureUtc),gameUtcTime(f.arrivalUtc||m?.arrivalUtc),String(f.passengers??'—'),{value:money(f.profitLossUsd),cls:balanceClass(f.profitLossUsd)}];
+    const flightNumber=v.flightNumber||route.flightNumber||'—';
+    const open=add(doc,'button',flightNumber,'route-settled-flight-open');open.type='button';open.setAttribute('aria-label','View financial details for '+flightNumber+' on '+formatGameDate(f.gameDate));open.addEventListener('click',()=>showSettledFlight(f,m,flightNumber));
+    return [formatGameDate(f.gameDate),{node:open},gameUtcTime(f.departureUtc||m?.departureUtc),gameUtcTime(f.arrivalUtc||m?.arrivalUtc),String(f.passengers??'—'),{value:money(f.profitLossUsd),cls:balanceClass(f.profitLossUsd)}];
    });
    tableHost.replaceChildren(routeDataTable(doc,['Date','Flight','Takeoff (UTC)','Landing (UTC)','Passengers','Balance'],rows));
   };
@@ -234,7 +261,7 @@ export function createSection9RouteFinancePanel({doc,host,getServer}={}){
  }
  async function open(nextRoute,nextAirline){route=nextRoute;airlineId=nextAirline;return refresh();}
  async function refresh(){
-  const serial=++version;header();fixed.replaceChildren();status.textContent='Loading known costs…';
+  const serial=++version;header();fixed.replaceChildren();status.hidden=false;status.textContent='Loading known costs…';
   historical.append(add(doc,'p','Loading settled flight history…','hint'));
   const scheduler=getServer?.()?.scheduler;
   const fixedTask=(async()=>{try{const q=await quote(0,parking());if(serial===version)renderFixed(q);}catch{if(serial===version)renderFixed(null);}})();

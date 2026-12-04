@@ -240,3 +240,13 @@ test('European date display and direct profitability classification are determin
  assert.equal(validRouteForecast({...req,status:'route_phase1_forecast',readOnly:true,ledgerPosted:false,directOperatingCostUsd:4000},req),true);
  assert.equal(validRouteForecast({...req,status:'route_phase1_forecast',readOnly:true,ledgerPosted:false,directOperatingCostUsd:4000,loadPercent:25},req),false);
 });
+
+test('settled flight finance itemization remains available in a modal',async()=>{
+ const source=await readFile(new URL('../website/section9-route-finance-panel.mjs',import.meta.url),'utf8');
+ assert.match(source,/function showSettledFlight/);
+ assert.match(source,/flightDialog\.showModal\(\)/);
+ assert.match(source,/for\(const \[key,label\] of FLIGHT_INCOME\)/);
+ assert.match(source,/for\(const \[key,label\] of OTHER_COSTS\)/);
+ assert.match(source,/for\(const \[key,label\] of FEES\)/);
+ assert.match(source,/Final profit \/ loss/);
+});
