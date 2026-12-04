@@ -1,3 +1,4 @@
+import {formatPlayerDate} from './player-app-model.mjs';
 import {crewCapacityMarkup,managementResponsibilitiesMarkup,createStaffingOverview} from './staffing-overview.mjs';
 import {crewHiringMarkup,createCrewHiringPanel} from './crew-hiring-panel.mjs';
 import {routePlannerMarkup,createRoutePlanner} from './route-planner.mjs';
@@ -29,7 +30,7 @@ export function aircraftStoragePanelState(aircraft,airlineId,overview){
  const money=value=>value!==null&&value!==undefined&&Number.isFinite(Number(value))&&Number(value)>=0?
   new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(value)):'Not available';
  const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))?
-  new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(value))+' UTC':'Not available';
+  formatPlayerDate(value,{timeZone:'UTC',includeTime:true})+' UTC':'Not available';
  return Object.freeze({
   visible:!!owned,verified,storeDisabled:!(verified&&!pending&&aircraft.fleetStatus==='in_service'),reactivateDisabled:!(verified&&!pending&&aircraft.fleetStatus==='stored'&&session),
   status:!owned?'Storage is available only for owned aircraft.':
@@ -1608,7 +1609,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
  }
  function fmtAircraftDate(v){
   if(!v)return 'Not recorded';
-  const d=new Date(v);return Number.isNaN(d.getTime())?'Not recorded':d.toLocaleDateString('en-GB');
+  const d=new Date(v);return Number.isNaN(d.getTime())?'Not recorded':formatPlayerDate(d);
  }
  function updateAirframeDetails(entry){
   const year=Number(entry?.manufactureYear);
@@ -1715,7 +1716,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     check.durationHours===24?'24 hours':check.durationHours+' hour'+
      (check.durationHours===1?'':'s');
    const last=check.lastCompletedUtc?
-    new Date(check.lastCompletedUtc).toLocaleDateString('en-GB'):'Not recorded';
+    formatPlayerDate(check.lastCompletedUtc):'Not recorded';
    for(const label of [
     String(check.label||check.checkCode),interval,duration,last,
     usd(check.baseEstimateUsd)
@@ -1820,7 +1821,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    host.replaceChildren();
    const el=(parent,tag,label,cls)=>{const n=doc.createElement(tag);if(label!=null)n.textContent=String(label);if(cls)n.className=cls;parent.append(n);return n;};
    if(r.flights.length===0){el(host,'p','No completed flights recorded for this aircraft.','hint');return;}
-   const stamp=v=>Number.isFinite(Date.parse(v))?new Date(v).toISOString().slice(0,16).replace('T',' '):'Not recorded';
+   const stamp=v=>Number.isFinite(Date.parse(v))?formatPlayerDate(v,{timeZone:'UTC',includeTime:true}):'Not recorded';
    const duration=n=>Number.isInteger(n)&&n>0?Math.floor(n/60)+'h '+String(n%60).padStart(2,'0')+'m':'Not recorded';
    const scroll=el(host,'div',null,'fleet-maintenance-scroll');
    const table=el(scroll,'table',null,'fleet-maintenance-table fleet-history-table');
@@ -2009,7 +2010,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
       if(r?.status!=='maintenance_relocation_quote'||r.bookable!==false||r.readOnly!==true){feedback.textContent='Relocation estimate unavailable: '+String(r?.status||'unknown').replaceAll('_',' ');return;}
       const money=n=>'$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
       const duration=n=>Math.floor(n/60)+'h '+(n%60)+'m';
-      const clock=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'});
+      const clock=t=>formatPlayerDate(t,{timeZone:'Europe/Berlin',includeTime:true});
       feedback.replaceChildren();
       const parts=[
        'Relocation estimate only — not reserved. All times Berlin.',
@@ -2083,8 +2084,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const formatGameUtc=utc=>{
     const date=new Date(utc);
     return Number.isFinite(date.getTime())?
-      new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',
-       dateStyle:'medium',timeStyle:'short'}).format(date):'Unknown time';
+      formatPlayerDate(date,{timeZone:'Europe/Berlin',includeTime:true}):'Unknown time';
    };
    if(active){
     const amount=Number(active.quotedCostUsd);
@@ -2593,7 +2593,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     const stock=Number(offer.stockUnits||0);
     const date=offer.estimatedDeliveryUtc?new Date(offer.estimatedDeliveryUtc):null;
     const dateLabel=date&&!Number.isNaN(date.getTime())?
-     date.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'Not available';
+     formatPlayerDate(date):'Not available';
     const price=payment==='lease'?
      usd(offer.recurringMonthlyUsd)+'/month, upfront '+usd(offer.upfrontPriceUsd):
      usd(offer.upfrontPriceUsd)+' cash game price';
@@ -2745,7 +2745,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const deadline=aircraft.closeAfterUtc?Date.parse(aircraft.closeAfterUtc):NaN;
    timer.textContent=aircraft.status!=='bidding'?'No bids · no expiry':
     Number.isFinite(deadline)&&deadline>Date.now()?
-    'Ends '+new Date(deadline).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'})+
+    'Ends '+formatPlayerDate(deadline,{includeTime:true})+
      ' · '+aircraft.bidCount+' bid(s)':
     'Bid window ended · awaiting award';
    const action=doc.createElement('button');action.className='secondary';
@@ -2939,7 +2939,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   root.replaceChildren();
   for(const entry of values.entries){
    const row=doc.createElement('div');row.className='detail-row';
-   const label=doc.createElement('span');label.textContent=entry.kind.replaceAll('_',' ')+' · '+new Date(entry.recordedAt).toISOString().slice(0,16).replace('T',' ')+' UTC';
+   const label=doc.createElement('span');label.textContent=entry.kind.replaceAll('_',' ')+' · '+formatPlayerDate(entry.recordedAt,{timeZone:'UTC',includeTime:true})+' UTC';
    const amount=doc.createElement('strong');amount.textContent=money(Number(entry.amountUsd));
    row.append(label,amount);root.append(row);
   }
@@ -3219,7 +3219,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      if(notice)notice.textContent='Aircraft delivered. Inspection is required before it can be scheduled.';
     }else if(result?.deliveryStatus==='awaiting_delivery'){
      if(notice)notice.textContent='Aircraft is awaiting delivery. Expected date: '+
-       new Date(result.deliveryDueAt).toLocaleDateString('en-US')+'.';
+       formatPlayerDate(result.deliveryDueAt)+'.';
     }else{
      if(notice)notice.textContent='Delivery status: '+String(result?.deliveryStatus||'unknown')+'.';
     }
