@@ -16,6 +16,37 @@ import {estimateFivePhaseFuel} from './flight-fuel-phase-engine.mjs';
  * structure in this module is constant markup authored by the application.
  * Never interpolate untrusted names into innerHTML.
  */
+/** Storage display never grants mutation authority. The private storage
+ * read model is optional until the authenticated gateway is released. */
+export function aircraftStoragePanelState(aircraft,airlineId,overview){
+ const owned=aircraft?.ownershipType==='owned';
+ const verified=!!(owned&&airlineId&&overview?.status==='storage_overview_verified'&&
+  overview.airlineId===airlineId&&overview.aircraftId===aircraft.id&&
+  overview.ownershipType==='owned'&&overview.readOnly===true&&
+  overview.fleetStatus===aircraft.fleetStatus);
+ const session=verified?overview.session:null;
+ const pending=verified?overview.pendingRequest:null;
+ const money=value=>value!==null&&value!==undefined&&Number.isFinite(Number(value))&&Number(value)>=0?
+  new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(Number(value)):'Not available';
+ const date=value=>typeof value==='string'&&Number.isFinite(Date.parse(value))?
+  new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(value))+' UTC':'Not available';
+ return Object.freeze({
+  visible:!!owned,verified,storeDisabled:!(verified&&!pending&&aircraft.fleetStatus==='in_service'),reactivateDisabled:!(verified&&!pending&&aircraft.fleetStatus==='stored'&&session),
+  status:!owned?'Storage is available only for owned aircraft.':
+   pending?.departed===true?'Relocation flight in progress':
+   pending?.purpose==='storage_reactivation'?'Reactivation requested':
+   pending?.purpose==='storage_inbound'?'Storage relocation requested':
+   aircraft?.fleetStatus==='stored'?'Stored':
+   aircraft?.fleetStatus==='in_service'?'In service':'Aircraft unavailable',
+  airport:session?.airportKey||'Not available',
+  started:date(session?.startedUtc),
+  monthly:money(session?.monthlyUsd),
+  arrears:money(session?.billing?.arrearsUsd),
+  nextDue:typeof session?.billing?.nextDueGameDate==='string'?session.billing.nextDueGameDate:'Not available',
+  flight:pending?String(pending.originAirportKey||'—')+' → '+String(pending.destinationAirportKey||'—')+' · '+date(pending.departureUtc):'Not available',
+  history:verified&&Array.isArray(overview.history)?overview.history.slice(0,10).map(h=>String(h.airportKey||'—')+' · '+date(h.startedUtc)+' – '+date(h.endedUtc)):[]
+ });
+}
 export const AIRLINE_UI_DEFAULTS=Object.freeze({
  units:'km',time:'24',date:'dmy',timezone:'local',language:'en',
  density:'comfortable',motion:'normal',theme:'light',landing:'overview',
@@ -967,6 +998,38 @@ const pages=Object.freeze({
     <p class="hint">Saving a proposal does not replace installed seats, ground the aircraft, reserve a maintenance slot, or charge the airline. Final refit cost and installation date need a verified booking.</p>
   </div>
 </dialog>
+<section id="fleet-storage-panel" class="fleet-detail-section" hidden>
+ <h4>Long-term aircraft storage</h4>
+ <p id="fleet-storage-release-note" class="hint" role="status">Storage actions are not released yet.</p>
+ <div class="fleet-detail-grid">
+ <div class="fleet-detail-row"><span>Storage status</span><strong id="fleet-storage-state">—</strong></div>
+ <div class="fleet-detail-row"><span>Storage airport</span><strong id="fleet-storage-airport">—</strong></div>
+ <div class="fleet-detail-row"><span>Stored since</span><strong id="fleet-storage-started">—</strong></div>
+ <div class="fleet-detail-row"><span>Monthly storage fee</span><strong id="fleet-storage-monthly">—</strong></div>
+ <div class="fleet-detail-row"><span>Outstanding storage fees</span><strong id="fleet-storage-arrears">—</strong></div>
+ <div class="fleet-detail-row"><span>Next payment date (game)</span><strong id="fleet-storage-due">—</strong></div>
+ <div class="fleet-detail-row"><span>Pending relocation</span><strong id="fleet-storage-flight">—</strong></div>
+ </div>
+
+ <dialog id="fleet-storage-dialog" class="fleet-configuration-dialog" aria-labelledby="fleet-storage-dialog-title">
+ <div class="fleet-configuration-dialog-inner">
+ <div class="fleet-configuration-dialog-title"><h3 id="fleet-storage-dialog-title">Storage relocation preview</h3><button type="button" class="secondary" id="fleet-storage-close">Close</button></div>
+ <p id="fleet-storage-planning-origin" class="hint"></p>
+ <label class="workspace-label" for="fleet-storage-search">Search destination airport</label>
+ <div class="workspace-actions"><input id="fleet-storage-search" type="search" maxlength="80" placeholder="Airport name or code"><button type="button" class="secondary" id="fleet-storage-search-button">Search</button></div>
+ <label class="workspace-label" for="fleet-storage-destination">Destination airport</label>
+ <select id="fleet-storage-destination" disabled><option value="">Select an airport</option></select>
+ <label class="workspace-label" for="fleet-storage-departure">Departure (UTC, game time)</label>
+ <input id="fleet-storage-departure" type="datetime-local" step="60">
+ <div class="workspace-actions"><button type="button" class="secondary" id="fleet-storage-quote" disabled>Calculate relocation cost</button></div>
+ <p id="fleet-storage-planning-feedback" class="hint" role="status" aria-live="polite"></p>
+ <div id="fleet-storage-quote-result" class="fleet-detail-grid" aria-live="polite"></div>
+ <button type="button" class="primary" disabled id="fleet-storage-book">Confirm relocation booking</button>
+ <p class="hint">Preview does not reserve slots or charge money. Confirmation requires verified operational clearance.</p>
+ </div></dialog>
+ <p class="hint">Unlimited storage duration. A physical relocation flight is required; creating a request alone does not change aircraft location or status.</p>
+ <details><summary>Storage history</summary><div id="fleet-storage-history" class="hint">Storage history unavailable.</div></details>
+</section>
 <section class="fleet-detail-section"><h4>Airframe condition and usage</h4><div class="fleet-detail-grid"><div class="fleet-detail-row"><span>Individual aircraft manufacture year</span><strong id="fleet-detail-manufacture-year">—</strong></div>
 <div class="fleet-detail-row"><span>Individual aircraft age</span><strong id="fleet-detail-aircraft-age">—</strong></div>
 <div class="fleet-detail-row"><span>Verified condition</span><strong id="fleet-detail-condition">—</strong></div>
@@ -1038,6 +1101,16 @@ const pages=Object.freeze({
  <h4>Compare maintenance providers</h4>
  <p class="hint">Compare AI providers and reserve a service at the aircraft's present airport. Future starts require a confirmed ground window. For another airport, estimate a round-trip relocation before booking becomes available.</p>
  <div id="fleet-maintenance-providers" aria-live="polite"></div>
+</section>
+<section id="fleet-profile-actions" class="fleet-detail-section" hidden aria-label="Aircraft actions">
+ <p id="fleet-storage-booking-feedback" class="hint" role="status" aria-live="polite"></p>
+ <p id="fleet-action-availability" class="hint" role="status" aria-live="polite">Checking aircraft availability…</p>
+ <div class="workspace-actions profile-action-footer">
+  <button type="button" class="secondary profile-action-button" id="fleet-store-aircraft" disabled>Store aircraft</button>
+  <button type="button" class="secondary profile-action-button" id="fleet-reactivate-aircraft" disabled>Reactivate aircraft</button>
+  <button type="button" class="secondary profile-action-button" id="fleet-storage-plan" disabled>Preview relocation</button>
+  <button type="button" class="secondary profile-action-button" id="fleet-storage-cancel" disabled>Cancel relocation booking</button>
+ </div>
 </section>`,'AIRCRAFT PROFILE'),
  'aircraft-new-orders':()=>card('New factory aircraft orders',"<p class=\"hint\">Select a current-production aircraft and its cabin or cargo configuration. Delivery depends on available factory stock and manufacturer orders.</p>\n<p id=\"market-state\" class=\"workspace-state\" role=\"status\">Loading factory catalog…</p>\n<div class=\"aircraft-market-filter-grid\" aria-label=\"Choose new aircraft\">\n<label>Manufacturer<select id=\"new-maker\"><option value=\"\">Choose manufacturer</option></select></label>\n<label>Family<select id=\"new-family\" disabled><option value=\"\">Choose family</option></select></label>\n<label>Model<select id=\"new-model\" disabled><option value=\"\">Choose model</option></select></label>\n<label>Configuration<select id=\"new-configuration\" disabled><option value=\"\">Choose configuration</option></select></label>\n</div>\n<div class=\"aircraft-market-finance-row\">\n<label>Payment<select id=\"new-payment\"><option value=\"cash\">Pay cash</option><option value=\"credit\">Buy on credit (not yet active)</option><option value=\"lease\">Lease (not yet active)</option></select></label>\n<label>Aircraft registration<input id=\"market-aircraft-registration\" maxlength=\"20\" autocomplete=\"off\" placeholder=\"e.g. D-ABCD\" aria-describedby=\"market-feedback\"></label>\n</div>\n<div id=\"new-aircraft-quote\" class=\"aircraft-market-quote\" role=\"status\" aria-live=\"polite\">Choose manufacturer, family, model and configuration to see prices and delivery.</div>\n<section id=\"factory-lease-budget\" class=\"aircraft-market-quote factory-lease-budget\" aria-label=\"Lease budget preview\" hidden>\n<h3>Lease budget preview</h3><p class=\"hint\">Planning only. No reservation, order or payment is created.</p>\n<label>Aircraft quantity <input id=\"factory-lease-quantity\" type=\"number\" min=\"1\" max=\"10\" step=\"1\" value=\"1\"></label>\n<div id=\"factory-lease-budget-details\" aria-live=\"polite\"></div>\n</section>\n<div id=\"new-aircraft-crew-preview\" class=\"aircraft-market-quote\" role=\"status\" aria-live=\"polite\">Select an aircraft to see crew requirements.</div>\n<div id=\"factory-cabin-customizer\" class=\"factory-cabin-customizer\" aria-label=\"Factory cabin preview\"></div>\n<div class=\"workspace-actions aircraft-market-actionbar\"><button type=\"button\" id=\"new-aircraft-view-cabin\" class=\"route-text-action\" disabled>View default cabin layout</button></div>\n<div class=\"workspace-actions aircraft-market-actionbar\">\n<button type=\"button\" class=\"primary aircraft-market-compact-button\" id=\"market-acquire\" disabled>Confirm cash order</button>\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"fleet\">My fleet</button>\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"aircraft-market\">Used aircraft market</button>\n</div>\n<p id=\"market-feedback\" class=\"hint\" role=\"status\" aria-live=\"polite\"></p>\n<p class=\"hint\">Aircraft prices are game estimates, not manufacturer offers. Credit and lease payment engines are not yet active. No payment or aircraft delivery happens before World 1 opens.</p>\n<div id=\"market-offers\" hidden></div><select id=\"market-offer-select\" hidden aria-label=\"Selected server offer\"><option value=\"\"></option></select>",'NEW AIRCRAFT'),
  'aircraft-market':()=>card('Used aircraft auctions',"<section id=\"used-aircraft-profile\" class=\"used-aircraft-profile\" role=\"region\" aria-label=\"Selected used aircraft details\" hidden></section>\n<p class=\"hint\">Every offer represents one fictional game aircraft. You can filter by manufacturer, family, model and configuration. Sellers are fictional market companies until player-to-player trading is enabled.</p>\n<p id=\"used-market-state\" class=\"workspace-state\" role=\"status\" aria-live=\"polite\">Loading used-aircraft listings…</p>\n<div class=\"aircraft-market-filter-grid\" aria-label=\"Filter used aircraft\">\n<label>Manufacturer<select id=\"used-maker\"><option value=\"\">All manufacturers</option></select></label>\n<label>Family<select id=\"used-family\"><option value=\"\">All families</option></select></label>\n<label>Model<select id=\"used-model\"><option value=\"\">All models</option></select></label>\n<label>Configuration<select id=\"used-configuration\"><option value=\"\">All configurations</option></select></label>\n</div>\n<div class=\"aircraft-market-search-row\">\n<label>Search<input id=\"used-market-search\" type=\"search\" maxlength=\"60\" autocomplete=\"off\" placeholder=\"Aircraft or seller\"></label>\n<label>Offer type<select id=\"used-market-mode\"><option value=\"all\">All listings</option><option value=\"purchase\">Purchase</option><option value=\"lease\">Leasing</option></select></label>\n<label>Payment method<select id=\"used-market-payment\"><option value=\"cash\">Cash (purchase auction)</option><option value=\"credit\">Credit (not yet active)</option><option value=\"lease\">Leasing (not yet active)</option></select></label>\n<div class=\"aircraft-market-search-actions\">\n<button id=\"used-market-find\" type=\"button\" class=\"secondary aircraft-market-compact-button\">Search</button>\n<button id=\"used-market-refresh\" type=\"button\" class=\"secondary aircraft-market-compact-button\">Refresh</button>\n</div></div>\n<div id=\"used-market-lots\" class=\"used-market-list\" role=\"list\" aria-live=\"polite\"></div>\n<div class=\"used-market-pagination\">\n<button id=\"used-market-prev\" type=\"button\" class=\"secondary aircraft-market-compact-button\" disabled>Previous</button>\n<span id=\"used-market-page\">Page 1</span>\n<button id=\"used-market-next\" type=\"button\" class=\"secondary aircraft-market-compact-button\" disabled>Next</button></div>\n<section id=\"used-market-bid-panel\" class=\"used-market-bid-panel\" hidden>\n<h3 id=\"used-market-bid-title\">Bid on aircraft</h3><p id=\"used-market-bid-info\" class=\"hint\"></p>\n<div class=\"aircraft-market-finance-row\">\n<label>Your bid (USD)<input id=\"used-market-bid-amount\" type=\"number\" min=\"100\" step=\"0.01\" autocomplete=\"off\" inputmode=\"decimal\"></label>\n<label>Aircraft registration<input id=\"used-market-bid-registration\" type=\"text\" maxlength=\"20\" autocomplete=\"off\" placeholder=\"e.g. D-ABCD\"></label>\n</div><div class=\"workspace-actions aircraft-market-actionbar\">\n<button id=\"used-market-bid-confirm\" type=\"button\" class=\"primary aircraft-market-compact-button\" disabled>Confirm cash bid</button>\n<button id=\"used-market-bid-cancel\" type=\"button\" class=\"secondary aircraft-market-compact-button\">Cancel</button></div>\n<p id=\"used-market-bid-feedback\" class=\"hint\" role=\"status\" aria-live=\"polite\"></p></section>\n<p class=\"hint\">Unsold listings have no expiry. The first accepted bid starts 15 minutes; each higher bid restarts the countdown. A cash bid holds your funds and refunds the previous highest bidder. Real-money transactions do not occur.</p>\n<div class=\"workspace-actions aircraft-market-actionbar\">\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"aircraft-new-orders\">New aircraft orders</button>\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"fleet\">My fleet</button></div>",'SECOND-HAND AVIATION MARKET'),
@@ -2087,6 +2160,200 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   const disclosure=$('fleet-aircraft-picture-disclosure');
   if(disclosure)disclosure.open=false;
  }
+ let storageReadVersion=0,storagePlanVersion=0,storagePlanContext=null,storagePreviewAvailable=false,storageMutationBusy=false;
+ const storageBookingKeys=new Map();
+ function closeStoragePlanning(){
+  ++storagePlanVersion;storagePlanContext=null;
+  const dialog=$('fleet-storage-dialog');if(dialog?.open)dialog.close();
+ }
+ function storagePlanIsCurrent(ctx,version){
+  return storagePlanContext===ctx&&storagePlanVersion===version&&data.connected&&data.airline?.id===ctx.airlineId&&selectedFleetAircraftId===ctx.aircraftInventoryId&&data.fleetClient===ctx.client&&$('fleet-storage-dialog')?.open;
+ }
+ function resetStorageQuote(){
+  if(storagePlanContext)storagePlanContext.verifiedQuote=null;
+  if($('fleet-storage-book'))$('fleet-storage-book').disabled=true;
+  $('fleet-storage-quote-result')?.replaceChildren();
+  const button=$('fleet-storage-quote'),destination=$('fleet-storage-destination'),departure=$('fleet-storage-departure');
+  if(button)button.disabled=!(storagePlanContext&&destination?.value&&departure?.value);
+ }
+ async function searchStorageDestinations(){
+  const ctx=storagePlanContext;if(!ctx||storageMutationBusy)return;
+  const version=++storagePlanVersion;
+  const select=$('fleet-storage-destination'),feedback=$('fleet-storage-planning-feedback');
+  select.replaceChildren(new Option('Select an airport',''));select.disabled=true;resetStorageQuote();
+  feedback.textContent='Searching approved airports…';
+  try{
+   const result=await ctx.client.storageDestinations({airlineId:ctx.airlineId,aircraftInventoryId:ctx.aircraftInventoryId,purpose:ctx.purpose,search:$('fleet-storage-search').value.trim()});
+   if(!storagePlanIsCurrent(ctx,version))return;
+   if(result?.airlineId!==ctx.airlineId||result.aircraftId!==ctx.aircraftInventoryId||result.purpose!==ctx.purpose||result.readOnly!==true||result.actionsReleased!==false||result.status!=='storage_destinations_verified'||!Array.isArray(result.airports)){
+    feedback.textContent=result?.status==='active_routes_require_closure'?'Cancel all active routes assigned to this aircraft before relocation.':'Airport search unavailable or aircraft not ready: '+String(result?.status||'Unverified').replaceAll('_',' ');return;
+   }
+   $('fleet-storage-planning-origin').textContent='Origin: '+String(result.originAirportKey||'Not verified');
+   ctx.airports=new Set();
+   for(const a of result.airports.slice(0,50)){
+    if(typeof a.airportKey!=='string'||ctx.airports.has(a.airportKey))continue;
+    ctx.airports.add(a.airportKey);
+    select.append(new Option([a.airportCode,a.airportName,a.countryIso,a.scope==='relocation_only'?'Storage only':''].filter(Boolean).join(' · '),a.airportKey));
+   }
+   select.disabled=ctx.airports.size===0;
+   const now=Date.parse(result.serverNowUtc);
+   if(Number.isFinite(now)){
+    const input=$('fleet-storage-departure');
+    input.min=new Date(Math.ceil((now+60000)/60000)*60000).toISOString().slice(0,16);
+    input.max=new Date(Math.floor((now+7*86400000)/60000)*60000).toISOString().slice(0,16);
+    if(!input.value||input.value<input.min||input.value>input.max)input.value=input.min;
+   }
+   feedback.textContent=result.searchRequired?'Enter at least two characters to find a return airport.':ctx.airports.size?'Select an airport and departure time.':'No approved matching airports are available.';
+   resetStorageQuote();
+  }catch{if(storagePlanIsCurrent(ctx,version))feedback.textContent='Storage airport information is temporarily unavailable.';}
+ }
+ async function quoteStorageRelocation(){
+  const ctx=storagePlanContext;if(!ctx||storageMutationBusy)return;
+  ctx.verifiedQuote=null;$('fleet-storage-book').disabled=true;
+  const destinationAirportKey=$('fleet-storage-destination').value;
+  const field=$('fleet-storage-departure'),value=field.value;
+  if(!ctx.airports?.has(destinationAirportKey)||!value||!field.checkValidity())return;
+  const date=new Date(value+':00Z');if(!Number.isFinite(date.getTime()))return;
+  const departureUtc=date.toISOString().replace('.000Z','Z');
+  const version=++storagePlanVersion;
+  const feedback=$('fleet-storage-planning-feedback'),button=$('fleet-storage-quote');
+  $('fleet-storage-quote-result').replaceChildren();button.disabled=true;feedback.textContent='Calculating server estimate…';
+  try{
+   const q=await ctx.client.storageCostPreview({airlineId:ctx.airlineId,aircraftInventoryId:ctx.aircraftInventoryId,purpose:ctx.purpose,destinationAirportKey,departureUtc});
+   if(!storagePlanIsCurrent(ctx,version))return;
+   if(q?.status!=='storage_cost_preview_verified'||q.airlineId!==ctx.airlineId||q.aircraftId!==ctx.aircraftInventoryId||q.purpose!==ctx.purpose||q.destinationAirportKey!==destinationAirportKey||Date.parse(q.departureUtc)!==Date.parse(departureUtc)||q.readOnly!==true||q.actionsReleased!==false||q.bookable!==false){
+    feedback.textContent='Relocation estimate unavailable: '+String(q?.status||'Unverified').replaceAll('_',' ');return;
+   }
+   const entries=[['Distance',fmtAircraftNumber(q.distanceKm,' km')],['Duration',fmtAircraftNumber(q.durationMinutes,' min')],['Estimated arrival (UTC)',q.arrivalUtc],['Fuel cost',usd(q.fuelUsd)],['Airport fees',usd(q.airportFeesUsd)],['Relocation estimate',usd(q.relocationUsd)]];
+   if(ctx.purpose==='storage_inbound')entries.push(['Monthly storage fee',usd(q.monthlyStorageUsd)]);
+   else entries.push(['Storage payments due by departure',usd(q.billingAtDeparture?.arrearsUsd)]);
+   for(const [label,value] of entries){
+    const row=doc.createElement('div');row.className='fleet-detail-row';
+    const name=doc.createElement('span'),dataValue=doc.createElement('strong');name.textContent=label;dataValue.textContent=String(value??'Not available');row.append(name,dataValue);$('fleet-storage-quote-result').append(row);
+   }
+   const amount=Number(q.relocationUsd);
+   const eligible=q.bookingEligible===true&&Number.isFinite(amount)&&amount>0&&typeof ctx.client.confirmStorageBooking==='function';
+   ctx.verifiedQuote=eligible?Object.freeze({destinationAirportKey,departureUtc,expectedCostUsd:amount.toFixed(2)}):null;
+   $('fleet-storage-book').disabled=!eligible;
+   feedback.textContent=eligible?'Review the estimate and confirm to reserve both flight slots and protect relocation funds. Crew and monthly storage are excluded.':'Booking unavailable: '+String(q.bookingReadiness||'operational clearance not verified').replaceAll('_',' ')+'. Estimated relocation cost excludes crew and monthly storage.';
+  }catch{if(storagePlanIsCurrent(ctx,version))feedback.textContent='Storage cost information is temporarily unavailable.';}
+  finally{if(storagePlanIsCurrent(ctx,version))button.disabled=false;}
+ }
+ async function confirmStorageRelocation(){
+  const ctx=storagePlanContext,q=ctx?.verifiedQuote;
+  if(!ctx||!q||storageMutationBusy||!storagePlanIsCurrent(ctx,storagePlanVersion)||$('fleet-storage-book').disabled)return;
+  if(q.destinationAirportKey!==$('fleet-storage-destination').value||q.departureUtc!==$('fleet-storage-departure').value+':00Z')return;
+  const key=JSON.stringify([ctx.airlineId,ctx.aircraftInventoryId,ctx.purpose,q.destinationAirportKey,q.departureUtc,q.expectedCostUsd]);
+  const requestId=storageBookingKeys.get(key)||globalThis.crypto?.randomUUID?.();
+  if(!requestId)return;
+  storageBookingKeys.set(key,requestId);
+  const button=$('fleet-storage-book'),feedback=$('fleet-storage-planning-feedback');
+  storageMutationBusy=true;button.disabled=true;feedback.textContent='Confirming relocation reservation…';
+  try{
+   const result=await ctx.client.confirmStorageBooking({airlineId:ctx.airlineId,aircraftInventoryId:ctx.aircraftInventoryId,purpose:ctx.purpose,...q,requestId});
+   if(result?.airlineId!==ctx.airlineId||result.aircraftId!==ctx.aircraftInventoryId||typeof result.booked!=='boolean')throw Error('Unverified booking result');
+   if(result.booked===true){
+    storageBookingKeys.delete(key);
+    if(data.airline?.id===ctx.airlineId&&selectedFleetAircraftId===ctx.aircraftInventoryId&&data.fleetClient===ctx.client){
+     closeStoragePlanning();
+     $('fleet-storage-booking-feedback').textContent='Relocation reservation confirmed. Awaiting verified flight execution.';
+     await loadRealFleetMarket();
+    }
+   }else if(storagePlanContext===ctx){
+    ctx.verifiedQuote=null;
+    feedback.textContent='Booking not confirmed: '+String(result.status||'Unavailable').replaceAll('_',' ');
+   }
+  }catch{
+   if(storagePlanContext===ctx){feedback.textContent='Booking result unavailable. Retry the same confirmation to check the original request.';button.disabled=false;}
+  }finally{storageMutationBusy=false;}
+ }
+ async function cancelStorageRelocation(aircraft,airlineId,client,pending){
+  if(storageMutationBusy||!data.connected||data.airline?.id!==airlineId||selectedFleetAircraftId!==aircraft.id||data.fleetClient!==client||pending?.departed!==false||typeof client?.cancelStorageBooking!=='function')return;
+  if(!globalThis.confirm('Cancel this relocation and release its reserved slots and funds?'))return;
+  storageMutationBusy=true;
+  const button=$('fleet-storage-cancel'),feedback=$('fleet-storage-booking-feedback');button.disabled=true;
+  try{
+   const result=await client.cancelStorageBooking({airlineId,aircraftInventoryId:aircraft.id,requestId:pending.requestId});
+   if(result?.airlineId!==airlineId||result.aircraftId!==aircraft.id||result.requestId!==pending.requestId||typeof result.cancelled!=='boolean')throw Error('Unverified cancellation result');
+   if(data.airline?.id===airlineId&&selectedFleetAircraftId===aircraft.id&&data.fleetClient===client){
+    feedback.textContent=result.cancelled?'Relocation cancelled. Reserved funds and slots released.':'Cancellation not confirmed: '+String(result.status).replaceAll('_',' ');
+    await loadRealFleetMarket();
+   }
+  }catch{if(data.airline?.id===airlineId&&selectedFleetAircraftId===aircraft.id&&data.fleetClient===client){feedback.textContent='Cancellation result unavailable. Refresh or retry.';button.disabled=false;}}
+  finally{storageMutationBusy=false;}
+ }
+ function openStoragePlanning(){
+  const aircraft=marketSnapshot?.fleet?.find(x=>x.id===selectedFleetAircraftId),client=data.fleetClient;
+  if(!storagePreviewAvailable||!data.connected||!data.airline?.id||aircraft?.ownershipType!=='owned'||!['in_service','stored'].includes(aircraft.fleetStatus)||typeof client?.storageDestinations!=='function'||typeof client?.storageCostPreview!=='function')return;
+  const dialog=$('fleet-storage-dialog');if(!dialog||dialog.open)return;
+  const purpose=aircraft.fleetStatus==='stored'?'storage_reactivation':'storage_inbound';
+  storagePlanContext={airlineId:data.airline.id,aircraftInventoryId:aircraft.id,purpose,client,airports:new Set()};
+  $('fleet-storage-dialog-title').textContent=purpose==='storage_inbound'?'Preview storage relocation':'Preview reactivation flight';
+  $('fleet-storage-search').value='';$('fleet-storage-departure').value='';$('fleet-storage-planning-origin').textContent='';
+  dialog.showModal();void searchStorageDestinations();
+ }
+
+ function renderAircraftStorage(aircraft){
+  const version=++storageReadVersion;
+  storagePreviewAvailable=false;
+  if(storagePlanContext&&(storagePlanContext.aircraftInventoryId!==aircraft?.id||storagePlanContext.airlineId!==data.airline?.id||storagePlanContext.client!==data.fleetClient||!data.connected))closeStoragePlanning();
+
+  const host=$('fleet-storage-panel');
+  if(!host)return;
+  const airlineId=data.airline?.id;
+  const client=data.fleetClient;
+  const paint=(overview,planning=null)=>{
+   const p=aircraftStoragePanelState(aircraft,airlineId,overview);
+   host.hidden=!p.visible;
+   const footer=$('fleet-profile-actions');if(footer)footer.hidden=!p.visible;
+   const planningReady=planning?.status==='storage_destinations_verified'&&planning.airlineId===airlineId&&planning.aircraftId===aircraft?.id&&planning.purpose===(aircraft?.fleetStatus==='stored'?'storage_reactivation':'storage_inbound')&&planning.readOnly===true&&planning.actionsReleased===false&&Array.isArray(planning.airports);
+   storagePreviewAvailable=!!(planningReady&&p.verified&&!overview?.pendingRequest&&(aircraft?.fleetStatus==='in_service'||aircraft?.fleetStatus==='stored'&&overview?.session)&&typeof client?.storageDestinations==='function'&&typeof client?.storageCostPreview==='function');
+   const availability=$('fleet-action-availability');
+   if(availability)availability.textContent=overview?.pendingRequest?'A relocation is already pending.':storagePreviewAvailable?'Aircraft is available for relocation planning. Final booking requires server approval.':planning?.status==='active_routes_require_closure'?'Cancel all active routes assigned to this aircraft before storing, selling, scrapping or removing it from service.':planning?'Aircraft actions unavailable: '+String(planning.status||'availability unverified').replaceAll('_',' '):p.verified?'Checking aircraft availability…':'Aircraft availability could not be verified.';
+   const plan=$('fleet-storage-plan');
+   if(plan){plan.disabled=!storagePreviewAvailable;plan.onclick=openStoragePlanning;}
+   const close=$('fleet-storage-close');if(close)close.onclick=closeStoragePlanning;
+   const dialog=$('fleet-storage-dialog');if(dialog)dialog.onclose=()=>{++storagePlanVersion;storagePlanContext=null;};
+   const search=$('fleet-storage-search-button');if(search)search.onclick=()=>void searchStorageDestinations();
+   const quote=$('fleet-storage-quote');if(quote)quote.onclick=()=>void quoteStorageRelocation();
+   const book=$('fleet-storage-book');if(book)book.onclick=()=>void confirmStorageRelocation();
+   const cancel=$('fleet-storage-cancel');
+   if(cancel){
+    const pending=p.verified?overview?.pendingRequest:null;
+    cancel.disabled=!(p.verified&&overview?.cancellationEligible===true&&pending?.departed===false&&typeof pending.requestId==='string'&&typeof client?.cancelStorageBooking==='function');
+    cancel.onclick=cancel.disabled?null:()=>void cancelStorageRelocation(aircraft,airlineId,client,pending);
+   }
+   for(const id of ['fleet-storage-destination','fleet-storage-departure']){
+    const input=$(id);if(input)input.onchange=()=>{++storagePlanVersion;resetStorageQuote();};
+   }
+
+   for(const [id,value] of Object.entries({
+    'fleet-storage-state':p.status,'fleet-storage-airport':p.airport,
+    'fleet-storage-started':p.started,'fleet-storage-monthly':p.monthly,
+    'fleet-storage-arrears':p.arrears,'fleet-storage-due':p.nextDue,
+    'fleet-storage-flight':p.flight,
+    'fleet-storage-release-note':p.verified?'Verified storage information. Booking requires an approved flight quote.':'Storage details are not connected.',
+    'fleet-storage-history':p.history.length?p.history.join(' | '):p.verified?'No completed storage sessions recorded.':'Storage history unavailable.'
+   }))if($(id))$(id).textContent=value;
+   const store=$('fleet-store-aircraft'),reactivate=$('fleet-reactivate-aircraft');
+   if(store){store.disabled=p.storeDisabled||!storagePreviewAvailable;store.onclick=store.disabled?null:openStoragePlanning;}
+   if(reactivate){reactivate.disabled=p.reactivateDisabled||!storagePreviewAvailable;reactivate.onclick=reactivate.disabled?null:openStoragePlanning;}
+  };
+  paint(null);
+  if(!data.connected||!airlineId||aircraft?.ownershipType!=='owned'||typeof client?.storageOverview!=='function')return;
+  void Promise.resolve().then(()=>client.storageOverview(airlineId,aircraft.id)).then(async result=>{
+   const current=()=>version===storageReadVersion&&selectedFleetAircraftId===aircraft.id&&data.airline?.id===airlineId&&data.fleetClient===client&&data.connected;
+   if(!current())return;
+   paint(result);
+   const p=aircraftStoragePanelState(aircraft,airlineId,result);
+   if(!p.verified||result.pendingRequest||p.storeDisabled&&p.reactivateDisabled||typeof client.storageDestinations!=='function')return;
+   const purpose=aircraft.fleetStatus==='stored'?'storage_reactivation':'storage_inbound';
+   let planning;
+   try{planning=await client.storageDestinations({airlineId,aircraftInventoryId:aircraft.id,purpose,search:''});}
+   catch{planning={status:'availability_unverified'};}
+   if(current())paint(result,planning);
+  }).catch(()=>{/* Leave explicit unavailable state; do not erase the fleet. */});
+ }
  function renderAircraftDetail(){
   const aircraft=marketSnapshot?.fleet?.find(x=>x.id===selectedFleetAircraftId);
   const detail=$('fleet-detail-name');
@@ -2158,6 +2425,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   const currentMaintenance=maintenanceLast?.aircraftInventoryId===aircraft?.id?
    maintenanceLast?.checks?.[0]:null;
   updateAirframeDetails(currentMaintenance);
+  renderAircraftStorage(aircraft);
   if(aircraftPhotoId!==aircraft?.id)void refreshAircraftPhoto(aircraft);
  }
  /** Owner-verified cabin references are read fresh when a profile opens.

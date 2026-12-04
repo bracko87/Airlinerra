@@ -20,6 +20,8 @@ const PLAN_FIELDS=new Set([...BASE_FIELDS,'aircraftInventoryId','flightNumber',
  'arrivalStand','turnaroundMinutes','fares','service','launchDelayDays',
  'referenceDepartureUtc','referenceArrivalUtc']);
 const PLAN_DELETE_FIELDS=new Set([...BASE_FIELDS,'planId']);
+const ROUTE_CANCEL_PREVIEW_FIELDS=new Set([...BASE_FIELDS,'scheduleId','mode','occurrenceId']);
+const ROUTE_CANCEL_CONFIRM_FIELDS=new Set([...ROUTE_CANCEL_PREVIEW_FIELDS,'effectiveUtc','quote','requestId']);
 const SLOT_FIELDS=new Set([...BASE_FIELDS,'aircraftInventoryId','originAirportKey',
  'destinationAirportKey','referenceDepartureUtc','referenceArrivalUtc','weeklySchedule',
  'existingId','departureStand','arrivalStand']);
@@ -161,6 +163,13 @@ export function validateFlightSchedulePayload(body){
  if(body.action==='maintenance-job-book')
   return withinFields(body,MAINTENANCE_JOB_FIELDS)&&uuid(body.aircraftInventoryId)&&
    ['daily','weekly','a','b','c','d'].includes(body.checkCode);
+ if(['route-cancellation-preview','route-cancellation-confirm'].includes(body.action)){
+  const confirm=body.action==='route-cancellation-confirm';
+  if(!withinFields(body,confirm?ROUTE_CANCEL_CONFIRM_FIELDS:ROUTE_CANCEL_PREVIEW_FIELDS)||!uuid(body.scheduleId)||!['immediate','notice','flight','today'].includes(body.mode))return false;
+  const single=['flight','today'].includes(body.mode);
+  if(body.occurrenceId!=null&&(!single||!uuid(body.occurrenceId)))return false;
+  return !confirm||((!single||uuid(body.occurrenceId))&&utc(body.effectiveUtc)&&typeof body.quote==='string'&&/^[a-f0-9]{32}$/.test(body.quote)&&uuid(body.requestId));
+ }
  if(body.action==='plan-delete')
   return withinFields(body,PLAN_DELETE_FIELDS)&&uuid(body.planId);
  if(body.action==='partner-propose')return withinFields(body,PARTNER_PROPOSE_FIELDS)&&
@@ -259,6 +268,8 @@ export function nextWeeklyDepartureGameDate(gameDate,weeklySchedule,launchDelayD
  return null;
 }
 export const SCHEDULE_SQL=Object.freeze({
+ routeClosureList:`SELECT schedule_id::text AS "scheduleId",effective_utc AS "effectiveUtc",closed_at AS "closedAt",slots_released AS "slotsReleased" FROM airlinerra_game.route_closure_requests_v1 WHERE airline_id=$1::uuid`,
+ routeCancellation:`SELECT airlinerra_game.owned_route_cancellation_v1($1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid,$6::timestamptz,$7::text,$8::uuid) AS result`,
  maintenancePolicy:`SELECT airlinerra_game.section9_owned_auto_maintenance_policy_v2($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::boolean,$9::numeric,$10::boolean,$11::numeric) AS result`,
  aircraftHistory:`WITH owned AS (
  SELECT i.id,i.airline_id,a.world_id FROM airlinerra_game.airline_aircraft_inventory i
@@ -740,8 +751,12 @@ export function createFlightScheduleHandler({verifyUserToken,database}={}){
       client.query(SCHEDULE_SQL.drafts,[body.airlineId]),
       client.query(SCHEDULE_SQL.planList,[body.airlineId])
     ]);
+    let closures=[];
+    try{closures=(await client.query(SCHEDULE_SQL.routeClosureList,[body.airlineId])).rows;}
+    catch(error){if(error?.code!=='42P01')throw error;}
+    const closing=new Map(closures.map(x=>[x.scheduleId,x]));
     return respond(200,{readOnly:false,activationAvailable:false,
-      fleet:fleet.rows,drafts:drafts.rows,plans:plans.rows});
+      fleet:fleet.rows,drafts:drafts.rows,plans:plans.rows.map(p=>({...p,routeClosure:closing.get(p.serverScheduleId)||null}))});
    }
    if(body.action==='booking-window-preview'){
     const response=await client.query(SCHEDULE_SQL.bookingWindowPreview,[
@@ -760,6 +775,13 @@ export function createFlightScheduleHandler({verifyUserToken,database}={}){
         x.status!=='not_saleable'||x.passengerBookings!==null))
      return respond(503,{error:'UNSAFE_BOOKING_PREVIEW_RESPONSE'});
     return respond(200,result);
+   }
+   if(['route-cancellation-preview','route-cancellation-confirm'].includes(body.action)){
+    const confirm=body.action==='route-cancellation-confirm';
+    const result=await client.query(SCHEDULE_SQL.routeCancellation,[userId,body.airlineId,body.scheduleId,body.mode,body.occurrenceId??null,confirm?body.effectiveUtc:null,confirm?body.quote:null,confirm?body.requestId:null]);
+    const r=result.rows?.[0]?.result;
+    if(result.rowCount!==1||!r||typeof r.status!=='string'||typeof r.confirmed!=='boolean'||(r.confirmed===true&&(!confirm||r.scheduleId!==body.scheduleId||r.mode!==body.mode||!['route_closed','closure_scheduled','awaiting_final_flights','flight_cancelled'].includes(r.status))))return respond(503,{error:'Unverified route cancellation response'});
+    return respond(200,r);
    }
    if(body.action==='plan-delete'){
     const result=await client.query(SCHEDULE_SQL.planDelete,[
