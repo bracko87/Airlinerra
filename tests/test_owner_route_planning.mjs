@@ -175,3 +175,21 @@ test('route list and details surface the saved provisional flight arrival withou
  assert.match(details,/not an approved flight time or reserved airport slot/);
  assert.match(details,/fact\(doc,schedInfo,'Airport slots',route\.slotsReserved===true\?'Reserved'/);
 });
+
+
+test('My routes shows at most 20 entries and uses city and ICAO with stable route indices',async()=>{
+ const {routeDirectoryPage,routeDirectoryAirport,routeDirectoryAircraft}=await import('../website/airline-operations-center.mjs');
+ const rows=Array.from({length:43},(_,index)=>({index}));
+ assert.deepEqual(routeDirectoryPage(rows,1).rows.map(r=>r.index),Array.from({length:20},(_,i)=>i));
+ assert.equal(routeDirectoryPage(rows,2).rows[0].index,20);
+ assert.equal(routeDirectoryPage(rows,3).rows.length,3);
+ assert.equal(routeDirectoryPage(rows,99).current,3);
+ assert.equal(routeDirectoryPage([],5).current,1);
+ assert.equal(routeDirectoryAirport({name:'Belgrade Nikola Tesla Airport',municipality:'Belgrade',code:'BEG'},{icao:'LYBE'}),'Belgrade (LYBE)');
+ assert.equal(routeDirectoryAirport({municipality:'Zagreb',code:'ZAG'},{icao:'LDZA'}),'Zagreb (LDZA)');
+ assert.equal(routeDirectoryAircraft({aircraftLabel:'YU-ALX · PASSENGER-BASE'}),'YU-ALX');
+ const source=await readFile(new URL('../website/airline-operations-center.mjs',import.meta.url),'utf8');
+ assert.match(source,/for\(const \{index,route\} of page.rows\)/);
+ assert.match(source,/if\(root.interline\)root.interline.innerHTML/);
+ assert.doesNotMatch(source,/operations-flight-readiness/);
+});

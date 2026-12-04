@@ -3252,3 +3252,9 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #player-main .fleet-refit-conflicts p{margin:5px 0}#player-main .fleet-refit-conflicts ul{margin:4px 0;padding-left:18px}
 :root[data-ui-theme="dark"] #player-main .fleet-configuration-current-summary .fleet-detail-row strong{color:#e8f3ff}
 :root[data-ui-theme="dark"] #player-main .fleet-refit-conflicts{background:#3c3023;color:#ffdfaa;border-color:#967346}
+
+/* My routes: compact city/ICAO labels and bounded page navigation. */
+.operations-route-directory-row{grid-template-columns:75px minmax(210px,1.7fr) 100px 100px minmax(100px,.7fr) 200px minmax(80px,.5fr) 112px;gap:10px}
+.operations-route-directory-row>span.operations-route-city{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+#operations-route-pages[hidden]{display:none}
+#operations-route-pages{margin:8px 0 16px}

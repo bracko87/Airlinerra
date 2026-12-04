@@ -9,13 +9,13 @@ test('all requested airline operation views navigate without a Manager dropdown'
  const [html,model,app,overlay]=await Promise.all([
   read('../website/private-player-app.html'),read('../website/player-app-model.mjs'),
   read('../website/player-app.mjs'),read('../website/dev-scripts/invited-overlay.mjs')]);
- assert.equal(PLAYER_VIEWS.length,51);
+ assert.equal(PLAYER_VIEWS.length,52);
  const ops=html.slice(html.indexOf('data-nav-group="operations"'),html.indexOf('data-nav-group="fleet"'));
- for(const view of ['routes','route-list','hubs','schedule','service','cabin-configurations','licenses']){
+ for(const view of ['routes','route-list','interline','hubs','schedule','service','cabin-configurations','licenses']){
   assert.match(ops,new RegExp('data-view-link="'+view+'"'));
   assert.match(html,new RegExp('data-player-view="'+view+'"'));
  }
- const expectedOrder=['hubs','route-list','routes','schedule','service','cabin-configurations','licenses'];
+ const expectedOrder=['hubs','route-list','interline','routes','schedule','service','cabin-configurations','licenses'];
  const actualOrder=[...ops.matchAll(/data-view-link="([^"]+)"/g)].map(match=>match[1]);
  assert.deepEqual(actualOrder,expectedOrder);
  assert.doesNotMatch(ops,/data-view-link="staff"|data-view-link="worlds"|data-view-link="airports"/);
@@ -27,7 +27,7 @@ test('all requested airline operation views navigate without a Manager dropdown'
  assert.match(app,/createOperationsCenter/);
  assert.match(app,/operationsController\?\.updateData/);
  assert.match(overlay,/'airline-operations-center.mjs'/);
- assert.match(model,/'route-list','route-details','hubs','tickets'/);
+ assert.match(model,/'route-list','route-details','interline','hubs','tickets'/);
  assert.match(html,/data-player-view="route-details"/);
 });
 test('current flights full width below authentic company news; cash uses game-colored donut',async()=>{
