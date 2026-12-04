@@ -1,0 +1,44 @@
+name: Focused route cancellation review
+on:
+  push:
+    branches: ['review/dispatcher-diagnostics-observability']
+    paths:
+      - '.github/workflows/airlinerra-route-cancellation-review.yml'
+      - 'server/sql/player_route_cancellation_local_candidate.sql'
+      - 'tests/sql/player_route_cancellation_*.sql'
+      - 'tests/test_player_route_cancellation.mjs'
+      - 'server/flight-schedule-service.mjs'
+      - 'website/airline-operations-center.mjs'
+      - 'website/flight-schedule-client.mjs'
+      - 'website/section9-route-details.mjs'
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: synthetic-test-only
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and request contract
+        run: |
+          node --check website/airline-operations-center.mjs
+          node --check website/flight-schedule-client.mjs
+          node --check website/section9-route-details.mjs
+          node --check server/flight-schedule-service.mjs
+          node --test tests/test_player_route_cancellation.mjs
+      - name: Synthetic PostgreSQL lifecycle
+        env:
+          TEST_DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$TEST_DB_CONTAINER" createdb -U postgres airlinerra_route_cancel_test
+          for file in tests/sql/player_route_cancellation_fixture.sql server/sql/player_route_cancellation_local_candidate.sql tests/sql/player_route_cancellation_acceptance.sql; do
+            docker exec -i "$TEST_DB_CONTAINER" psql -X -U postgres -d airlinerra_route_cancel_test -v ON_ERROR_STOP=1 < "$file"
+          done
