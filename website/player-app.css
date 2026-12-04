@@ -3209,3 +3209,11 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #workspace-route-details .route-cancel-confirm button[hidden]{display:none;}
 #operations-routes-feedback.route-cancel-result:not(:empty){border:1px solid var(--line);border-radius:8px;padding:12px;margin:12px 0;color:var(--navy);font-size:13px;font-weight:600;}
 #operations-routes-feedback.route-cancel-result:empty{display:none;}
+
+/* Red destructive route actions; keep the shared compact sizing. */
+#player-main #workspace-route-details button.route-danger-button{background:#c62828;border-color:#c62828;color:#fff;box-shadow:none;}
+#player-main #workspace-route-details button.route-danger-button:hover:not(:disabled){background:#a91f1f;border-color:#a91f1f;color:#fff;}
+#player-main #workspace-route-details button.route-danger-button:focus-visible{outline:2px solid #d64545;outline-offset:3px;}
+#player-main #workspace-route-details button.route-danger-button:disabled{opacity:.55;cursor:not-allowed;}
+#workspace-route-details dialog.route-cancel-confirm{width:min(540px,calc(100% - 32px));}
+#workspace-route-details #operations-route-cancel-info{white-space:pre-line;overflow-wrap:anywhere;}
