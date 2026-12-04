@@ -612,3 +612,14 @@ test('storage booking actions verify owner and use exact request key and quote a
  const client=createFleetAcquisitionClient({auth:{getAccessToken:async()=>TOKEN},origin:'https://airlinerra.com',fetchImpl:async(url,options)=>{assert.deepEqual(JSON.parse(options.body),booking);return Response.json(reserved);}});
  assert.deepEqual(await client.confirmStorageBooking(booking),reserved);
 });
+
+test('refit availability is owner-scoped, read-only and reports conflicts without booking',async()=>{
+ const body={action:'cabin-refit-availability',airlineId:airline,aircraftInventoryId:aircraft,startUtc:'2026-12-09T09:00:00.000Z'};
+ assert.equal(validateFleetAcquisitionRequest(body),true);
+ assert.equal(validateFleetAcquisitionRequest({...body,confirm:true}),false);
+ assert.equal(validateFleetAcquisitionRequest({...body,startUtc:'invalid'}),false);
+ const evidence={airlineId:airline,aircraftInventoryId:aircraft,startUtc:body.startUtc,endUtc:'2026-12-11T09:00:00.000Z',readOnly:true,available:false,activeRoutes:[{flightNumber:'PA101'}],status:'maintenance_flight_conflict',slotEvidence:{slotClear:false}};
+ const own=setup((sql,args)=>{if(sql===FLEET_SQL.owner)return {rowCount:1,rows:[{}]};assert.equal(sql,FLEET_SQL.cabinRefitAvailability);assert.deepEqual(args,[user,airline,aircraft,body.startUtc]);return {rowCount:1,rows:[{result:evidence}]};});
+ const response=await own.handler(request(body));assert.equal(response.status,200);assert.deepEqual(await response.json(),evidence);assert.equal(own.statements.length,2);
+ const foreign=setup(sql=>{assert.equal(sql,FLEET_SQL.owner);return {rowCount:0,rows:[]};});assert.equal((await foreign.handler(request(body))).status,403);
+});
