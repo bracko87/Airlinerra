@@ -70,9 +70,13 @@ export function companyCabinChoices(overview,aircraftId){
  const sites=overview.refitSites.filter(row=>
   row.aircraftInventoryId===aircraftId && typeof row.airportKey==='string' &&
   typeof row.provider==='string');
- return {aircraftId,manufacturer:target.manufacturer,model:target.model,
-  installed:{economy:target.installedEconomy,premium:target.installedPremium,
-   business:target.installedBusiness,first:target.installedFirst},
+ const installed={economy:target.installedEconomy,premium:target.installedPremium,business:target.installedBusiness,first:target.installedFirst,economyType:target.installedEconomyType,premiumType:target.installedPremiumType,businessType:target.installedBusinessType,firstType:target.installedFirstType,extraLegroomCm:Number(target.installedExtraLegroomCm||0)};
+ const installedKnown=counts.every(k=>Number.isInteger(installed[k])&&typeof installed[k+'Type']==='string');
+ for(const item of choices)item.sameAsInstalled=installedKnown?fingerprint(item.plan)===fingerprint(installed):item.label===target.cabinConfigurationLabel;
+ const condition=target.cabinConditionPct==null?null:Number(target.cabinConditionPct);
+ return {aircraftId,manufacturer:target.manufacturer,model:target.model,installed,
+  currentLabel:target.cabinConfigurationLabel||choices.find(c=>c.sameAsInstalled)?.label||'Installed configuration (unverified name)',
+  conditionPct:Number.isFinite(condition)&&condition>=0&&condition<=100?condition:null,
   choices,sites,canBookRefit:false,approvedSlot:null};
 }
 export function configurationCostPreview(choice,site,installedSeats=0){
