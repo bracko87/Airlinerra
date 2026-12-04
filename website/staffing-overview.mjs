@@ -44,7 +44,7 @@ export function createStaffingOverview({doc,getData}){
   if(!d.connected||!id||busy||!d.fleetClient)return;
   const ticket=++generation;busy=true;control();
   try{
-   const [c,m]=await Promise.allSettled([d.fleetClient.crewCapacity(id),d.fleetClient.managementResponsibilities(id)]);
+   const [c,m]=await Promise.allSettled([Promise.resolve().then(()=>d.fleetClient.crewCapacity(id)),Promise.resolve().then(()=>d.fleetClient.managementResponsibilities(id))]);
    if(ticket!==generation||getData().airline?.id!==id)return;
    if(c.status==='fulfilled'&&c.value.airlineId===id&&c.value.status==='fleet_crew_capacity')renderCapacity(c.value);else if($('crew-capacity-summary'))$('crew-capacity-summary').textContent='Verified capacity data unavailable.';
    if(!dirty){if(m.status==='fulfilled'&&m.value.airlineId===id&&m.value.status==='management_responsibilities')renderPolicy(m.value);else status('Could not load verified management policies.');}
