@@ -42,7 +42,7 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
    (route.from.name||route.from.code||'Origin')+' → '+
    (route.to.name||route.to.code||'Destination')));
   const subtitle=text(doc,'p',
-   route.serverScheduleId?(route.operationallyVerified?'Active route - scheduled for operation':'Saved schedule - awaiting approval'):
+   route.serverScheduleId?(route.serverScheduleStatus==='cancelled'?'Cancelled route - history retained':route.operationallyVerified?'Active route - scheduled for operation':'Saved schedule - awaiting approval'):
    route.serverPlanningId?'Saved successfully - awaiting operational approval':
    'Local planning draft · not yet saved to airline database','route-details-state');
   host.append(subtitle);
