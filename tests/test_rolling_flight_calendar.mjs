@@ -44,7 +44,7 @@ test('schedule uses verified server time, only the current rolling window, and l
  assert.match(board,/plannedRotationTiming/);
  assert.doesNotMatch(board,/schedule-board-estimated-band/);
  assert.match(operations,/airlinerra:schedule-open-flight/);
- assert.match(operations,/goTo\?\.\('route-details'\)/);
+ assert.match(operations,/goTo\?\.\('route-details',\{routeFlight:flightNumber\}\)/);
  assert.match(overlay,/'rolling-flight-calendar\.mjs'/);
 });
 test('route map shows general, origin and destination data before Step 2',async()=>{

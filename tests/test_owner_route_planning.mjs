@@ -193,3 +193,14 @@ test('My routes shows at most 20 entries and uses city and ICAO with stable rout
  assert.match(source,/if\(root.interline\)root.interline.innerHTML/);
  assert.doesNotMatch(source,/operations-flight-readiness/);
 });
+
+test('city served takes precedence over airport municipality, including secondary airports',async()=>{
+ const {routeDirectoryAirport}=await import('../website/airline-operations-center.mjs');
+ assert.equal(routeDirectoryAirport({municipality:'Velika Gorica',code:'ZAG'},{icao:'LDZA',municipality:'Velika Gorica'}),'Zagreb (LDZA)');
+ assert.equal(routeDirectoryAirport({municipality:'Roissy-en-France',code:'CDG'},{icao:'LFPG'}),'Paris (LFPG)');
+ assert.equal(routeDirectoryAirport({municipality:'Orly',code:'ORY'},{icao:'LFPO'}),'Paris (LFPO)');
+ assert.equal(routeDirectoryAirport({municipality:'Tillé',code:'BVA'},{icao:'LFOB'}),'Paris (LFOB)');
+ assert.equal(routeDirectoryAirport({municipality:'Schwechat',icao:'LOWW'}),'Vienna (LOWW)');
+ assert.equal(routeDirectoryAirport({municipality:'Locality',code:'ZZZ'},{servedCity:'Verified city'}),'Verified city (ZZZ)');
+ assert.equal(routeDirectoryAirport({municipality:'Unmapped town',code:'ZZZ'}),'Unmapped town (ZZZ)');
+});

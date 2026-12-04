@@ -29,7 +29,7 @@ import {saveLocalDraft,readLocalDraft,clearLocalDraft} from './local-onboarding-
 import {isLocalDemoOrigin,hasLocalDemo,endLocalDemo,getLocalTestProfile,LOCAL_DEMO_MANAGER,LOCAL_DEMO_LOGIN_PATH} from './local-demo-session.mjs';
 import {
   PLAYER_APP_PATH,PLAYER_LOGIN_PATH,PLAYER_VIEWS,WORLD_LABELS,
-  safePlayerView,playerViewUrl,verifiedManagerIdentity,onboardingReadiness,managerLandingView,formatWholeUsd
+  safePlayerView,playerViewUrl,playerHistoryTransition,verifiedManagerIdentity,onboardingReadiness,managerLandingView,formatWholeUsd
 } from './player-app-model.mjs';
 
 const doc=window.document;
@@ -58,13 +58,32 @@ function visible(view){
   denied.hidden=view!=='denied';
   app.hidden=view!=='app';
 }
-function navigateTo(view){
+let lastPlayerHistoryKey=null;
+function currentPlayerHistoryKey(){
+ return window.location.pathname+window.location.hash+'|'+String(window.history.state?.routeFlight||'');
+}
+function navigatePlayer(view,context={}){
+ initialManagerLanding=false;
+ const transition=playerHistoryTransition(window.location.pathname+window.location.hash,window.history.state,view,context);
+ if(transition.push)window.history.pushState(transition.state,'',transition.url);
+ else window.history.replaceState(transition.state,'',transition.url);
+ navigateTo(view,false);
+}
+function restorePlayerHistory(){
+ const key=currentPlayerHistoryKey();
+ if(key===lastPlayerHistoryKey)return;
+ initialManagerLanding=false;
+ navigateTo(window.location.hash.slice(1));
+}
+function navigateTo(view,restoreContext=true){
   const returningFromAircraftProfile=doc.querySelector('[data-player-view="aircraft-profile"]')?.hidden===false;
   const selected=safePlayerView('#'+view);
   const name=selected==='onboarding'?managerLandingView({requestedView:selected,hasAirline:hasRealAirline}):selected;
   if(name==='fleet-aircraft')workspaceController?.openFleetAircraft?.(window.location.hash);
   if(name==='aircraft-market')workspaceController?.openUsedAircraft?.(window.location.hash);
-  if(name!==selected)window.history.replaceState({},'',playerViewUrl(name));
+  if(name!==selected)window.history.replaceState({airlinerra:true},'',playerViewUrl(name));
+  lastPlayerHistoryKey=currentPlayerHistoryKey();
+  if(restoreContext&&name==='route-details'&&window.history.state?.routeFlight)operationsController?.restoreRouteDetails?.(window.history.state.routeFlight);
   for(const section of doc.querySelectorAll('[data-player-view]')){
     section.hidden=section.dataset.playerView!==name;
   }
@@ -279,10 +298,7 @@ function setManager(user){
     doc,identity:user.id,
     storage:(()=>{try{return window.localStorage}catch{return null}})(),
     session:(()=>{try{return window.sessionStorage}catch{return null}})(),
-    goTo:view=>{
-     window.history.replaceState({},'',playerViewUrl(view));
-     navigateTo(view);
-    }
+    goTo:navigatePlayer
    });
    // The initial hash is parsed before login creates the workspace.
    // Restore individual used-aircraft deep links after verified manager setup.
@@ -294,8 +310,9 @@ function setManager(user){
       doc,identity:user.id,
       getAirlineLogoUrl:airlineId=>auth?.getAirlineLogoUrl?.(airlineId)??Promise.resolve(null),
       session:(()=>{try{return window.sessionStorage}catch{return null}})(),
-      goTo:view=>{window.history.replaceState({},'',playerViewUrl(view));navigateTo(view);}
+      goTo:navigatePlayer
     });
+    if(safePlayerView(window.location.hash)==='route-details'&&window.history.state?.routeFlight)operationsController.restoreRouteDetails?.(window.history.state.routeFlight);
   }
 }
 function renderOverviewState(hasAirline){
@@ -1169,7 +1186,8 @@ async function initialize(){
   // A static preview never checks the live user's credentials.
   const isLocal=isLocalDemoOrigin(window.location);
   const selected=safePlayerView(window.location.hash);
-  window.history.replaceState({},'',playerViewUrl(window.location.hash.slice(1)));
+  const initialRoute=window.history.state?.routeFlight;
+  window.history.replaceState({airlinerra:true,...(selected==='route-details'&&typeof initialRoute==='string'?{routeFlight:initialRoute}:{})},'',playerViewUrl(window.location.hash.slice(1)));
   navigateTo(window.location.hash.slice(1));
   const readiness=onboardingReadiness();
   if(readiness.canCreate)throw Error('Prelaunch creation gate unexpectedly enabled.');
@@ -1271,17 +1289,13 @@ doc.addEventListener('keydown',event=>{
 });
 doc.querySelectorAll('[data-view-link]').forEach(link=>link.addEventListener('click',e=>{
   e.preventDefault();
-  initialManagerLanding=false;
-  window.history.replaceState({},'',playerViewUrl(link.dataset.viewLink));
-  navigateTo(link.dataset.viewLink);
+  navigatePlayer(link.dataset.viewLink);
 }));
 doc.querySelectorAll('[data-go-view]').forEach(button=>button.addEventListener('click',()=>{
-  initialManagerLanding=false;
-  const view=button.dataset.goView;
-  window.history.replaceState({},'',playerViewUrl(view));
-  navigateTo(view);
+  navigatePlayer(button.dataset.goView);
 }));
-window.addEventListener('hashchange',()=>{initialManagerLanding=false;navigateTo(window.location.hash.slice(1));});
+window.addEventListener('popstate',restorePlayerHistory);
+window.addEventListener('hashchange',restorePlayerHistory);
 signOut.addEventListener('click',async()=>{
   if(!auth)return;
   signOut.disabled=true;
