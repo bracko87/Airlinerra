@@ -1,3 +1,4 @@
+import {formatPlayerDate} from './player-app-model.mjs';
 /** Account-local airline operations planning.
  * No hiring, flight, price, hub or route mutation calls. Only authenticated
  * World 1 reads for approved airport lookup; player workplans live in Supabase.
@@ -354,7 +355,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
    const state=doc.createElement('span');
    state.className='operations-route-save-type';
    state.textContent=route.serverScheduleId?
-    (route.serverScheduleStatus==='cancelled'?'Cancelled · history retained':route.routeClosure&&!route.routeClosure.closedAt?'Closing · '+String(route.routeClosure.effectiveUtc||'').slice(0,10):route.operationallyVerified?'Active':
+    (route.serverScheduleStatus==='cancelled'?'Cancelled · history retained':route.routeClosure&&!route.routeClosure.closedAt?'Closing · '+formatPlayerDate(route.routeClosure.effectiveUtc,{timeZone:'UTC'}):route.operationallyVerified?'Active':
      'Server schedule draft · inactive'):
     route.serverPlanningId?'Airline planning draft':'Local planning draft';
    row.append(state);
@@ -554,7 +555,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     if(route.routeClosure&&!route.routeClosure.closedAt){
      cancelOptions.hidden=true;cancelSelection=null;
      message('operations-route-cancel-title','Route closure already scheduled — '+number);
-     message('operations-route-cancel-info','Effective game time: '+String(route.routeClosure.effectiveUtc)+'. Existing eligible flights before that time and final financial settlement must finish. The aircraft and recurring slots remain assigned until the game confirms closure.');
+     message('operations-route-cancel-info','Effective game time: '+formatPlayerDate(route.routeClosure.effectiveUtc,{timeZone:'UTC',includeTime:true})+' UTC. Existing eligible flights before that time and final financial settlement must finish. The aircraft and recurring slots remain assigned until the game confirms closure.');
      confirm.hidden=true;dismiss.disabled=false;dismiss.textContent='Close';dialog.showModal();return;
     }
     const connected=typeof server.scheduler?.routeCancellationPreview==='function'&&!!server.airline?.id;
@@ -594,7 +595,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     if(cancelSelection!==sel||server.airline?.id!==sel.airlineId||server.scheduler!==sel.scheduler)return;
     if(reply?.status==='choose_flight'&&reply.scheduleId===sel.scheduleId&&Array.isArray(reply.flights)){
      cancelFlight.replaceChildren(new Option('Select a departure',''));
-     for(const f of reply.flights){if(typeof f.occurrenceId==='string'&&Number.isFinite(Date.parse(f.departureUtc)))cancelFlight.append(new Option(new Date(f.departureUtc).toISOString().replace('T',' ').slice(0,16)+' UTC · '+String(f.bookedSeats)+' passengers',f.occurrenceId));}
+     for(const f of reply.flights){if(typeof f.occurrenceId==='string'&&Number.isFinite(Date.parse(f.departureUtc)))cancelFlight.append(new Option(formatPlayerDate(f.departureUtc,{timeZone:'UTC',includeTime:true})+' UTC · '+String(f.bookedSeats)+' passengers',f.occurrenceId));}
      message('operations-route-cancel-quote',reply.flights.length?'Select the departure, then review again.':'No cancellable departures are available for this selection.');return;
     }
     if(reply?.status!=='cancellation_preview'||reply.scheduleId!==sel.scheduleId||reply.mode!==mode||reply.confirmed!==false||!/^[a-f0-9]{32}$/.test(reply.quote||'')||!Number.isFinite(Date.parse(reply.effectiveUtc))||!Number.isInteger(reply.affectedFlights)||!Number.isInteger(reply.affectedSeats)||reply.refundUsd!==0){
@@ -604,7 +605,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     const effectiveUtc=new Date(reply.effectiveUtc).toISOString().replace('.000Z','Z');
     cancelQuote=Object.freeze({mode,occurrenceId,effectiveUtc,quote:reply.quote});
     cancelRequestId=globalThis.crypto?.randomUUID?.()||null;
-    message('operations-route-cancel-quote',(['notice','notice3','tomorrow'].includes(mode)?'Closure effective: '+effectiveUtc.replace('T',' ').replace('Z',' UTC')+'. Existing commitments before the cutoff remain.':mode==='immediate'?'Closure requested immediately. In-flight aircraft and final settlement must finish.':'Only the selected departure will be cancelled; the recurring route remains active.')+'\nAffected opened departures: '+reply.affectedFlights+' · Passenger reservations: '+reply.affectedSeats+' · Within 48 hours: '+String(reply.shortNoticeSeats??'Unknown')+' passenger reservations.\nUnpaid ticket value (foregone revenue, not a cash cost): '+(Number.isFinite(Number(reply.foregoneTicketQuoteUsd))?'$'+Number(reply.foregoneTicketQuoteUsd).toFixed(2):'Not verified')+'\nCash refunds: $0 (unpaid tickets).\nPassenger recovery / compensation costs: not yet defined. Total cost: not verified.\n'+(Array.isArray(reply.affectedDepartures)?reply.affectedDepartures.map(f=>String(f.departureUtc)+' · '+String(f.bookedSeats)+' reservations').join('\n'):''));
+    message('operations-route-cancel-quote',(['notice','notice3','tomorrow'].includes(mode)?'Closure effective: '+formatPlayerDate(effectiveUtc,{timeZone:'UTC',includeTime:true})+' UTC'+'. Existing commitments before the cutoff remain.':mode==='immediate'?'Closure requested immediately. In-flight aircraft and final settlement must finish.':'Only the selected departure will be cancelled; the recurring route remains active.')+'\nAffected opened departures: '+reply.affectedFlights+' · Passenger reservations: '+reply.affectedSeats+' · Within 48 hours: '+String(reply.shortNoticeSeats??'Unknown')+' passenger reservations.\nUnpaid ticket value (foregone revenue, not a cash cost): '+(Number.isFinite(Number(reply.foregoneTicketQuoteUsd))?'$'+Number(reply.foregoneTicketQuoteUsd).toFixed(2):'Not verified')+'\nCash refunds: $0 (unpaid tickets).\nPassenger recovery / compensation costs: not yet defined. Total cost: not verified.\n'+(Array.isArray(reply.affectedDepartures)?reply.affectedDepartures.map(f=>formatPlayerDate(f.departureUtc,{timeZone:'UTC',includeTime:true})+' UTC · '+String(f.bookedSeats)+' reservations').join('\n'):''));
     cancelConfirm.disabled=!cancelRequestId||!sel.canConfirm;
    }catch{message('operations-route-cancel-quote','Cancellation preview could not be verified. No changes were made.');}
    finally{cancelBusy=false;cancelPreview.disabled=false;cancelMode.disabled=false;cancelFlight.disabled=false;}
@@ -626,7 +627,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
      if(response?.confirmed!==true||response.scheduleId!==selection.scheduleId||response.mode!==q.mode||!['route_closed','closure_scheduled','awaiting_final_flights','flight_cancelled'].includes(response.status)){
       invalidateCancellation();message('operations-route-cancel-quote','Cancellation not confirmed: '+String(response?.status||'unverified response').replaceAll('_',' ')+'. Review again.');return;
      }
-     const outcome=response.status==='route_closed'?'Route successfully cancelled. Recurring airport slots released.':response.status==='flight_cancelled'?'Selected departure successfully cancelled. The route remains active.':response.status==='closure_scheduled'?'Route closure confirmed for '+String(response.effectiveUtc)+'. Existing commitments before that time remain.':'Cancellation confirmed. Final flights or settlement must finish before the aircraft and slots can be released.';
+     const outcome=response.status==='route_closed'?'Route successfully cancelled. Recurring airport slots released.':response.status==='flight_cancelled'?'Selected departure successfully cancelled. The route remains active.':response.status==='closure_scheduled'?'Route closure confirmed for '+formatPlayerDate(response.effectiveUtc,{timeZone:'UTC',includeTime:true})+' UTC. Existing commitments before that time remain.':'Cancellation confirmed. Final flights or settlement must finish before the aircraft and slots can be released.';
      closeRouteCancellation();goTo?.('route-list');message('operations-routes-feedback',selection.number+' — '+outcome);
      await loadRemotePlans();doc.dispatchEvent(new CustomEvent('airlinerra:route-draft-cancelled',{detail:{flightNumber:selection.number,serverSaved:true}}));
     }catch{message('operations-route-cancel-quote','Cancellation result unavailable. Retry the same confirmation to check the original request.');target.disabled=false;}
