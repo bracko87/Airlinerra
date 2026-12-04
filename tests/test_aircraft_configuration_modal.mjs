@@ -93,7 +93,8 @@ test('Aircraft Profile swaps columns, moves seats/cargo to lower specs, and neve
  assert.match(modal,/client\.bookCabinRefit\(/);
  assert.match(modal,/released=result\.canActivateRefit===true/);
  assert.doesNotMatch(modal,/client\.saveCabinDraft\(|client\.prepareCabinRefitQuote\(/);
- assert.match(css,/grid-template-columns:minmax\(0,1\.15fr\) minmax\(300px,\.85fr\)/);
+ assert.match(css,/\.fleet-aircraft-profile-top\{\s*display:grid;grid-template-columns:minmax\(0,1fr\)/);
+ assert.match(css,/\.fleet-refit-datetime\{display:grid;grid-template-columns:1fr 1fr/);
  assert.match(css,/\.fleet-configuration-dialog::backdrop/);
  assert.match(bundle,/'aircraft-configuration-options\.mjs'/);
  assert.match(bundle,/'aircraft-configuration-dialog\.mjs'/);
