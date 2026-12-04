@@ -65,11 +65,11 @@ function element(tag){
 }
 const textOf=el=>[String(el.textContent||''),...(el.children||[]).map(textOf)].join(' ');
 test('Route Details shows both timed connections but no invented airline load factor',async()=>{
- const host=element('div'),doc={createElement:element};
+ const host=element('div'),doc={createElement:element,createTextNode:value=>({textContent:value})};
  let lastMonth=null;
- const route={flightNumber:'PA100',from:{key:'OURAIRPORTS:2214',name:'Hamburg'},
-  to:{key:'OURAIRPORTS:2212',name:'Frankfurt'},aircraftLabel:'A320',
-  operation:{departureStand:'remote',arrivalStand:'terminal'},
+ const route={flightNumber:'PA100',from:{key:'OURAIRPORTS:2214',name:'Hamburg',code:'HAM',countryIso:'DE'},
+  to:{key:'OURAIRPORTS:2212',name:'Frankfurt',code:'FRA',countryIso:'DE'},aircraftLabel:'YU-ALX · PASSENGER-BASE',
+  operation:{departureStand:'remote',arrivalStand:'terminal',service:{onboard:'basic',baggage:'standard',cargo:'none'}},
   schedule:[{day:0,time:'12:00'}],referenceDepartureUtc:'2026-11-09T11:00:00Z',
   serverScheduleId:S};
  const view=createSection9RouteDetails({
@@ -92,6 +92,12 @@ test('Route Details shows both timed connections but no invented airline load fa
  const output=textOf(host);
  assert.equal(lastMonth,7);
  assert.match(output,/PA100/);assert.match(output,/Hamburg/);
+ assert.match(output,/YU-ALX/);assert.doesNotMatch(output,/PASSENGER-BASE|Preferred launch/);
+ assert.match(output,/Route distance/);assert.match(output,/Remote/);assert.match(output,/Terminal/);
+ assert.match(output,/Basic/);assert.match(output,/Standard/);assert.match(output,/None/);
+ const walk=node=>[node,...(node.children||[]).flatMap(walk)];
+ const flags=walk(host).filter(node=>node.tag==='img'&&node.className==='route-summary-flag');
+ assert.equal(flags.length,2);assert.ok(flags.every(flag=>flag.src.endsWith('/de.png')));
  assert.match(output,/Inbound connections/);assert.match(output,/PA200/);
  assert.match(output,/Outbound connections/);assert.match(output,/PA300/);
  assert.match(output,/not passengers booked/);
