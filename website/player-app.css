@@ -3279,3 +3279,10 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #player-main #route-plan-cancel-existing{background:#c62828;border-color:#c62828;color:#fff;box-shadow:none}
 #player-main #route-plan-cancel-existing:hover:not(:disabled){background:#a91f1f;border-color:#a91f1f}
 #player-main #route-plan-cancel-existing[hidden]{display:none}
+
+/* Compact route calculator and restored actual-flight details. */
+#player-main button.route-calculator-compact{min-height:30px;padding:5px 11px;font-size:12px;line-height:1.35;margin-top:8px}
+#player-main button.route-settled-flight-open{border:0;background:transparent;padding:0;min-height:0;color:inherit;text-decoration:underline;text-underline-offset:2px;box-shadow:none;font:inherit;cursor:pointer}
+#player-main .route-economics-section .hint[hidden]{display:none}
+#workspace-fleet-aircraft .fleet-aircraft-image-panel{margin-top:16px}
+.fleet-routine-maintenance{margin:18px 0}.fleet-routine-check{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}.fleet-routine-check strong{min-width:110px}.fleet-routine-check input{width:auto;min-width:120px}.fleet-routine-check .hint{flex-basis:100%;margin:0}.fleet-routine-check [hidden]{display:none}
