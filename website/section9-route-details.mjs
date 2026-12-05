@@ -1,6 +1,4 @@
 /** Section 9 read-only Route Details renderer; never activates flights or sells tickets. */
-import {createSection9CommercialPlanEditor} from './section9-commercial-plan-editor.mjs';
-import {createSection9RotationReview} from './section9-rotation-review.mjs';
 import {createSection9RouteFinancePanel,formatGameDate,gameUtcTime,routeDataTable,routeForecastRequest,validRouteForecast,bookingProfitClass} from './section9-route-finance-panel.mjs';
 import {renderRouteMap,routeDistanceKm} from './route-map.mjs';
 import {planningClockEstimate} from './route-planning-times.mjs';
@@ -242,22 +240,10 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
   const financeHost=doc.createElement('div');
   financeHost.className='section9-route-finances route-finance-sections';
   host.append(financeHost);
-  const planHost=doc.createElement('section');
-  planHost.className='route-detail-section section9-commercial-plan';
-  host.append(planHost);
   const financePanel=createSection9RouteFinancePanel({
    doc,host:financeHost,getServer
   });
   void financePanel.open(route,server.airline?.id);
-  void createSection9CommercialPlanEditor({
-   doc,host:planHost,getServer,onSaved:()=>financePanel.refresh()
-  }).open(route,server.airline?.id);
-  const rotationHost=doc.createElement('section');
-  rotationHost.className='route-detail-section section9-aircraft-rotation';
-  host.append(rotationHost);
-  void createSection9RotationReview({
-   doc,host:rotationHost,getServer
-  }).open(route,server.airline?.id);
   const marketPanel=doc.createElement('section');marketPanel.className='route-detail-section route-connection-section';
   marketPanel.append(text(doc,'span','CONNECTING FLIGHTS','panel-kicker'),text(doc,'h4','Demand and connecting flights'));
   hint(doc,marketPanel,'Potential passenger connections for the next seven days. Same airline and approved interline partners only; maximum transfer 8 hours.');
