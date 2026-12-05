@@ -110,7 +110,7 @@ test('incompatible cargo stands and false safe-to-operate flags are refused',asy
    airlineId:A,aircraftInventoryId:P}),null);
  }
 });
-test('browser flight client and route UI consume safe quote only, not a passenger forecast',async()=>{
+test('browser fee preview stays read-only and route UI uses owner-scoped direct operating forecast',async()=>{
  let posted=null;
  const client=createFlightScheduleClient({
   origin:'https://airlinerra.com',
@@ -121,10 +121,19 @@ test('browser flight client and route UI consume safe quote only, not a passenge
  assert.equal(data.canBookFlight,false);
  assert.equal(posted.action,'fee-preview');
  assert.equal(posted.passengers,undefined);
+ await client.routeForecast({...draft,loadPercent:50,economyFareUsd:100,passengerCount:999});
+ assert.deepEqual(posted,{...draft,action:'route-forecast',loadPercent:50,economyFareUsd:100});
+ assert.equal(validateFlightSchedulePayload(posted),true);
+ assert.equal(validateFlightSchedulePayload({...posted,passengerCount:999}),false);
  const ui=await readFile(new URL('../website/route-planner.mjs',import.meta.url),'utf8');
- assert.match(ui,/checkedRouteFeeBaseline/);
- assert.match(ui,/feePreview\(\{/);
- assert.match(ui,/feeBaseline\.fixedRows/);
- assert.match(ui,/NOT the complete flight cost/);
- assert.doesNotMatch(ui,/feePreview\(\{[^}]*passengerCount/);
+ assert.match(ui,/routeForecast\(\{/);
+ assert.match(ui,/loadPercent:50,economyFareUsd/);
+ assert.match(ui,/q\.readOnly!==true\|\|q\.ledgerPosted!==false/);
+ assert.match(ui,/q\.aircraftInventoryId!==owned\.id/);
+ assert.match(ui,/q\.originAirportKey!==from\.key\|\|q\.destinationAirportKey!==to\.key/);
+ assert.match(ui,/q\.feeLinesUsd\[key\]/);
+ assert.match(ui,/not sold tickets/);
+ assert.match(ui,/Maintenance and aircraft ownership are separate company expenses/);
+ assert.match(ui,/crew and additional cabin\/cargo services are excluded/);
+ assert.doesNotMatch(ui,/routeForecast\(\{[^}]*passengerCount/);
 });
