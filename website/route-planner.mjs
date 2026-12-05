@@ -943,7 +943,7 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
   }
 
  };
- let rightsSerial=0,rightsKey='',rightsReply=null,rightsPending=false;
+ let rightsSerial=0,rightsKey='',rightsReply=null,rightsPending=false,rightsCheckedAt=0;
  const updateRights=()=>{
   const from=selected('from'),to=selected('to');
   const fromProfile=airportProfiles.from?.key===from?.key?airportProfiles.from:null;
@@ -952,10 +952,10 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
    profile?.sourceGroup==='GROUP_2'&&profile.canActivateFlights===false);
   const data=getData(),airlineId=data?.airline?.id;
   const request={airlineId,originAirportKey:from?.key,destinationAirportKey:to?.key};
-  const key=JSON.stringify(request);
-  if(key!==rightsKey){rightsKey=key;rightsReply=null;rightsPending=false;rightsSerial++;}
+  const key=JSON.stringify({...request,connected:data?.connected===true});
+  if(key!==rightsKey||rightsReply&&Date.now()-rightsCheckedAt>60000){rightsKey=key;rightsReply=null;rightsPending=false;rightsSerial++;}
   const options={homeIso:homeLocation?.countryIso,originIso:from?.countryIso,destinationIso:to?.countryIso,
-   reply:rightsReply,routeBlockReason:group2Blocked?'Group 2 airport not admitted for commercial flights':null};
+   reply:rightsReply,onRefresh:()=>{rightsKey='';updateRights();},routeBlockReason:group2Blocked?'Group 2 airport not admitted for commercial flights':null};
   renderServiceTrafficRights(doc,$('route-rights-icons'),options);
   const legend=$('route-rights-legend');
   if(legend&&!legend.children.length){const p=doc.createElement('p');p.textContent='Select any passenger or cargo icon to see its meaning, licence scope and next action.';legend.append(p);}
@@ -964,7 +964,7 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
    void data.scheduler.routeRightsStatus(request).then(result=>{
     if(ticket!==rightsSerial||rightsKey!==key)return;
     rightsReply=verifiedRouteRights(result,request);
-    if(rightsReply)renderServiceTrafficRights(doc,$('route-rights-icons'),{...options,reply:rightsReply});
+    if(rightsReply){rightsCheckedAt=Date.now();updateRights();}
    }).catch(()=>{}).finally(()=>{if(ticket===rightsSerial)rightsPending=false;});
   }
  };
