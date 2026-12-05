@@ -3325,3 +3325,30 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #player-main .fleet-routine-check .game-time-wrap .game-time-trigger{font-size:0}
 #player-main .fleet-routine-check .game-time-wrap .game-time-trigger::after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-top:-3px}
 :root[data-ui-theme="dark"] #player-main .game-calendar-trigger,:root[data-ui-theme="dark"] #player-main .game-calendar-popup,:root[data-ui-theme="dark"] #player-main .fleet-routine-check .game-time-wrap input.game-time-input{background:#20364e;border-color:#45617d;color:#eaf3ff}
+
+/* Aircraft profile: balanced desktop columns, compact aligned actions. */
+#workspace-fleet-aircraft .fleet-profile-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin:0 0 15px}
+#workspace-fleet-aircraft .fleet-profile-heading .fleet-detail-back{margin:0}
+#workspace-fleet-aircraft .fleet-profile-title{text-align:right;min-width:0}
+#workspace-fleet-aircraft .fleet-profile-title h3{margin:0 0 4px}
+#workspace-fleet-aircraft .fleet-profile-title p{margin:0}
+#workspace-fleet-aircraft .fleet-aircraft-profile-top{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:24px}
+#workspace-fleet-aircraft #fleet-operational-reliability{margin:0;padding:0;border-top:0;min-width:0}
+#workspace-fleet-aircraft #fleet-operational-reliability h4{margin:0 0 12px}
+#workspace-fleet-aircraft .fleet-aircraft-profile-top .fleet-detail-row:has(.fleet-configuration-value){grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#workspace-fleet-aircraft .fleet-configuration-value{justify-content:flex-end;gap:7px;flex-wrap:wrap}
+#workspace-fleet-aircraft .fleet-configuration-value>strong{margin-right:3px}
+#workspace-fleet-aircraft .fleet-profile-facts-columns{align-items:stretch}
+#workspace-fleet-aircraft .fleet-profile-facts-left{display:flex;flex-direction:column;min-height:0}
+#workspace-fleet-aircraft .fleet-profile-facts-left>.fleet-detail-section{display:flex;flex-direction:column;flex:1}
+#workspace-fleet-aircraft .fleet-profile-facts-left .fleet-detail-grid{display:flex;flex-direction:column;flex:1}
+#workspace-fleet-aircraft .fleet-profile-facts-left .fleet-detail-grid>.fleet-detail-row{flex:1;align-items:center}
+#workspace-fleet-aircraft .fleet-profile-facts-right{display:flex;flex-direction:column}
+#workspace-fleet-aircraft .fleet-profile-facts-right>.fleet-detail-section{flex:1}
+#workspace-fleet-aircraft .fleet-routine-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+#workspace-fleet-aircraft .fleet-routine-check{margin:0;min-width:0;gap:8px}
+#workspace-fleet-aircraft .fleet-routine-check>strong{min-width:0;margin-right:5px}
+#workspace-fleet-aircraft .fleet-routine-check .fleet-routine-status{flex-basis:100%;margin:4px 0 0}
+@media(max-width:1050px){#workspace-fleet-aircraft .fleet-aircraft-profile-top .fleet-detail-row:has(.fleet-configuration-value){grid-template-columns:1fr}#workspace-fleet-aircraft .fleet-configuration-value{justify-content:flex-end}}
+@media(max-width:850px){#workspace-fleet-aircraft .fleet-aircraft-profile-top,#workspace-fleet-aircraft .fleet-routine-columns{grid-template-columns:1fr;gap:16px}#workspace-fleet-aircraft .fleet-profile-facts-left>.fleet-detail-section,#workspace-fleet-aircraft .fleet-profile-facts-left .fleet-detail-grid>.fleet-detail-row{flex:initial}}
+@media(max-width:480px){#workspace-fleet-aircraft .fleet-profile-heading{gap:8px}#workspace-fleet-aircraft .fleet-profile-title h3{font-size:15px}}
