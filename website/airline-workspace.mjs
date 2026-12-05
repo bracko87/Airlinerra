@@ -2165,11 +2165,12 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      }catch{if(current()){renderBreakdown(fallback());el(breakdown,'p','Full itemized settlement is unavailable for this flight.','hint');}}
      finally{fullLoading=false;}
     };
+    const actions=el(details,'div',null,'dialog-action-row');
     if(/^[A-Z0-9]{2}[0-9]{1,4}$/.test(flight.flightNumber||'')){
-     const link=el(details,'button','Open route details','fleet-history-open');link.type='button';
+     const link=el(actions,'button','Open route details','fleet-history-open');link.type='button';
      link.dataset.scheduleFlight=flight.flightNumber;
     }
-    const close=el(details,'button','Close','secondary route-calculator-compact');close.type='button';close.addEventListener('click',()=>modal.close());
+    const close=el(actions,'button','Close','secondary route-calculator-compact');close.type='button';close.addEventListener('click',()=>modal.close());
     more.addEventListener('click',()=>{if(modal.open)modal.close();modal.replaceChildren(details);modal.showModal();void loadFull();});
     details.querySelector('[data-schedule-flight]')?.addEventListener('click',()=>{if(modal.open)modal.close();});
    }
