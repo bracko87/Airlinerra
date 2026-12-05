@@ -165,15 +165,16 @@ export function createSection9RouteFinancePanel({doc,host,getServer}={}){
  const calculator=add(doc,'button','Flight profitability calculator','secondary route-calculator-compact');calculator.type='button';
  panel.append(status,fixed,calculator);
  const historical=add(doc,'section','','route-detail-section route-actual-results');
- const dialog=add(doc,'dialog','','route-calculator-dialog');
+ const dialog=add(doc,'dialog','','route-calculator-dialog route-profitability-dialog');
+ dialog.setAttribute('aria-label','Flight profitability calculator');
  dialog.append(add(doc,'h3','Flight profitability calculator'),add(doc,'p','Estimate direct flight costs and revenue before departure. Crew, maintenance, ownership and extra service costs are excluded.','hint'));
  const controls=add(doc,'div','','route-finance-controls');
  const select=(label,choices,initial)=>{const container=add(doc,'label','','route-finance-control');container.append(add(doc,'span',label));const input=doc.createElement('select');for(const [v,t] of choices){const option=add(doc,'option',t);option.value=String(v);input.append(option);}input.value=String(initial);container.append(input);controls.append(container);return input;};
  const load=select('Estimated load',Array.from({length:21},(_,i)=>[i*5,i*5+'%']),100);
- const park=select('Destination parking time (minutes)',[[30,'30 minutes'],[45,'45 minutes'],[50,'50 minutes'],[60,'1 hour'],[90,'90 minutes'],[180,'3 hours'],[360,'6 hours'],[1440,'24 hours']],60);
- const calcStatus=add(doc,'p','','hint'),calcOutput=add(doc,'div','','route-finance-estimate-lines');
+ const calcStatus=add(doc,'p','','hint'),calcOutput=add(doc,'div','','route-profitability-content');
  const close=add(doc,'button','Close','secondary');close.type='button';
- dialog.append(controls,calcStatus,calcOutput,close);
+ const actions=add(doc,'div','','dialog-action-row');actions.append(close);
+ dialog.append(controls,calcStatus,calcOutput,actions);
  const flightDialog=add(doc,'dialog','','route-calculator-dialog route-settled-flight-dialog');
  const flightTitle=add(doc,'h3','Completed flight financial details'),flightLines=add(doc,'div','','route-finance-estimate-lines');
  const flightClose=add(doc,'button','Close','secondary route-calculator-compact');flightClose.type='button';
@@ -219,24 +220,44 @@ export function createSection9RouteFinancePanel({doc,host,getServer}={}){
  }
  async function calculate(){
   const serial=++quoteVersion;calcStatus.textContent='Calculating…';calcOutput.replaceChildren();
-  try{const q=await quote(Number(load.value),Number(park.value));if(serial!==quoteVersion)return;
+  try{const q=await quote(Number(load.value),parking());if(serial!==quoteVersion)return;
    if(!q)throw Error('Unavailable');
    calcStatus.textContent='Direct operating estimate only; not posted income or final net profit.';
-   line(doc,calcOutput,'Estimated passengers',q.estimatedPassengers+' / '+q.passengerCapacity);
-   line(doc,calcOutput,'Flight duration',q.phases.totalMinutes+' min');
-   line(doc,calcOutput,'Trip fuel',Math.round(q.fuel.tripBurnKg)+' kg');
-   line(doc,calcOutput,'Fuel on board including reserve',Math.round(q.fuel.minimumPlannedFuelOnBoardKg)+' kg');
-   line(doc,calcOutput,'Fuel cost',money(q.fuelCostUsd));
-   for(const [key,label] of FEES)line(doc,calcOutput,label,money(q.feeLinesUsd[key]));
-   line(doc,calcOutput,'Total direct costs',money(q.directOperatingCostUsd),'route-finance-total');
-   line(doc,calcOutput,'Estimated ticket income',money(q.ticketIncomeUsd));
-   const row=line(doc,calcOutput,'Estimated direct balance',money(q.estimatedDirectProfitUsd),'route-finance-total');
+   const metrics=add(doc,'div','','route-finance-metrics route-profitability-metrics');
+   for(const [label,value,cls] of [
+    ['Estimated ticket income',money(q.ticketIncomeUsd),''],
+    ['Total direct costs',money(q.directOperatingCostUsd),''],
+    ['Estimated direct balance',money(q.estimatedDirectProfitUsd),balanceClass(q.estimatedDirectProfitUsd)]
+   ]){const box=add(doc,'div','','route-finance-metric');box.append(add(doc,'span',label),add(doc,'strong',value,cls));metrics.append(box);}
+   calcOutput.append(metrics);
+   const grid=add(doc,'div','','route-profitability-grid');calcOutput.append(grid);
+   const group=(parent,title)=>{const box=add(doc,'section','','route-profitability-group');box.append(add(doc,'h4',title));parent.append(box);return box;};
+   const left=add(doc,'div','','route-profitability-column'),right=add(doc,'div','','route-profitability-column');grid.append(left,right);
+   const overview=group(left,'Flight information');
+   line(doc,overview,'Estimated passengers',q.estimatedPassengers+' / '+q.passengerCapacity);
+   line(doc,overview,'Flight duration',q.phases.totalMinutes+' min');
+   line(doc,overview,'Trip fuel',Math.round(q.fuel.tripBurnKg)+' kg');
+   line(doc,overview,'Fuel on board including reserve',Math.round(q.fuel.minimumPlannedFuelOnBoardKg)+' kg');
+   line(doc,overview,'Parking / turnaround used',parking()+' min'+(Number.isInteger(route?.operation?.turnaroundMinutes)?'':' (default)'));
+   const airport=group(right,'Airport and navigation expenses');
+   for(const [key,label] of FEES.slice(0,6))line(doc,airport,label,money(q.feeLinesUsd[key]));
+   const additional=group(right,'Passenger and cargo expenses');
+   for(const [key,label] of FEES.slice(6))line(doc,additional,label,money(q.feeLinesUsd[key]));
+   const fuel=group(left,'Fuel expenses');
+   line(doc,fuel,'Fuel cost',money(q.fuelCostUsd));
+   const income=group(left,'Estimated income');
+   line(doc,income,'Ticket income',money(q.ticketIncomeUsd));
+   line(doc,income,'Total estimated income',money(q.ticketIncomeUsd),'route-finance-total');
+   const total=group(calcOutput,'Estimated flight balance');
+   line(doc,total,'Total direct costs',money(q.directOperatingCostUsd));
+   line(doc,total,'Estimated ticket income',money(q.ticketIncomeUsd));
+   const row=line(doc,total,'Estimated direct balance',money(q.estimatedDirectProfitUsd),'route-finance-total');
    row.className+=' '+balanceClass(q.estimatedDirectProfitUsd);
   }catch{if(serial===quoteVersion)calcStatus.textContent='Route forecast unavailable.';}
  }
  calculator.addEventListener('click',()=>{if(typeof dialog.showModal==='function')dialog.showModal();else dialog.open=true;void calculate();});
  close.addEventListener('click',()=>{++quoteVersion;if(typeof dialog.close==='function')dialog.close();else dialog.open=false;});
- load.addEventListener('change',()=>void calculate());park.addEventListener('change',()=>void calculate());
+ load.addEventListener('change',()=>void calculate());
  async function renderHistory(v,serial){
   const h=v.history;header();
   const totals=add(doc,'div','','route-finance-metrics');
