@@ -59,7 +59,8 @@ export function nextScheduledMaintenanceLabel(checkCode,jobs,nowUtc=null){
  if(code==='weekly')return {label:new Intl.DateTimeFormat('en-GB',{weekday:'long',timeZone:'Europe/Berlin'}).format(new Date(active.gameStartUtc))+' · '+stamp.slice(-5),status:'Booked'};
  if(code==='daily'){
   const today=nowUtc?formatPlayerDate(nowUtc,{timeZone:'Europe/Berlin'}):null;
-  const tomorrow=nowUtc?formatPlayerDate(Date.parse(nowUtc)+86400000,{timeZone:'Europe/Berlin'}):null;
+  const civil=nowUtc&&Number.isFinite(Date.parse(nowUtc))?routineParts(Date.parse(nowUtc)):null;
+  const tomorrow=civil?formatPlayerDate(Date.UTC(Number(civil.year),Number(civil.month)-1,Number(civil.day)+1),{timeZone:'UTC'}):null;
   const date=stamp.slice(0,10);
   return {label:date===today?'Today · '+stamp.slice(-5):date===tomorrow?'Next day · '+stamp.slice(-5):stamp,status:'Booked'};
  }
@@ -1963,7 +1964,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      quote={airlineId,aircraftInventoryId:aircraftId,checkCode:code,airportKey,providerKey:provider.providerKey,startUtc};
      feedback.textContent=formatPlayerDate(startUtc,{timeZone:'Europe/Berlin',includeTime:true})+' Berlin · '+provider.providerName+' · '+usd(provider.priceUsd)+' · '+provider.durationMinutes+' minutes. Schedule conflicts are checked on confirmation.';
      confirm.hidden=false;confirm.disabled=typeof scheduler.maintenanceProviderBook!=='function';
-     if(confirm.disabled)feedback.textContent+=' Local preview is read-only; booking requires the operational game.';
+     if(confirm.disabled)feedback.textContent+=' Booking service unavailable.';
+     else if(doc.defaultView?.location?.hostname==='localhost')feedback.textContent+=' Confirming can create a real game reservation if local maintenance booking is enabled.';
     }catch(error){if(valid()&&generationId===generation)feedback.textContent=error?.message||'Appointment quote unavailable.';}
     finally{if(valid())review.disabled=false;}
    });
@@ -1977,6 +1979,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
       const reason={maintenance_relocation_required:'The aircraft must travel to the provider first.',future_aircraft_position_not_confirmed:'Future aircraft location cannot be verified.',maintenance_flight_conflict:'The appointment overlaps a flight or turnaround.',provider_capacity_unavailable:'The provider is unavailable at this time.',aircraft_already_booked_for_maintenance:'This aircraft already has a maintenance booking.',game_maintenance_insufficient_funds:'Insufficient available funds.',invalid_maintenance_start:'The appointment is outside the allowed booking window.'};
       feedback.textContent=reason[result?.status]||'Booking was not confirmed. No new appointment is shown.';return;
      }
+     if(result.checkCode!==request.checkCode||result.providerKey!==request.providerKey||result.airportKey!==request.airportKey||Date.parse(result.startUtc)!==Date.parse(request.startUtc)||result.chargedNow!==false||result.ledgerPosted!==false)throw Error('Unverified maintenance booking');
      feedback.textContent='Maintenance appointment confirmed. Updating the aircraft timeline.';quote=null;confirm.hidden=true;
      void loadGameMaintenanceJobs(aircraftId);void loadAirlineSchedule();void refreshMaintenanceCompleted(aircraftId);void refreshRoutineStatus();void refreshMaintenanceNext(aircraftId);
     }catch(error){if(valid())feedback.textContent=error?.message==='LOCAL_MAINTENANCE_BOOKINGS_DISABLED'?'Local booking is disabled. Start the preview with AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS=1 to allow real maintenance reservations.':'Booking confirmation could not be verified. Refresh the schedule before retrying.';}
@@ -2352,7 +2355,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   gameServiceQuotes={};gameServiceHasActive=false;
   const airlineId=data.airline?.id,scheduler=data.scheduler;
   if(!data.connected||!airlineId||!aircraftId||
-     typeof scheduler?.maintenanceJobStatus!=='function')return;
+     typeof scheduler?.maintenanceJobStatus!=='function'||typeof scheduler?.maintenanceJobBook!=='function')return;
   try{
    const result=await scheduler.maintenanceJobStatus({airlineId,aircraftInventoryId:aircraftId});
    if(ticket!==gameServiceFetchVersion||data.airline?.id!==airlineId||
