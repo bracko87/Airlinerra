@@ -151,7 +151,10 @@ test('origin first, Belgrade AIP nuance, and no fake total or debug paragraphs',
  assert.doesNotMatch(ui,/return 'BEG'/);
  assert.match(ui,/Math.round\(fuel.airborneMinutes\)/);
  assert.match(ui,/aircraft\?\.cruiseSpeedKmh/);
- assert.match(ui,/NOT the complete flight cost/);
+ assert.match(ui,/Total direct operating costs/);
+ assert.match(ui,/Maintenance and aircraft ownership are separate company expenses/);
+ assert.match(ui,/crew and additional cabin\/cargo services are excluded/);
+ assert.match(ui,/not sold tickets/);
  assert.doesNotMatch(ui,/const caveat=doc.createElement\('p'\)/);
 });
 
