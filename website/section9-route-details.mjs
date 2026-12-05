@@ -70,12 +70,16 @@ function renderManagementPanels({doc,host,route,server,bookingPromise,current}){
  const next=fact(doc,fields,'Next departure','Checking…'),capacity=fact(doc,fields,'Sold tickets / capacity','Checking…'),load=fact(doc,fields,'Occupancy','Checking…'),revenue=fact(doc,fields,'Reserved ticket revenue','Checking…');
  const breakEven=fact(doc,fields,'Break-even occupancy','Checking…'),competition=fact(doc,fields,'Active competing airlines / routes','Checking…');
  fact(doc,fields,'Paid marketing','Campaign data not connected');
+ const actions=text(doc,'div','','dialog-action-row');
+ const edit=text(doc,'button','Edit route','secondary');edit.type='button';edit.addEventListener('click',()=>doc.getElementById?.('operations-route-edit-from-details')?.click());
+ const marketing=text(doc,'a','Manage marketing');marketing.href='#marketing-campaigns';marketing.setAttribute?.('data-view-link','marketing-campaigns');
+ if(doc.getElementById?.('operations-route-edit-from-details'))actions.append(edit);actions.append(marketing);commercial.append(actions);
  hint(doc,commercial,'Reserved fares are not earned revenue. Break-even excludes crew, maintenance and ownership overhead. Competitors count verified active direct routes in the same direction.');
  const readiness=makePanel('AIRCRAFT OPERATIONS','Aircraft operational readiness');
  const rows=text(doc,'div','','route-detail-fact-grid');readiness.append(rows);
  fact(doc,rows,'Aircraft',aircraftLabel(route));
  const status=(label)=>fact(doc,rows,label,'Checking…');
- const availability=status('Aircraft in service'),location=status('Current verified aircraft position'),scheduled=status('Next departure in calendar'),conflicts=status('Overlapping movements / maintenance'),turnaround=status('Turnaround reservation'),maintenance=status('Mandatory maintenance today'),rights=status('Current passenger licence scope');
+ const availability=status('Aircraft in service'),location=status('Current verified aircraft position'),scheduled=status('Next departure in calendar'),conflicts=status('Overlapping movements / maintenance'),turnaround=status('Turnaround reservation'),maintenance=status('Mandatory maintenance today'),daily=status('Daily check'),weekly=status('Weekly check'),window=status('Maintenance for next flight'),rights=status('Current passenger licence scope');
  fact(doc,rows,'Airport slots',route.slotsReserved===true?'Reserved on active route':'Not verified');
  fact(doc,rows,'Runway / crew / dispatch clearance','Rechecked by operational engine at departure');
  const summary=hint(doc,readiness,'Checking available operational records. This overview does not authorize dispatch.');
@@ -84,7 +88,7 @@ function renderManagementPanels({doc,host,route,server,bookingPromise,current}){
  const safe=fn=>Promise.resolve().then(fn).catch(()=>null);
  const rightsPromise=server.connected&&airlineId&&typeof scheduler?.routeRightsStatus==='function'?safe(()=>scheduler.routeRightsStatus(req)).then(r=>verifiedRouteRights(r,req)):Promise.resolve(null);
  const calendarPromise=server.connected&&airlineId&&aircraftId&&typeof scheduler?.aircraftCalendar==='function'?safe(()=>scheduler.aircraftCalendar(airlineId)):Promise.resolve(null);
- const maintPromise=server.connected&&airlineId&&aircraftId&&typeof scheduler?.commissioningStatus==='function'?safe(()=>scheduler.commissioningStatus({airlineId,aircraftInventoryId:aircraftId})):Promise.resolve(null);
+ const maintPromise=server.connected&&airlineId&&route.serverScheduleId&&typeof scheduler?.routeMaintenanceReadiness==='function'?safe(()=>scheduler.routeMaintenanceReadiness({airlineId,scheduleId:route.serverScheduleId})):Promise.resolve(null);
  void Promise.all([bookingPromise,rightsPromise,calendarPromise,maintPromise]).then(([book,scope,calendar,maint])=>{
   if(!current())return;
   const occurrence=nextCommercialOccurrence(book,route.serverScheduleId);
@@ -99,16 +103,25 @@ function renderManagementPanels({doc,host,route,server,bookingPromise,current}){
   scheduled.textContent=state?.match?'Confirmed occurrence':'Not verified';
   conflicts.textContent=state?.conflicts?state.conflicts.length?state.conflicts.length+' conflict(s)':'None in current calendar':'Not evaluated';
   turnaround.textContent=state?.match&&Number.isInteger(state.match.turnaroundMinutes)?state.match.turnaroundMinutes+' min reserved':'Not verified';
-  const maintKnown=maint?.flightActivated===false&&maint?.gameMaintenanceDateOnly===true&&Array.isArray(maint.gameMaintenanceDue)&&maint.gameMaintenanceDue.length===6&&typeof maint.gameMaintenanceGrounded==='boolean';
-  maintenance.textContent=maintKnown?(maint.gameMaintenanceGrounded?'Grounded · required check due':'No currently due checks (date-level)'):'Unavailable';
+  const maintVerified=maint?.status==='route_maintenance_readiness'&&maint.readOnly===true&&maint.flightActivated===false&&maint.scheduleId===route.serverScheduleId&&maint.aircraftInventoryId===aircraftId&&occurrence&&Date.parse(maint.departureUtc)===Date.parse(occurrence.departureUtc)&&Date.parse(maint.arrivalUtc)===Date.parse(occurrence.arrivalUtc);
+  const today=maintVerified?maint.today:null,flightWindow=maintVerified?maint.flightWindow:null;
+  const maintKnown=today?.readOnly===true&&today?.gameDatePrecisionOnly===true&&Array.isArray(today.checks)&&today.checks.length===6&&typeof today.gameMaintenanceGrounded==='boolean';
+  maintenance.textContent=maintKnown?(today.gameMaintenanceGrounded?'Grounded · due check or service reservation':'No currently due checks'):'Unavailable';
+  for(const [code,field] of [['daily',daily],['weekly',weekly]]){
+   const check=maintKnown?today.checks.find(c=>c.checkCode===code):null;
+   field.textContent=typeof check?.currentlyDue==='boolean'?(check.currentlyDue?'Due':'Not due')+(check.lastCompletedGameCheck?' · last '+formatGameDate(check.lastCompletedGameCheck):' · no paid completion recorded'):'Unavailable';
+  }
+  const windowKnown=flightWindow?.readOnly===true&&flightWindow.flightActivated===false&&flightWindow.dispatchApproved===false&&typeof flightWindow.flightWindowClear==='boolean'&&Array.isArray(flightWindow.blockers);
+  window.textContent=windowKnown?(flightWindow.flightWindowClear?'No maintenance conflict found':flightWindow.blockers.map(x=>String(x).replaceAll('_',' ')).join(' · ')||'Blocked'):'Unavailable';
   rights.textContent=scope?(scope.passengerAllowed?'Verified licence scope':'Not currently granted · '+String(scope.passengerDecision||'').replaceAll('_',' ')):'Unavailable';
   const blocks=[];
-  if(maintKnown&&maint.gameMaintenanceGrounded)blocks.push('maintenance due');
+  if(windowKnown&&flightWindow.flightWindowClear===false)blocks.push('next-flight maintenance');
+  else if(maintKnown&&today.gameMaintenanceGrounded)blocks.push('current maintenance');
   if(state?.conflicts?.length)blocks.push('calendar conflict');
   if(scope?.passengerAllowed===false)blocks.push('licence scope');
   if(blocks.length){summary.textContent='Action required: '+blocks.join(', ')+'.';summary.className='hint route-balance-negative';}
   else summary.textContent='No blocker in the available checks is not a departure clearance. Future position, runway, crew and dispatch must still be verified.';
-  if(typeof scheduler?.routeForecast!=='function'||!airlineId||!aircraftId){breakEven.textContent='Unavailable';return;}
+  if(typeof scheduler?.routeForecast!=='function'||!airlineId||!aircraftId||!server.connected){breakEven.textContent='Unavailable';return;}
   const parking=Number.isInteger(route.operation?.turnaroundMinutes)?Math.max(0,Math.min(10080,route.operation.turnaroundMinutes)):60;
   const forecast=percent=>{const p=routeForecastRequest(route,airlineId,percent,parking);return safe(()=>scheduler.routeForecast(p)).then(q=>validRouteForecast(q,p)?q:null);};
   void Promise.all([forecast(0),forecast(100)]).then(([empty,full])=>{if(current())breakEven.textContent=estimateBreakEvenLoad(empty,full);});
