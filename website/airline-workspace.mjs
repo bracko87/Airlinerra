@@ -1101,31 +1101,6 @@ const pages=Object.freeze({
 <section id="fleet-next-flights" class="fleet-maintenance-preview" aria-label="Next 10 scheduled flights"><h3>Next 10 scheduled flights</h3><div id="fleet-next-flights-content" aria-live="polite">Loading verified flight schedule…</div></section>
 <section id="fleet-flight-history" class="fleet-maintenance-preview" aria-label="Last 10 flights"><h3>Last 10 flights</h3><div id="fleet-flight-history-content" aria-live="polite">Loading verified flight history…</div></section>
 <section id="fleet-maintenance-preview" class="fleet-maintenance-preview" aria-label="Aircraft maintenance cycle" aria-live="polite">Maintenance information loads when you open this aircraft.</section>
-<section id="fleet-starter-commissioning" class="fleet-maintenance-preview" aria-label="Starter aircraft commissioning" hidden>
- <h3>Aircraft commissioning</h3>
- <p id="fleet-commissioning-status" class="hint" role="status" aria-live="polite"></p>
- <button id="fleet-commissioning-request" type="button" class="secondary" hidden>Request game inspection</button>
-</section>
-<section id="fleet-game-maintenance-jobs" class="fleet-maintenance-preview" aria-label="Book in-game maintenance" hidden>
- <h3>In-game maintenance bookings</h3>
- <p class="hint">Choose a game maintenance check. A booked check reserves this aircraft until service finishes. The provisional game fee is charged once when the check completes. If there is not enough money, the aircraft remains grounded. Booking never activates a flight.</p>
- <div id="fleet-game-maintenance-checks" class="workspace-actions" role="group" aria-label="Maintenance type">
-  <button type="button" class="secondary" data-game-maint-check="daily" aria-pressed="true">Daily</button>
-  <button type="button" class="secondary" data-game-maint-check="weekly" aria-pressed="false">Weekly</button>
-  <button type="button" class="secondary" data-game-maint-check="a" aria-pressed="false">A</button>
-  <button type="button" class="secondary" data-game-maint-check="b" aria-pressed="false">B</button>
-  <button type="button" class="secondary" data-game-maint-check="c" aria-pressed="false">C</button>
-  <button type="button" class="secondary" data-game-maint-check="d" aria-pressed="false">D</button>
- </div>
- <div class="workspace-actions">
-  <button type="button" id="fleet-game-maintenance-book" class="primary" data-game-maint-job="book">Book selected check</button>
-  <button type="button" id="fleet-game-maintenance-cancel" class="secondary" data-game-maint-job="cancel" hidden>Cancel scheduled check</button>
- </div>
- <p id="fleet-game-maintenance-status" class="hint" role="status" aria-live="polite"></p>
- <h4>Compare maintenance providers</h4>
- <p class="hint">Compare AI providers and reserve a service at the aircraft's present airport. Future starts require a confirmed ground window. For another airport, estimate a round-trip relocation before booking becomes available.</p>
- <div id="fleet-maintenance-providers" aria-live="polite"></div>
-</section>
   <section class="fleet-aircraft-image-panel" aria-label="Aircraft photo or livery">
     <details id="fleet-aircraft-picture-disclosure" class="fleet-aircraft-picture-disclosure">
       <summary class="fleet-aircraft-picture-summary"><span>Aircraft picture and livery</span><span class="fleet-aircraft-picture-chevron" aria-hidden="true"></span></summary>
@@ -1829,8 +1804,58 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   checkSelect.addEventListener('change',renderQuote);
   siteSelect.addEventListener('change',renderQuote);
   quotePanel.append(checkLabel,siteLabel,result);host.append(quotePanel);renderQuote();
+  // Retain a single booking path for major checks, in the existing selector.
+  // This replaces the removed legacy booking/provider panels, not the backend.
+  const bookingControls=doc.createElement('div');bookingControls.className='workspace-actions fleet-major-check-actions';
+  const dateLabel=doc.createElement('label');dateLabel.textContent='Start (Berlin game time) ';
+  const date=doc.createElement('input');date.type='datetime-local';date.setAttribute('aria-label','Maintenance start, Berlin game time');dateLabel.append(date);
+  const review=doc.createElement('button');review.type='button';review.className='secondary';review.textContent='Review booking';
+  const confirm=doc.createElement('button');confirm.type='button';confirm.className='primary';confirm.textContent='Confirm booking';confirm.hidden=true;
+  const feedback=doc.createElement('p');feedback.className='hint';feedback.setAttribute('role','status');
+  bookingControls.append(dateLabel,review,confirm);quotePanel.append(bookingControls,feedback);
+  let request=null,requestVersion=0,busy=false;
+  const airlineId=data.airline?.id,scheduler=data.scheduler,aircraftId=aircraft.id;
+  const current=()=>selectedFleetAircraftId===aircraftId&&data.airline?.id===airlineId&&quotePanel.isConnected!==false;
+  const reset=()=>{requestVersion++;request=null;confirm.hidden=true;confirm.disabled=true;feedback.textContent='';review.disabled=busy||!siteSelect.value||!data.connected||typeof scheduler?.maintenanceProviderQuotes!=='function';};
+  checkSelect.addEventListener('change',reset);siteSelect.addEventListener('change',reset);date.addEventListener('change',reset);reset();
+  review.addEventListener('click',async()=>{
+   if(!current()||busy||review.disabled)return;
+   const version=++requestVersion;request=null;confirm.hidden=true;
+   const chosen=sites.find(x=>x.checkCode===checkSelect.value&&x.airportKey+'|'+x.provider===siteSelect.value);
+   const startUtc=date.value?routineMaintenanceUtc(date.value.slice(0,10),date.value.slice(11,16)):null;
+   if(!chosen||!startUtc){feedback.textContent='Choose an approved airport and a valid maintenance start.';return;}
+   review.disabled=true;
+   try{
+    const reply=await scheduler.maintenanceProviderQuotes({airlineId,aircraftInventoryId:aircraftId,checkCode:chosen.checkCode,airportKey:chosen.airportKey});
+    if(!current()||version!==requestVersion)return;
+    if(reply?.status!=='ai_maintenance_quote_directory'||reply.readOnly!==true||!Array.isArray(reply.quotes))throw Error('Unverified quote');
+    const providers=reply.quotes.filter(q=>q.airportKey===chosen.airportKey&&typeof q.providerKey==='string'&&q.providerName===chosen.provider&&Number(q.priceUsd)>0&&Number(q.durationMinutes)>0);
+    if(providers.length!==1){feedback.textContent='A matching bookable provider quote is unavailable for this facility.';return;}
+    const offer=providers[0];
+    request={airlineId,aircraftInventoryId:aircraftId,checkCode:chosen.checkCode,airportKey:chosen.airportKey,providerKey:offer.providerKey,startUtc};
+    feedback.textContent=formatPlayerDate(startUtc,{timeZone:'Europe/Berlin',includeTime:true})+' Berlin · '+offer.providerName+' · '+usd(offer.priceUsd)+' · '+offer.durationMinutes+' minutes. Position and schedule checked on confirmation.';
+    confirm.hidden=false;confirm.disabled=typeof scheduler.maintenanceProviderBook!=='function';
+    if(confirm.disabled)feedback.textContent+=' Booking service unavailable.';
+   }catch{if(current()&&version===requestVersion)feedback.textContent='Verified provider quote unavailable.';}
+   finally{if(current()&&version===requestVersion)review.disabled=false;}
+  });
+  confirm.addEventListener('click',async()=>{
+   if(!current()||!request||busy||confirm.disabled)return;
+   const booking=request;busy=true;confirm.disabled=true;review.disabled=true;checkSelect.disabled=siteSelect.disabled=date.disabled=true;
+   try{
+    const result=await scheduler.maintenanceProviderBook(booking);
+    if(!current())return;
+    if(result?.status!=='scheduled'||result.created!==true||result.checkCode!==booking.checkCode||result.providerKey!==booking.providerKey||result.airportKey!==booking.airportKey||Date.parse(result.startUtc)!==Date.parse(booking.startUtc)||result.ledgerPosted!==false){
+     const reasons={maintenance_relocation_required:'Aircraft must travel to the selected facility first.',aircraft_already_booked_for_maintenance:'An existing maintenance booking must finish or be cancelled first.',maintenance_flight_conflict:'Maintenance overlaps a flight or turnaround.',provider_capacity_unavailable:'Provider unavailable at this time.',game_maintenance_insufficient_funds:'Insufficient available funds.'};
+     feedback.textContent=reasons[result?.status]||'Booking not confirmed: '+String(result?.status||'unverified').replaceAll('_',' ');return;
+    }
+    request=null;confirm.hidden=true;feedback.textContent='Maintenance confirmed. Updating the aircraft timeline.';
+    void loadAirlineSchedule();void refreshMaintenanceNext(aircraftId);
+   }catch{if(current())feedback.textContent='Booking unavailable in this session. Refresh the schedule before retrying.';}
+   finally{busy=false;if(current()){review.disabled=false;checkSelect.disabled=siteSelect.disabled=date.disabled=false;confirm.disabled=true;}}
+  });
   const notice=doc.createElement('p');notice.className='hint';
-  notice.textContent='A–D checks require an eligible maintenance facility. Local maintenance reservations are available below. Relocation reservations remain subject to the release status.';
+  notice.textContent='A–D checks require an eligible maintenance facility and a confirmed aircraft ground window. The existing operational booking restrictions still apply.';
   host.append(notice);
   const airportDisclosure=doc.createElement('details');airportDisclosure.className='fleet-maintenance-airport-disclosure';
   const summary=doc.createElement('summary');summary.textContent='Eligible maintenance airports';airportDisclosure.append(summary);
