@@ -3382,3 +3382,18 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #player-main .fleet-flight-final-balance{margin-top:5px;border-top:2px solid var(--line);font-size:15px;font-weight:700}
 #player-main .fleet-flight-dialog-content>h3{margin:0 0 5px}
 #player-main .fleet-maintenance-next-status{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+
+/* Compact player pages: no introductory eyebrow/title/description above cards.
+   New player views inherit this rule when using the standard .page-head.
+   Keep the source markup for easy restoration; functional controls must remain
+   accessible (e.g. airline setup and airport-profile back navigation).
+   Remove this block to restore the previous presentation. */
+#player-main [data-player-view] > .page-head{display:none!important}
+#player-main [data-player-view] > .page-head:has(button:not([hidden]),a[href],input:not([type="hidden"]):not([hidden]),select:not([hidden]),textarea:not([hidden])){
+ display:flex!important;margin:0 0 var(--manager-card-gap,18px);align-items:flex-start;gap:12px
+}
+#player-main [data-player-view] > .page-head > div > :is(h1,p),
+#player-main [data-player-view] > .page-head > .eyebrow,
+#player-main [data-player-view] > .page-head .airport-profile-navline > .eyebrow{display:none}
+#player-main [data-player-view] > .page-head > div:not(:has(button:not([hidden]),a[href],input:not([type="hidden"]):not([hidden]),select:not([hidden]),textarea:not([hidden]))){display:none}
+#player-main [data-player-view="overview"] > .page-head > [data-go-view="onboarding"]{margin-left:auto}

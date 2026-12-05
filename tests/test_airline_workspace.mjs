@@ -479,3 +479,17 @@ test('local routine booking is explicitly opt-in and limited to daily and weekly
  const accepted=await createLiveReadOnlyPreviewHandler({fetchImpl,allowRoutineMaintenanceBookings:true})(request());
  assert.equal(accepted.status,200);assert.equal(forwarded,1);
 });
+
+test('compact page introductions apply to every player view while preserving header controls',async()=>{
+ const [html,css]=await Promise.all([read('../website/private-player-app.html'),read('../website/player-app.css')]);
+ const views=[...html.matchAll(/<section data-player-view="([^"]+)"/g)];
+ for(const [index,view] of views.entries()){
+  const markup=html.slice(view.index,views[index+1]?.index??html.length);
+  if(view[1]!=='aircraft-profile')assert.match(markup,/class="page-head(?:\s[^"]*)?"/,view[1]);
+ }
+ assert.match(css,/#player-main \[data-player-view\] > \.page-head\{display:none!important\}/);
+ assert.match(css,/\.page-head:has\(button:not\(\[hidden\]\)/);
+ assert.match(css,/\.page-head > div > :is\(h1,p\)/);
+ assert.match(html,/class="airport-profile-back" data-office-action="back"/);
+ assert.match(html,/data-go-view="onboarding" data-setup-only hidden/);
+});
