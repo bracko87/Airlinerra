@@ -56,5 +56,5 @@ createServer(async (req, res) => {
   console.log(`Airlinerra ${isBuilt?'built-site preview':'source development'} server: http://localhost:${port}`);
   if(localApiEnabled)console.log(useLocalDb
     ?'API mode: explicit private PostgreSQL development adapter'
-    :'API mode: authenticated Supabase reads and planning-draft saves only. No airline creation, slots, flight activation or payments locally.');
+    :(process.env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1'?'API mode: live owner-verified daily/weekly maintenance confirmations ENABLED; other operational mutations remain restricted.':'API mode: authenticated Supabase reads and planning-draft saves only. Maintenance confirmations require explicit opt-in.'));
 });
