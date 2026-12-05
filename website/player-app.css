@@ -3352,3 +3352,23 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 @media(max-width:1050px){#workspace-fleet-aircraft .fleet-aircraft-profile-top .fleet-detail-row:has(.fleet-configuration-value){grid-template-columns:1fr}#workspace-fleet-aircraft .fleet-configuration-value{justify-content:flex-end}}
 @media(max-width:850px){#workspace-fleet-aircraft .fleet-aircraft-profile-top,#workspace-fleet-aircraft .fleet-routine-columns{grid-template-columns:1fr;gap:16px}#workspace-fleet-aircraft .fleet-profile-facts-left>.fleet-detail-section,#workspace-fleet-aircraft .fleet-profile-facts-left .fleet-detail-grid>.fleet-detail-row{flex:initial}}
 @media(max-width:480px){#workspace-fleet-aircraft .fleet-profile-heading{gap:8px}#workspace-fleet-aircraft .fleet-profile-title h3{font-size:15px}}
+
+/* Both movement tables share the same column boundaries. The commercial-data
+   region is split only in the completed-flight table. */
+#workspace-fleet-aircraft .fleet-flight-aligned{table-layout:fixed;width:100%;min-width:880px}
+#workspace-fleet-aircraft .fleet-flight-aligned col:nth-child(1){width:9%}
+#workspace-fleet-aircraft .fleet-flight-aligned col:nth-child(2),#workspace-fleet-aircraft .fleet-flight-aligned col:nth-child(3){width:8%}
+#workspace-fleet-aircraft .fleet-flight-aligned col:nth-child(4),#workspace-fleet-aircraft .fleet-flight-aligned col:nth-child(5){width:18%}
+#workspace-fleet-aircraft .fleet-flight-aligned col:nth-child(6){width:12%}
+#workspace-fleet-aircraft .fleet-flight-aligned col:nth-child(7){width:20%}
+#workspace-fleet-aircraft .fleet-flight-aligned col:nth-child(8){width:7%}
+#workspace-fleet-aircraft .fleet-flight-aligned-history col:nth-child(7),#workspace-fleet-aircraft .fleet-flight-aligned-history col:nth-child(8){width:10%}
+#workspace-fleet-aircraft .fleet-flight-aligned-history col:nth-child(9){width:7%}
+#workspace-fleet-aircraft .fleet-flight-aligned th,#workspace-fleet-aircraft .fleet-flight-aligned td{overflow-wrap:anywhere;white-space:normal}
+#workspace-fleet-aircraft .fleet-routine-maintenance{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;margin:18px 0}
+#workspace-fleet-aircraft .fleet-maintenance-airport-disclosure{border-top:1px solid var(--line);padding:14px 0;margin-top:16px}
+#workspace-fleet-aircraft .fleet-maintenance-airport-disclosure>summary{cursor:pointer;font-size:14px;font-weight:650;color:var(--navy);padding:6px 0}
+#workspace-fleet-aircraft .fleet-maintenance-location-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:24px;row-gap:7px;padding-left:18px}
+#workspace-fleet-aircraft .fleet-maintenance-location-columns li{margin:0;overflow-wrap:anywhere}
+@media(max-width:1000px){#workspace-fleet-aircraft .fleet-maintenance-location-columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){#workspace-fleet-aircraft .fleet-maintenance-location-columns{grid-template-columns:1fr}}

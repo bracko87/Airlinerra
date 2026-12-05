@@ -399,7 +399,7 @@ export const FLEET_SQL=Object.freeze({
   "WHERE c.approval_status='game_approved' "+
   "AND c.configuration_id=(SELECT i.configuration_id FROM airlinerra_game.airline_aircraft_inventory i "+
   "WHERE i.airline_id=$1::uuid AND i.id=$2::uuid) "+
-  "ORDER BY a.airport_code,c.check_code LIMIT 100",
+  "ORDER BY a.airport_code,c.check_code,f.provider_name",
  cabinTypes:"SELECT seat_code AS \"code\",cabin_class AS \"cabinClass\",label, "+
   "seat_pitch_inches::text AS \"pitchInches\", "+
   "seat_width_inches::text AS \"widthInches\", "+
