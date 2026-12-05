@@ -203,7 +203,7 @@ export function validateFlightSchedulePayload(body){
  if(body.action==='commercial-read')
   return withinFields(body,CHECK_FIELDS)&&uuid(body.scheduleId);
  if(body.action==='route-forecast')return withinFields(body,ROUTE_FORECAST_FIELDS)&&Object.keys(body).length===10&&uuid(body.aircraftInventoryId)&&AIRPORT.test(body.originAirportKey||'')&&AIRPORT.test(body.destinationAirportKey||'')&&body.originAirportKey!==body.destinationAirportKey&&['terminal','remote'].includes(body.departureStand)&&['terminal','remote'].includes(body.arrivalStand)&&Number.isInteger(body.parkingMinutes)&&body.parkingMinutes>=0&&body.parkingMinutes<=10080&&Number.isInteger(body.loadPercent)&&body.loadPercent>=0&&body.loadPercent<=100&&(body.economyFareUsd===null||Number.isInteger(body.economyFareUsd)&&body.economyFareUsd>=0&&body.economyFareUsd<=100000);
- if(body.action==='operational-bookings')return withinFields(body,CHECK_FIELDS)&&uuid(body.scheduleId);
+ if(['operational-bookings','route-connections'].includes(body.action))return withinFields(body,CHECK_FIELDS)&&uuid(body.scheduleId);
  if(body.action==='fee-preview')
   return withinFields(body,FEE_PREVIEW_FIELDS)&&
    Object.keys(body).length===8&&uuid(body.aircraftInventoryId)&&
@@ -373,6 +373,70 @@ FROM owned i`,
 )
 SELECT * FROM events ORDER BY "startUtc",id`,
  routeForecast:`SELECT airlinerra_game.section9_owned_route_commercial_forecast_v1($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::int,$9::int,$10::numeric) AS result`,
+ routeConnections:`WITH clock AS (
+ SELECT (proof->>'gameHourUtc')::timestamptz AS now_utc
+ FROM (SELECT airlinerra_game.section9_verified_berlin_game_hour_v1() AS proof) x
+ WHERE proof->>'authoritativeGameHourAvailable'='true'
+), owned AS (
+ SELECT s.id,s.airline_id,s.world_id,s.origin_airport_key,s.destination_airport_key,
+ po.minimum_transfer_minutes AS inbound_mct,pd.minimum_transfer_minutes AS outbound_mct
+ FROM airlinerra_game.airline_flight_schedule_drafts_v1 s
+ JOIN airlinerra_game.airlines a ON a.id=s.airline_id AND a.world_id=s.world_id
+ JOIN airlinerra_game.world_memberships w ON w.world_id=a.world_id AND w.player_id=a.owner_player_id AND w.state='active'
+ LEFT JOIN airlinerra_game.section9_airport_transfer_policy_v1 po ON po.world_id=s.world_id AND po.airport_key=s.origin_airport_key
+ LEFT JOIN airlinerra_game.section9_airport_transfer_policy_v1 pd ON pd.world_id=s.world_id AND pd.airport_key=s.destination_airport_key
+ WHERE a.owner_player_id=$1::uuid AND s.airline_id=$2::uuid AND s.id=$3::uuid
+ AND s.world_id=1 AND s.status='active' AND s.operationally_verified
+), target AS (
+ SELECT o.departure_utc,o.arrival_utc,t.*
+ FROM owned t JOIN airlinerra_game.section9_dated_flight_occurrences_v1 o ON o.schedule_id=t.id AND o.airline_id=t.airline_id AND o.world_id=t.world_id
+ JOIN airlinerra_game.airline_flight_schedule_drafts_v1 s ON s.id=o.schedule_id AND s.version=o.schedule_version
+ CROSS JOIN clock
+ WHERE o.source_kind='game_verified_saleable_schedule_v1' AND o.booking_status='open'
+ AND o.departure_utc>=clock.now_utc AND o.departure_utc<clock.now_utc+interval '7 days'
+ AND o.origin_airport_key=t.origin_airport_key AND o.destination_airport_key=t.destination_airport_key
+ AND NOT EXISTS(SELECT 1 FROM airlinerra_game.route_closure_requests_v1 cl WHERE cl.schedule_id=o.schedule_id AND cl.effective_utc<=o.departure_utc)
+), matched AS (
+ SELECT t.departure_utc AS target_departure,t.arrival_utc AS target_arrival,
+ 'inbound'::text AS direction,c.id AS candidate_id,c.airline_id,c.schedule_id,c.origin_airport_key,c.destination_airport_key,c.departure_utc,c.arrival_utc,
+ floor(extract(epoch FROM (t.departure_utc-c.arrival_utc))/60)::int AS transfer_minutes,t.airline_id AS target_airline
+ FROM target t JOIN airlinerra_game.section9_dated_flight_occurrences_v1 c ON c.world_id=t.world_id
+ AND c.destination_airport_key=t.origin_airport_key AND c.origin_airport_key<>t.destination_airport_key
+ AND c.arrival_utc BETWEEN t.departure_utc-interval '8 hours' AND t.departure_utc-make_interval(mins=>t.inbound_mct)
+ WHERE t.inbound_mct IS NOT NULL AND c.source_kind='game_verified_saleable_schedule_v1' AND c.booking_status='open' AND c.schedule_id<>$3::uuid
+ UNION ALL
+ SELECT t.departure_utc,t.arrival_utc,'outbound',c.id,c.airline_id,c.schedule_id,c.origin_airport_key,c.destination_airport_key,c.departure_utc,c.arrival_utc,
+ floor(extract(epoch FROM (c.departure_utc-t.arrival_utc))/60)::int,t.airline_id
+ FROM target t JOIN airlinerra_game.section9_dated_flight_occurrences_v1 c ON c.world_id=t.world_id
+ AND c.origin_airport_key=t.destination_airport_key AND c.destination_airport_key<>t.origin_airport_key
+ AND c.departure_utc BETWEEN t.arrival_utc+make_interval(mins=>t.outbound_mct) AND t.arrival_utc+interval '8 hours'
+ WHERE t.outbound_mct IS NOT NULL AND c.source_kind='game_verified_saleable_schedule_v1' AND c.booking_status='open' AND c.schedule_id<>$3::uuid
+), eligible AS (
+ SELECT m.*,s.flight_number,a.name AS airline_name,
+ coalesce(orig.game_lookup_code,m.origin_airport_key) AS origin_code,coalesce(dest.game_lookup_code,m.destination_airport_key) AS destination_code
+ FROM matched m JOIN airlinerra_game.section9_dated_flight_occurrences_v1 c ON c.id=m.candidate_id
+ JOIN airlinerra_game.airline_flight_schedule_drafts_v1 s ON s.id=c.schedule_id AND s.airline_id=c.airline_id AND s.world_id=c.world_id AND s.version=c.schedule_version AND s.status='active' AND s.operationally_verified
+ JOIN airlinerra_game.airlines a ON a.id=c.airline_id AND a.world_id=c.world_id
+ LEFT JOIN airlinerra_game.airport_unified_operations_v1 orig ON orig.world_id=c.world_id AND orig.airport_key=m.origin_airport_key
+ LEFT JOIN airlinerra_game.airport_unified_operations_v1 dest ON dest.world_id=c.world_id AND dest.airport_key=m.destination_airport_key
+ WHERE c.verified_passenger_seats>0 AND c.arrival_utc>c.departure_utc
+ AND NOT EXISTS(SELECT 1 FROM airlinerra_game.route_closure_requests_v1 cl WHERE cl.schedule_id=c.schedule_id AND cl.effective_utc<=c.departure_utc)
+ AND (m.airline_id=m.target_airline OR EXISTS(
+ SELECT 1 FROM airlinerra_game.section9_interline_agreements_v1 ag WHERE ag.world_id=c.world_id AND ag.agreement_status='active'
+ AND ag.left_approved_at IS NOT NULL AND ag.right_approved_at IS NOT NULL
+ AND ((ag.left_airline_id=m.target_airline AND ag.right_airline_id=m.airline_id) OR (ag.right_airline_id=m.target_airline AND ag.left_airline_id=m.airline_id))
+ AND ag.valid_from<=least(m.departure_utc,m.target_departure)
+ AND (ag.valid_until IS NULL OR ag.valid_until>=greatest(m.arrival_utc,m.target_arrival))))
+)
+SELECT jsonb_build_object('status','verified_route_connections','readOnly',true,'scheduleId',$3::uuid,
+ 'maximumMinutes',480,'windowDays',7,'targetCount',(SELECT count(*) FROM target),
+ 'inboundMinimumMinutes',o.inbound_mct,'outboundMinimumMinutes',o.outbound_mct,
+ 'connections',coalesce((SELECT jsonb_agg(jsonb_build_object(
+ 'direction',direction,'flightNumber',flight_number,'airlineName',airline_name,'ownAirline',airline_id=target_airline,
+ 'originCode',origin_code,'destinationCode',destination_code,'departureUtc',departure_utc,'arrivalUtc',arrival_utc,
+ 'targetDepartureUtc',target_departure,'targetArrivalUtc',target_arrival,'transferMinutes',transfer_minutes
+ ) ORDER BY target_departure,direction,transfer_minutes,flight_number,candidate_id) FROM eligible),'[]'::jsonb)) AS result
+FROM owned o CROSS JOIN clock`,
  operatingBookings:`SELECT o.flight_local_date AS "flightDate",o.departure_utc AS "departureUtc",o.arrival_utc AS "arrivalUtc",o.booking_status AS "bookingStatus",o.verified_passenger_seats AS "capacity",o.booked_seats AS "bookedSeats",
  COALESCE((SELECT sum(b.seats_requested*b.quoted_fare_usd) FROM airlinerra_game.section9_passenger_reservation_batches_v1 b WHERE b.occurrence_id=o.id AND b.reservation_status='reserved'),0)::float8 AS "reservedTicketRevenueUsd"
  FROM airlinerra_game.section9_dated_flight_occurrences_v1 o
@@ -1329,6 +1393,14 @@ export function createFlightScheduleHandler({verifyUserToken,database}={}){
     const reply=await client.query(SCHEDULE_SQL.routeForecast,[userId,body.airlineId,body.aircraftInventoryId,body.originAirportKey,body.destinationAirportKey,body.departureStand,body.arrivalStand,body.parkingMinutes,body.loadPercent,body.economyFareUsd]);
     const q=reply.rows?.[0]?.result;
     if(reply.rowCount!==1||q?.status!=='route_phase1_forecast'||q.airlineId!==body.airlineId||q.aircraftInventoryId!==body.aircraftInventoryId||q.originAirportKey!==body.originAirportKey||q.destinationAirportKey!==body.destinationAirportKey||q.readOnly!==true||q.ledgerPosted!==false)return respond(409,{error:'ROUTE_FORECAST_UNAVAILABLE'});
+    return respond(200,q);
+   }
+   if(body.action==='route-connections'){
+    const owner=await client.query(SCHEDULE_SQL.owner,[body.airlineId,userId]);
+    if(owner.rowCount!==1)return respond(403,{error:'Airline not owned by this account'});
+    const reply=await client.query(SCHEDULE_SQL.routeConnections,[userId,body.airlineId,body.scheduleId]);
+    const q=reply.rows?.[0]?.result;
+    if(reply.rowCount!==1||q?.status!=='verified_route_connections'||q.scheduleId!==body.scheduleId||q.readOnly!==true||!Array.isArray(q.connections))return respond(409,{error:'ROUTE_CONNECTIONS_UNAVAILABLE'});
     return respond(200,q);
    }
    if(body.action==='operational-bookings'){

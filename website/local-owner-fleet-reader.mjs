@@ -66,6 +66,7 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
   aircraftCalendar:airlineId=>read(SCHEDULE_PATH,{action:'aircraft-calendar',airlineId}),
   operationalBookings:({airlineId,scheduleId})=>read(SCHEDULE_PATH,{action:'operational-bookings',airlineId,scheduleId}),
   bookingWindowPreview:({airlineId,scheduleId})=>read(SCHEDULE_PATH,{action:'booking-window-preview',airlineId,scheduleId}),
+  routeConnections:({airlineId,scheduleId})=>read(SCHEDULE_PATH,{action:'route-connections',airlineId,scheduleId}),
   demandPreview:({airlineId,scheduleId,month})=>read(SCHEDULE_PATH,{action:'demand-preview',airlineId,scheduleId,month}),
   routeFinancials:({airlineId,scheduleId,loadPercent=100,parkingMinutes=180})=>read(SCHEDULE_PATH,{action:'route-financials',airlineId,scheduleId,loadPercent,parkingMinutes}),
   routeForecast:({airlineId,aircraftInventoryId,originAirportKey,destinationAirportKey,departureStand,arrivalStand,parkingMinutes,loadPercent=50,economyFareUsd=null})=>

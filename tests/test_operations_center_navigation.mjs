@@ -85,7 +85,8 @@ test('route and fleet profiles place compact lifecycle actions after content',as
  assert.ok(route.indexOf('id="operations-route-detail"')<route.indexOf('profile-action-footer'));
  assert.ok(route.indexOf('profile-action-footer')<route.indexOf('id="operations-route-cancel-open"'));
  const profile=fleet.slice(fleet.indexOf("'fleet-aircraft':()=>card"),fleet.indexOf("'aircraft-new-orders':()=>card"));
- assert.ok(profile.indexOf('id="fleet-game-maintenance-jobs"')<profile.indexOf('id="fleet-profile-actions"'));
+ assert.doesNotMatch(profile,/id="fleet-game-maintenance-jobs"|id="fleet-starter-commissioning"/);
+ assert.ok(profile.indexOf('id="fleet-maintenance-preview"')<profile.indexOf('id="fleet-profile-actions"'));
  assert.ok(profile.indexOf('id="fleet-profile-actions"')<profile.indexOf('id="fleet-store-aircraft"'));
  assert.match(css,/\.profile-action-footer\{[^}]*justify-content:flex-end/);
  assert.match(fleet,/storagePreviewAvailable=!!\(planningReady&&p\.verified/);
