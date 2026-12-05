@@ -577,8 +577,12 @@ FROM owned o CROSS JOIN clock`,
   1::smallint,$1::text,$2::text,$3::bigint,$4::text,$5::text,
   0::integer,0::numeric,$6::integer) AS result`, 
  fleet:`SELECT i.id::text AS id,i.configuration_id::int AS "configurationId",i.registration,
-     i.ownership_type AS "ownershipType",i.fleet_status AS "fleetStatus"
+     i.ownership_type AS "ownershipType",i.fleet_status AS "fleetStatus",
+     p.location_status AS "locationStatus",p.airport_key AS "locationAirportKey",
+     ap.game_lookup_code AS "locationAirportCode"
    FROM airlinerra_game.airline_aircraft_inventory i
+   LEFT JOIN airlinerra_game.section9_aircraft_current_position_v1 p ON p.aircraft_inventory_id=i.id AND p.airline_id=i.airline_id AND p.world_id=i.world_id
+   LEFT JOIN airlinerra_game.airport_unified_operations_v1 ap ON ap.world_id=i.world_id AND ap.airport_key=p.airport_key
    WHERE i.airline_id=$1::uuid AND i.fleet_status='in_service'
    ORDER BY i.registration LIMIT 100`,
  planList:`SELECT p.id::text AS "planId",p.flight_number AS "flightNumber",
