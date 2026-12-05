@@ -292,7 +292,7 @@ test('aircraft profile places full-width image and livery below the maintenance 
  const [css,workspace]=await Promise.all([read('../website/player-app.css'),read('../website/airline-workspace.mjs')]);
  const rules=[...css.matchAll(/\.fleet-aircraft-profile-top\{([^}]+)\}/g)];
  assert.ok(rules.length>=1);
- for(const rule of rules)assert.match(rule[1],/grid-template-columns:(?:minmax\(0,1fr\)|1fr)\s*;?\s*(?:gap:|$)/);
+ assert.ok(rules.some(rule=>rule[1].includes('grid-template-columns:repeat(2,minmax(0,1fr))')));
  assert.match(css,/\.fleet-aircraft-profile-top>\.fleet-aircraft-image-panel\{width:100%;min-width:0\}/);
  const top=workspace.indexOf('<div class="fleet-aircraft-profile-top">');
  const identity=workspace.indexOf('<div class="fleet-aircraft-identity-panel">',top);
@@ -408,4 +408,18 @@ test('upcoming ticket labels use exact departure and arrival, not route-wide tot
  assert.match(source,/Airborne time','Sold tickets','Details'/);
  assert.match(source,/physicalFlightId===flight.occurrenceId/);
  assert.match(source,/settledFlightFinancialLines/);
+});
+
+test('aircraft profile balances facts and reliability and keeps routine booking status verified',async()=>{
+ const [css,workspace]=await Promise.all([read('../website/player-app.css'),read('../website/airline-workspace.mjs')]);
+ const heading=workspace.indexOf('class="fleet-profile-heading"'),registration=workspace.indexOf('Registration and status',heading),reliability=workspace.indexOf('id="fleet-operational-reliability"',registration),facts=workspace.indexOf('class="fleet-profile-facts-columns"',reliability);
+ assert.ok(heading>=0&&heading<registration&&registration<reliability&&reliability<facts);
+ assert.match(workspace,/class="fleet-profile-title"><h3 id="fleet-detail-name"/);
+ assert.doesNotMatch(workspace,/id="fleet-detail-tech-evidence"|class="hint fleet-detail-disclaimer"/);
+ assert.match(css,/\.fleet-configuration-value\{justify-content:flex-end/);
+ assert.match(css,/\.fleet-profile-facts-columns\{align-items:stretch/);
+ assert.match(css,/\.fleet-routine-columns\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(workspace,/Default times are not reservations/);
+ assert.match(workspace,/booking\?prettyFleetText\(booking.status\)/);
+ assert.match(workspace,/result\?\.status!=='verified_aircraft_calendar'/);
 });
