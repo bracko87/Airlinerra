@@ -423,3 +423,24 @@ test('aircraft profile balances facts and reliability and keeps routine booking 
  assert.match(workspace,/booking\?prettyFleetText\(booking.status\)/);
  assert.match(workspace,/result\?\.status!=='verified_aircraft_calendar'/);
 });
+
+test('aircraft movement tables align their shared columns and maintenance directory is collapsed below the quote',async()=>{
+ const {compactAircraftEngineLabel}=await import('../website/airline-workspace.mjs');
+ assert.equal(compactAircraftEngineLabel('CFM56-5A/5B or IAE V2500-A5 (model choices; not installed-engine confirmation)'),'CFM56-5A/5B or IAE V2500-A5');
+ assert.equal(compactAircraftEngineLabel('CFM56-5A/5B or IAE V2500-A5 (model choices; not installed engine confirmation)'),'CFM56-5A/5B or IAE V2500-A5');
+ assert.equal(compactAircraftEngineLabel('CFM56 (variant A)'),'CFM56 (variant A)');
+ assert.equal(compactAircraftEngineLabel(null),'Not recorded');
+ const [source,css]=await Promise.all([read('../website/airline-workspace.mjs'),read('../website/player-app.css')]);
+ const section=source.slice(source.indexOf('function renderMaintenancePreview'),source.indexOf('function renderMaintenanceAirportNetwork'));
+ assert.ok(section.indexOf('renderRoutineMaintenanceAppointments(host,aircraft)')<section.indexOf('const quotePanel='));
+ assert.ok(section.indexOf('const quotePanel=')<section.indexOf("const airportDisclosure=doc.createElement('details')"));
+ assert.doesNotMatch(section,/airportDisclosure\.open\s*=\s*true/);
+ assert.match(css,/\.fleet-maintenance-location-columns\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.fleet-flight-aligned\{table-layout:fixed/);
+ assert.match(css,/\.fleet-flight-aligned-history col:nth-child\(9\)\{width:7%\}/);
+ assert.doesNotMatch(source,/id="fleet-storage-plan"|id="fleet-storage-cancel"/);
+ assert.match(source,/id="fleet-sell-aircraft" disabled/);
+ assert.match(source,/id="fleet-scrap-aircraft" disabled/);
+ assert.match(source,/id="fleet-end-lease" disabled/);
+ assert.match(source,/Transaction service not released/);
+});
