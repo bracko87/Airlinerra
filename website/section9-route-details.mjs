@@ -4,11 +4,7 @@ import {createSection9RotationReview} from './section9-rotation-review.mjs';
 import {createSection9RouteFinancePanel,formatGameDate,gameUtcTime,routeDataTable,routeForecastRequest,validRouteForecast,bookingProfitClass} from './section9-route-finance-panel.mjs';
 import {renderRouteMap,routeDistanceKm} from './route-map.mjs';
 import {planningClockEstimate} from './route-planning-times.mjs';
-const MONTHS=['January','February','March','April','May','June','July','August',
- 'September','October','November','December'];
 const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-const num=value=>typeof value==='number'&&Number.isFinite(value)?
- value.toLocaleString('en-US',{maximumFractionDigits:2}):'Unknown';
 const text=(doc,tag,value,className)=>{
  const el=doc.createElement(tag);el.textContent=String(value);
  if(className)el.className=className;
@@ -35,8 +31,8 @@ const hint=(doc,host,message)=>{
 };
 export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
  if(!doc||!host)return Object.freeze({open:async()=>{},index:()=>null,refresh:async()=>{}});
- let selectedIndex=null,selectedMonth=null,serial=0;
- async function open(index,month=null){
+ let selectedIndex=null,serial=0;
+ async function open(index){
   const routes=getRoutes?.()||[];
   const route=routes[index];
   const server=getServer?.()||{};
@@ -46,8 +42,6 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
   if(!route?.from?.key||!route?.to?.key){
    hint(doc,host,'Route not found in the current session.');return;
   }
-  const fallbackMonth=new Date().getUTCMonth()+1;
-  selectedMonth=Number.isInteger(month)&&month>=1&&month<=12?month:fallbackMonth;
   host.append(text(doc,'h3',(route.flightNumber||'Draft')+' · '+
    (route.from.name||route.from.code||'Origin')+' → '+
    (route.to.name||route.to.code||'Destination')));
@@ -111,15 +105,14 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
    route.operation?.turnaroundMinutes);
   const firstEstimate=estimate?.sameDepartureTime?estimate.rows[0]:null;
   const shift=offset=>offset?' (+'+offset+' day'+(offset>1?'s':'')+')':'';
-  if(route.referenceArrivalUtc){
+  if(!route.operationallyVerified&&route.referenceArrivalUtc){
    const arrivedAt=Date.parse(route.referenceArrivalUtc);
-   fact(doc,schedInfo,route.operationallyVerified?
-    'Reference arrival':'Estimated arrival (provisional)',
+   fact(doc,schedInfo,'Estimated arrival (provisional)',
     Number.isFinite(arrivedAt)?
      formatGameDate(new Date(arrivedAt).toISOString())+' '+gameUtcTime(new Date(arrivedAt).toISOString())+' UTC':'—');
    if(!route.operationallyVerified)
     hint(doc,schedInfo,'This arrival is a planning estimate, not an approved flight time or reserved airport slot.');
-  }else if(firstEstimate){
+  }else if(!route.operationallyVerified&&firstEstimate){
    fact(doc,schedInfo,'Estimated flight time',
     estimate.durationMinutes+' minutes · game model');
    fact(doc,schedInfo,'Estimated arrival',
@@ -127,7 +120,7 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
    fact(doc,schedInfo,'Ready after turnaround (estimate)',
     firstEstimate.availableClock+' UTC'+shift(firstEstimate.availableDayOffset));
    hint(doc,schedInfo,'These are planning estimates, not approved flight times or airport slots.');
-  }else{
+  }else if(!route.operationallyVerified){
    hint(doc,schedInfo,
     'This planning route has no saved flight-time estimate. Departure times are saved; arrival and next aircraft availability are not yet known.');
   }
@@ -245,44 +238,12 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
    })();
   }
 
-  const marketPanel=doc.createElement('section');
-  marketPanel.className='route-detail-section';
-  marketPanel.append(text(doc,'span','PASSENGER & CARGO MARKET','panel-kicker'),
-   text(doc,'h4','Demand and connecting flights'));
-  const monthLabel=text(doc,'label','Market forecast month','workspace-label');
-  monthLabel.htmlFor='section9-route-month';
-  const select=doc.createElement('select');select.id='section9-route-month';
-  MONTHS.forEach((m,i)=>{const option=doc.createElement('option');
-   option.value=String(i+1);option.textContent=m;select.append(option);});
-  select.value=String(selectedMonth);marketPanel.append(monthLabel,select);
-  const mct=doc.createElement('div');mct.className='route-detail-fact-grid';marketPanel.append(mct);
-  const results=doc.createElement('div');results.className='section9-route-results';
-  marketPanel.append(results);host.append(marketPanel);
-
-  const servicePanel=doc.createElement('section');
-  servicePanel.className='route-detail-section';
-  servicePanel.append(text(doc,'span','TICKETS & SERVICES','panel-kicker'),
-   text(doc,'h4','Saved pricing and onboard options'));
-  const fares=route.operation?.fares||{};
-  const savedFares=doc.createElement('div');savedFares.className='route-detail-fact-grid';
-  for(const [code,label] of [['economy','Economy'],['premium','Premium Economy'],
-    ['business','Business'],['first','First Class']]){
-   const v=fares[code];
-   fact(doc,savedFares,label+' fare',typeof v==='number'&&Number.isFinite(v)?
-    '$'+v.toLocaleString('en-US'):'Not set');
-  }
-  const service=route.operation?.service||{};
-  fact(doc,savedFares,'Onboard service',capitalized(service.onboard));
-  fact(doc,savedFares,'Baggage',capitalized(service.baggage));
-  fact(doc,savedFares,'Cargo',capitalized(service.cargo));
-  servicePanel.append(savedFares);host.append(servicePanel);
-
   // Route economics and actual results are independent sections; last seven settled flights remain ledger-backed.
   const financeHost=doc.createElement('div');
   financeHost.className='section9-route-finances route-finance-sections';
   host.append(financeHost);
   const planHost=doc.createElement('section');
-  planHost.className='section9-commercial-plan';
+  planHost.className='route-detail-section section9-commercial-plan';
   host.append(planHost);
   const financePanel=createSection9RouteFinancePanel({
    doc,host:financeHost,getServer
@@ -292,11 +253,16 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
    doc,host:planHost,getServer,onSaved:()=>financePanel.refresh()
   }).open(route,server.airline?.id);
   const rotationHost=doc.createElement('section');
-  rotationHost.className='section9-aircraft-rotation';
+  rotationHost.className='route-detail-section section9-aircraft-rotation';
   host.append(rotationHost);
   void createSection9RotationReview({
    doc,host:rotationHost,getServer
   }).open(route,server.airline?.id);
+  const marketPanel=doc.createElement('section');marketPanel.className='route-detail-section route-connection-section';
+  marketPanel.append(text(doc,'span','CONNECTING FLIGHTS','panel-kicker'),text(doc,'h4','Demand and connecting flights'));
+  hint(doc,marketPanel,'Potential passenger connections for the next seven days. Same airline and approved interline partners only; maximum transfer 8 hours.');
+  const results=doc.createElement('div');marketPanel.append(results);host.append(marketPanel);
+  const state=hint(doc,results,'Loading scheduled connections…');
   if(server.connected&&typeof server.reader?.airportProfile==='function'){
    try{
     const [a,b]=await Promise.all([
@@ -308,73 +274,49 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
      const from={...route.from,...a.airport},to={...route.to,...b.airport};
      renderMap(from,to);showAirport(doc,originField,from);showAirport(doc,destinationField,to);
     }
-    const start=a?.airport?.connectionPolicy,end=b?.airport?.connectionPolicy;
-    fact(doc,mct,'Origin minimum transfer',Number.isInteger(start?.minimumMinutes)?
-     start.minimumMinutes+' minutes':'Unknown');
-    fact(doc,mct,'Destination minimum transfer',Number.isInteger(end?.minimumMinutes)?
-     end.minimumMinutes+' minutes':'Unknown');
-    fact(doc,mct,'Maximum connection window','12 hours');
-   }catch{
-    if(mySerial===serial)hint(doc,mct,'Airport transfer rules unavailable.');
-   }
+   }catch{/* Airport map and labels retain their existing verified route data. */}
   }
   if(mySerial!==serial)return;
-  if(!route.serverScheduleId||!server.airline?.id||
-     typeof server.scheduler?.demandPreview!=='function'){
-   hint(doc,results,route.serverScheduleId?'Market information is unavailable in this session.':'Demand estimates and inbound/outbound connections become available after verified scheduling. A planning route is not bookable.');
-   return;
+  if(!route.operationallyVerified||!route.serverScheduleId||!server.airline?.id||typeof server.scheduler?.routeConnections!=='function'){
+   state.textContent=route.operationallyVerified?'Scheduled connection service unavailable.':'Connections become available after the route is operationally verified.';return;
   }
-  const state=hint(doc,results,'Loading protected market estimate...');
   try{
-   const preview=await server.scheduler.demandPreview({
-    airlineId:server.airline.id,scheduleId:route.serverScheduleId,month:selectedMonth
-   });
+   const reply=await server.scheduler.routeConnections({airlineId:server.airline.id,scheduleId:route.serverScheduleId});
    if(mySerial!==serial)return;
-   const market=preview?.market,connections=preview?.connections;
-   if(preview.status!=='draft_market_estimate'||!market||!connections)
-    throw Error('Unrecognized demand preview');
-   state.textContent='Market forecast only · not actual ticket reservations.';
-   results.append(text(doc,'h4','Route market demand'));
-   fact(doc,results,'Market direct passengers per day',
-    num(Number(market.directPassengersPerDay)));
-   fact(doc,results,'Provisional route cargo demand per day',
-    num(Number(market.cargoTonnesPerDay))+' tonnes');
-   fact(doc,results,'Destination background',
-    market.destinationBackground||'Unknown');
-   fact(doc,results,'Destination seasonal index',
-    num(Number(market.destinationSeasonIndex))+' / 100');
-   hint(doc,results,'This is the entire route market, shared by competing airlines. These are not passengers booked on your flight. Fares, marketing, seats and competition are not yet applied.');
-   for(const [title,candidates,minTime,total] of [
-    ['Inbound connections',connections.inbound,connections.inboundMinimumMinutes,connections.inboundCount],
-    ['Outbound connections',connections.outbound,connections.outboundMinimumMinutes,connections.outboundCount]
-   ]){
-    results.append(text(doc,'h4',title));
-    hint(doc,results,'Minimum '+String(minTime??'unknown')+
-     ' minutes · maximum 12 hours · '+String(total??0)+' eligible draft flights');
-    if(!Array.isArray(candidates)||!candidates.length){
-     hint(doc,results,'No eligible connecting flights in this four-week preview.');
-     continue;
+   if(reply?.status!=='verified_route_connections'||reply.readOnly!==true||reply.scheduleId!==route.serverScheduleId||reply.maximumMinutes!==480||reply.windowDays!==7||!Number.isInteger(reply.targetCount)||!Array.isArray(reply.connections))throw Error('Invalid connection data');
+   state.textContent=reply.targetCount?'Potential transfers, not confirmed connecting passenger bookings.':'No verified departures for this route in the next seven days.';
+   const stamp=v=>Number.isFinite(Date.parse(v))?formatGameDate(v)+' '+gameUtcTime(v):'—';
+   const duration=n=>Math.floor(n/60)+'h '+String(n%60).padStart(2,'0')+'m';
+   for(const [direction,airport,min] of [['inbound',route.from,reply.inboundMinimumMinutes],['outbound',route.to,reply.outboundMinimumMinutes]]){
+    const section=text(doc,'div','','route-connection-direction');results.append(section);
+    section.append(text(doc,'h4',(direction==='inbound'?'Origin – inbound connections: ':'Destination – outbound connections: ')+airportLabel(airport)));
+    const note=hint(doc,section,Number.isInteger(min)?'Transfer time: '+min+' minutes to 8 hours.':'Airport minimum transfer time unavailable.');
+    if(!Number.isInteger(min))continue;
+    const matches=reply.connections.filter(c=>c.direction===direction&&Number.isInteger(c.transferMinutes)&&c.transferMinutes>=min&&c.transferMinutes<=480);
+    if(!matches.length){hint(doc,section,'No matching verified flights in the available schedule window.');continue;}
+    const tableHost=text(doc,'div','','route-connection-table');section.append(tableHost);
+    let page=0;
+    function draw(){
+     tableHost.replaceChildren();
+     const rows=matches.slice(page*10,page*10+10).map(c=>[
+      c.flightNumber||'—',(c.airlineName||'—')+(c.ownAirline===true?' (Own)':' (Interline)'),
+      (c.originCode||'—')+' → '+(c.destinationCode||'—'),
+      stamp(c.departureUtc),stamp(c.arrivalUtc),
+      stamp(direction==='inbound'?c.targetDepartureUtc:c.targetArrivalUtc),duration(c.transferMinutes)
+     ]);
+     tableHost.append(routeDataTable(doc,['Flight','Airline','Route','Departure (UTC)','Arrival (UTC)',direction==='inbound'?'Our departure (UTC)':'Our arrival (UTC)','Transfer'],rows));
+     if(matches.length>10){
+      const nav=text(doc,'div','','airport-office-pagination'),prev=text(doc,'button','Previous','secondary'),next=text(doc,'button','Next','secondary');
+      prev.type=next.type='button';prev.disabled=page===0;next.disabled=(page+1)*10>=matches.length;
+      prev.addEventListener('click',()=>{if(page>0){page--;draw();}});next.addEventListener('click',()=>{if((page+1)*10<matches.length){page++;draw();}});
+      nav.append(prev,text(doc,'span',(page*10+1)+'–'+Math.min((page+1)*10,matches.length)+' of '+matches.length),next);tableHost.append(nav);
+     }
     }
-    const ul=doc.createElement('ul');
-    for(const c of candidates){
-     ul.append(text(doc,'li',(c.flightNumber||'Flight')+' · '+
-      (c.airlineName||'Airline')+' · '+
-      String(c.shortestTransferMinutes||0)+' min transfer · '+
-      String(c.matchesInFourWeeks||0)+' matching occurrences'));
-    }
-    results.append(ul);
+    draw();
    }
-   hint(doc,results,'Connection candidates are not bookings. Aircraft seat availability and bilateral agreement rules must also pass before live passenger allocation.');
-  }catch{
-   if(mySerial===serial)state.textContent='Protected demand preview unavailable. No demand figures have been invented.';
-  }
+   hint(doc,results,'Only available verified passenger-flight occurrences are shown. Return-to-origin itineraries are excluded; the connection list does not allocate or guarantee additional passengers.');
+  }catch{if(mySerial===serial)state.textContent='Scheduled connection data unavailable. No estimated connections are displayed.';}
  }
- host.addEventListener('change',event=>{
-  if(event.target?.id==='section9-route-month'&&selectedIndex!==null){
-   const next=Number(event.target.value);
-   if(Number.isInteger(next)&&next>=1&&next<=12)void open(selectedIndex,next);
-  }
- });
  return Object.freeze({open,index:()=>selectedIndex,
-  refresh:()=>selectedIndex===null?Promise.resolve():open(selectedIndex,selectedMonth)});
+  refresh:()=>selectedIndex===null?Promise.resolve():open(selectedIndex)});
 }
