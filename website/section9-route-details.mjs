@@ -2,6 +2,7 @@
 import {createSection9RouteFinancePanel,formatGameDate,gameUtcTime,routeDataTable,routeForecastRequest,validRouteForecast,bookingProfitClass} from './section9-route-finance-panel.mjs';
 import {renderRouteMap,routeDistanceKm} from './route-map.mjs';
 import {planningClockEstimate} from './route-planning-times.mjs';
+import {verifiedRouteRights} from './route-traffic-rights.mjs';
 const DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const text=(doc,tag,value,className)=>{
  const el=doc.createElement(tag);el.textContent=String(value);
@@ -27,6 +28,105 @@ const aircraftLabel=route=>route.aircraftRegistration||String(route.aircraftLabe
 const hint=(doc,host,message)=>{
  const el=text(doc,'p',message,'hint');host.append(el);return el;
 };
+const numeric=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
+const dollars=v=>numeric(v)===null?'Unavailable':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(v));
+export function nextCommercialOccurrence(reply,scheduleId){
+ if(reply?.status!=='operating_booking_window'||reply.readOnly!==true||reply.scheduleId!==scheduleId||!Array.isArray(reply.occurrences))return null;
+ return reply.occurrences.filter(o=>Number.isFinite(Date.parse(o.departureUtc))&&Number.isFinite(Date.parse(o.arrivalUtc))&&o.bookingStatus==='open'&&Number.isInteger(o.bookedSeats)&&Number.isInteger(o.capacity)&&o.capacity>0&&o.bookedSeats>=0&&o.bookedSeats<=o.capacity).sort((a,b)=>Date.parse(a.departureUtc)-Date.parse(b.departureUtc))[0]||null;
+}
+export function aircraftCalendarReadiness(calendar,aircraftId,route,occurrence){
+ if(calendar?.status!=='verified_aircraft_calendar'||calendar.readOnly!==true||!Array.isArray(calendar.fleet)||!Array.isArray(calendar.events))return null;
+ const aircraft=calendar.fleet.find(a=>a.id===aircraftId);
+ if(!occurrence)return {aircraft,match:null,conflicts:null};
+ const start=Date.parse(occurrence.departureUtc),arrival=Date.parse(occurrence.arrivalUtc);
+ const events=calendar.events.filter(e=>e.aircraftInventoryId===aircraftId);
+ const matching=events.filter(e=>e.kind==='flight'&&e.label===route.flightNumber&&Date.parse(e.startUtc)===start&&Date.parse(e.arrivalUtc)===arrival);
+ const match=matching.length===1?matching[0]:null;
+ if(!match||!Number.isFinite(Date.parse(match.endUtc)))return {aircraft,match:null,conflicts:null};
+ const end=Date.parse(match.endUtc);
+ const conflicts=events.filter(e=>e!==match&&!['cancelled','completed','arrived','closed'].includes(e.status)&&Date.parse(e.startUtc)<end&&Date.parse(e.endUtc)>start);
+ return {aircraft,match,conflicts};
+}
+export function estimateBreakEvenLoad(empty,full){
+ const a=numeric(empty?.estimatedDirectProfitUsd),b=numeric(full?.estimatedDirectProfitUsd);
+ if(a===null||b===null||empty.passengerCapacity!==full.passengerCapacity||!Number.isInteger(full.passengerCapacity)||full.passengerCapacity<=0)return 'Unavailable';
+ if(a>=0)return '0% (direct estimate)';
+ if(b<0)return 'Not profitable even at 100% (direct estimate)';
+ if(b<=a)return 'Unavailable';
+ return '≈ '+Math.ceil(100*(-a)/(b-a))+'% (direct estimate)';
+}
+function renderManagementPanels({doc,host,route,server,bookingPromise,current}){
+ const makePanel=(kicker,heading)=>{
+  const panel=text(doc,'section','','route-detail-section route-management-panel');
+  panel.append(text(doc,'span',kicker,'panel-kicker'),text(doc,'h4',heading));host.append(panel);return panel;
+ };
+ const commercial=makePanel('COMMERCIAL PERFORMANCE','Ticket prices and sales');
+ const fields=text(doc,'div','','route-detail-fact-grid');commercial.append(fields);
+ const fares=route.operation?.fares||{},service=route.operation?.service||{};
+ for(const [label,value] of [['Economy fare',fares.economy],['Premium Economy fare',fares.premium],['Business fare',fares.business],['First Class fare',fares.first]])fact(doc,fields,label,value===null||value===undefined?'Not set':dollars(value));
+ fact(doc,fields,'Onboard service',capitalized(service.onboard));
+ fact(doc,fields,'Baggage',capitalized(service.baggage));
+ fact(doc,fields,'Cargo service',capitalized(service.cargo));
+ const next=fact(doc,fields,'Next departure','Checking…'),capacity=fact(doc,fields,'Sold tickets / capacity','Checking…'),load=fact(doc,fields,'Occupancy','Checking…'),revenue=fact(doc,fields,'Reserved ticket revenue','Checking…');
+ const breakEven=fact(doc,fields,'Break-even occupancy','Checking…'),competition=fact(doc,fields,'Active competing airlines / routes','Checking…');
+ fact(doc,fields,'Paid marketing','Campaign data not connected');
+ const actions=text(doc,'div','','dialog-action-row');
+ const edit=text(doc,'button','Edit route','secondary');edit.type='button';edit.addEventListener('click',()=>doc.getElementById?.('operations-route-edit-from-details')?.click());
+ const marketing=text(doc,'a','Manage marketing');marketing.href='#marketing-campaigns';marketing.setAttribute?.('data-view-link','marketing-campaigns');
+ if(doc.getElementById?.('operations-route-edit-from-details'))actions.append(edit);actions.append(marketing);commercial.append(actions);
+ hint(doc,commercial,'Reserved fares are not earned revenue. Break-even excludes crew, maintenance and ownership overhead. Competitors count verified active direct routes in the same direction.');
+ const readiness=makePanel('AIRCRAFT OPERATIONS','Aircraft operational readiness');
+ const rows=text(doc,'div','','route-detail-fact-grid');readiness.append(rows);
+ fact(doc,rows,'Aircraft',aircraftLabel(route));
+ const status=(label)=>fact(doc,rows,label,'Checking…');
+ const availability=status('Aircraft in service'),location=status('Current verified aircraft position'),scheduled=status('Next departure in calendar'),conflicts=status('Overlapping movements / maintenance'),turnaround=status('Turnaround reservation'),maintenance=status('Mandatory maintenance today'),daily=status('Daily check'),weekly=status('Weekly check'),window=status('Maintenance for next flight'),rights=status('Current passenger licence scope');
+ fact(doc,rows,'Airport slots',route.slotsReserved===true?'Reserved on active route':'Not verified');
+ fact(doc,rows,'Runway / crew / dispatch clearance','Rechecked by operational engine at departure');
+ const summary=hint(doc,readiness,'Checking available operational records. This overview does not authorize dispatch.');
+ const airlineId=server.airline?.id,scheduler=server.scheduler,aircraftId=route.aircraftInventoryId||String(route.aircraftId||'').replace(/^owned:/,'');
+ const req={airlineId,originAirportKey:route.from.key,destinationAirportKey:route.to.key};
+ const safe=fn=>Promise.resolve().then(fn).catch(()=>null);
+ const rightsPromise=server.connected&&airlineId&&typeof scheduler?.routeRightsStatus==='function'?safe(()=>scheduler.routeRightsStatus(req)).then(r=>verifiedRouteRights(r,req)):Promise.resolve(null);
+ const calendarPromise=server.connected&&airlineId&&aircraftId&&typeof scheduler?.aircraftCalendar==='function'?safe(()=>scheduler.aircraftCalendar(airlineId)):Promise.resolve(null);
+ const maintPromise=server.connected&&airlineId&&route.serverScheduleId&&typeof scheduler?.routeMaintenanceReadiness==='function'?safe(()=>scheduler.routeMaintenanceReadiness({airlineId,scheduleId:route.serverScheduleId})):Promise.resolve(null);
+ void Promise.all([bookingPromise,rightsPromise,calendarPromise,maintPromise]).then(([book,scope,calendar,maint])=>{
+  if(!current())return;
+  const occurrence=nextCommercialOccurrence(book,route.serverScheduleId);
+  next.textContent=occurrence?formatGameDate(occurrence.departureUtc)+' '+gameUtcTime(occurrence.departureUtc)+' UTC':'No verified open departure';
+  capacity.textContent=occurrence?occurrence.bookedSeats+' / '+occurrence.capacity:'Unavailable';
+  load.textContent=occurrence?(100*occurrence.bookedSeats/occurrence.capacity).toFixed(1)+'%':'Unavailable';
+  revenue.textContent=occurrence?dollars(occurrence.reservedTicketRevenueUsd):'Unavailable';
+  competition.textContent=scope&&Number.isInteger(scope.competingAirlines)&&Number.isInteger(scope.competingRoutes)?scope.competingAirlines+' / '+scope.competingRoutes:'Unavailable';
+  const state=aircraftCalendarReadiness(calendar,aircraftId,route,occurrence);
+  availability.textContent=state?.aircraft?.fleetStatus==='in_service'?'In service':'Not verified in service';
+  location.textContent=state?.aircraft?.locationAirportKey?(state.aircraft.locationAirportCode||state.aircraft.locationAirportKey)+' · '+capitalized(state.aircraft.locationStatus):state?.aircraft?.locationStatus?capitalized(state.aircraft.locationStatus):'Unavailable';
+  scheduled.textContent=state?.match?'Confirmed occurrence':'Not verified';
+  conflicts.textContent=state?.conflicts?state.conflicts.length?state.conflicts.length+' conflict(s)':'None in current calendar':'Not evaluated';
+  turnaround.textContent=state?.match&&Number.isInteger(state.match.turnaroundMinutes)?state.match.turnaroundMinutes+' min reserved':'Not verified';
+  const maintVerified=maint?.status==='route_maintenance_readiness'&&maint.readOnly===true&&maint.flightActivated===false&&maint.scheduleId===route.serverScheduleId&&maint.aircraftInventoryId===aircraftId&&occurrence&&Date.parse(maint.departureUtc)===Date.parse(occurrence.departureUtc)&&Date.parse(maint.arrivalUtc)===Date.parse(occurrence.arrivalUtc);
+  const today=maintVerified?maint.today:null,flightWindow=maintVerified?maint.flightWindow:null;
+  const maintKnown=today?.readOnly===true&&today?.gameDatePrecisionOnly===true&&Array.isArray(today.checks)&&today.checks.length===6&&typeof today.gameMaintenanceGrounded==='boolean';
+  maintenance.textContent=maintKnown?(today.gameMaintenanceGrounded?'Grounded · due check or service reservation':'No currently due checks'):'Unavailable';
+  for(const [code,field] of [['daily',daily],['weekly',weekly]]){
+   const check=maintKnown?today.checks.find(c=>c.checkCode===code):null;
+   field.textContent=typeof check?.currentlyDue==='boolean'?(check.currentlyDue?'Due':'Not due')+(check.lastCompletedGameCheck?' · last '+formatGameDate(check.lastCompletedGameCheck):' · no paid completion recorded'):'Unavailable';
+  }
+  const windowKnown=flightWindow?.readOnly===true&&flightWindow.flightActivated===false&&flightWindow.dispatchApproved===false&&typeof flightWindow.flightWindowClear==='boolean'&&Array.isArray(flightWindow.blockers);
+  window.textContent=windowKnown?(flightWindow.flightWindowClear?'No maintenance conflict found':flightWindow.blockers.map(x=>String(x).replaceAll('_',' ')).join(' · ')||'Blocked'):'Unavailable';
+  rights.textContent=scope?(scope.passengerAllowed?'Verified licence scope':'Not currently granted · '+String(scope.passengerDecision||'').replaceAll('_',' ')):'Unavailable';
+  const blocks=[];
+  if(windowKnown&&flightWindow.flightWindowClear===false)blocks.push('next-flight maintenance');
+  else if(maintKnown&&today.gameMaintenanceGrounded)blocks.push('current maintenance');
+  if(state?.conflicts?.length)blocks.push('calendar conflict');
+  if(scope?.passengerAllowed===false)blocks.push('licence scope');
+  if(blocks.length){summary.textContent='Action required: '+blocks.join(', ')+'.';summary.className='hint route-balance-negative';}
+  else summary.textContent='No blocker in the available checks is not a departure clearance. Future position, runway, crew and dispatch must still be verified.';
+  if(typeof scheduler?.routeForecast!=='function'||!airlineId||!aircraftId||!server.connected){breakEven.textContent='Unavailable';return;}
+  const parking=Number.isInteger(route.operation?.turnaroundMinutes)?Math.max(0,Math.min(10080,route.operation.turnaroundMinutes)):60;
+  const forecast=percent=>{const p=routeForecastRequest(route,airlineId,percent,parking);return safe(()=>scheduler.routeForecast(p)).then(q=>validRouteForecast(q,p)?q:null);};
+  void Promise.all([forecast(0),forecast(100)]).then(([empty,full])=>{if(current())breakEven.textContent=estimateBreakEvenLoad(empty,full);});
+ });
+}
 export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
  if(!doc||!host)return Object.freeze({open:async()=>{},index:()=>null,refresh:async()=>{}});
  let selectedIndex=null,serial=0;
@@ -136,10 +236,11 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
   bookingRows.className='route-booking-preview-rows';
   bookingPanel.append(bookingRows);
   host.append(bookingPanel);
+  const bookingPromise=route.operationallyVerified&&route.serverScheduleId&&server.connected&&server.airline?.id&&typeof server.scheduler?.operationalBookings==='function'?Promise.resolve().then(()=>server.scheduler.operationalBookings({airlineId:server.airline.id,scheduleId:route.serverScheduleId})).catch(()=>null):Promise.resolve(null);
   if(route.operationallyVerified&&route.serverScheduleId&&server.connected&&server.airline?.id&&typeof server.scheduler?.operationalBookings==='function'){
    bookingStatus.textContent='Loading upcoming flights and reservations...';
    void (async()=>{try{
-    const reply=await server.scheduler.operationalBookings({airlineId:server.airline.id,scheduleId:route.serverScheduleId});
+    const reply=await bookingPromise;
     if(mySerial!==serial)return;
     if(reply?.status!=='operating_booking_window'||reply.scheduleId!==route.serverScheduleId||!Array.isArray(reply.occurrences))throw Error('Invalid bookings');
     bookingStatus.textContent=reply.occurrences.length?'Next seven days - live passenger reservations':'No upcoming bookable departures in the next seven days.';
@@ -244,6 +345,7 @@ export function createSection9RouteDetails({doc,host,getRoutes,getServer}={}){
    doc,host:financeHost,getServer
   });
   void financePanel.open(route,server.airline?.id);
+  renderManagementPanels({doc,host,route,server,bookingPromise,current:()=>mySerial===serial});
   const marketPanel=doc.createElement('section');marketPanel.className='route-detail-section route-connection-section';
   marketPanel.append(text(doc,'span','CONNECTING FLIGHTS','panel-kicker'),text(doc,'h4','Demand and connecting flights'));
   hint(doc,marketPanel,'Potential passenger connections for the next seven days. Same airline and approved interline partners only; maximum transfer 8 hours.');

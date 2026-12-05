@@ -3426,3 +3426,19 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #player-main .route-profitability-group .route-finance-line:last-child{border-bottom:0}
 #player-main .route-profitability-group .route-finance-line strong{white-space:nowrap}
 @media(max-width:700px){#player-main .route-profitability-grid,#player-main .route-profitability-metrics{grid-template-columns:1fr}#player-main dialog.route-profitability-dialog{padding:16px}}
+
+/* Actual direct-route licence status, separate passenger and cargo rows. */
+#workspace-routes .route-rights-service-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:12px 0}
+#workspace-routes .route-rights-service-row>strong{font-size:12px;min-width:76px}
+#workspace-routes .route-rights-service-row .route-rights-icons{display:flex;gap:11px;flex-wrap:wrap;margin:0}
+#workspace-routes .route-rights-service-row button.route-right-icon{cursor:pointer;width:29px;height:29px;min-width:29px;min-height:29px;box-shadow:none}
+#workspace-routes .route-right-icon.is-approved{color:#16804b;border-color:#16804b}
+#workspace-routes .route-right-icon.is-route-blocked,#workspace-routes .route-right-icon.is-denied{color:#c94b4b;border-color:#c94b4b}
+#workspace-routes .route-right-icon.is-unverified{color:#db8128;border-color:#db8128}
+#workspace-routes .route-right-icon:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+#player-main dialog.route-rights-dialog{width:min(540px,calc(100% - 32px));max-width:calc(100% - 32px)}
+#player-main dialog.route-rights-dialog>p{margin:8px 0;line-height:1.55}
+#workspace-route-details .route-management-panel .dialog-action-row{margin-top:12px}
+#workspace-route-details .route-management-panel .detail-row>strong{max-width:68%;text-align:right;overflow-wrap:anywhere}
+:root[data-ui-theme="dark"] #workspace-routes .route-right-icon.is-approved{color:#7ed4a3;border-color:#7ed4a3}
+:root[data-ui-theme="dark"] #workspace-routes .route-right-icon.is-route-blocked,:root[data-ui-theme="dark"] #workspace-routes .route-right-icon.is-denied{color:#f18484;border-color:#f18484}

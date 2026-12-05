@@ -188,6 +188,8 @@ export function createFlightScheduleClient({auth,origin,fetchImpl=(...args)=>fet
      originAirportKey,destinationAirportKey,referenceDepartureUtc,referenceArrivalUtc,
      returnDepartureUtc,returnArrivalUtc,weeklySchedule,returnWeeklySchedule,
      departureStand,arrivalStand,returnDepartureStand,returnArrivalStand,turnaroundMinutes}),
+  routeMaintenanceReadiness:({airlineId,scheduleId})=>post({action:'route-maintenance-readiness',airlineId,scheduleId}),
+  routeRightsStatus:({airlineId,originAirportKey,destinationAirportKey})=>post({action:'route-rights-status',airlineId,originAirportKey,destinationAirportKey}),
   routeConnections:({airlineId,scheduleId})=>post({action:'route-connections',airlineId,scheduleId}),
   demandPreview:({airlineId,scheduleId,month})=>
     post({action:'demand-preview',airlineId,scheduleId,month}),

@@ -82,3 +82,60 @@ export function renderTrafficRightIndicators(doc,strip,legend,{
   row.append(symbol,description);legend.append(row);
  }
 }
+
+/** Only canonical server scope results for this exact owner and airport pair. */
+export function verifiedRouteRights(reply,request){
+ if(reply?.status!=='verified_route_rights_scope'||reply.readOnly!==true||reply.flightActivated!==false||
+  reply.airlineId!==request.airlineId||reply.originAirportKey!==request.originAirportKey||reply.destinationAirportKey!==request.destinationAirportKey||
+  ![reply.homeIso,reply.originIso,reply.destinationIso].every(x=>typeof x==='string'&&/^[A-Z]{2}$/.test(x))||
+  typeof reply.passengerAllowed!=='boolean'||typeof reply.cargoLicenceAuthorized!=='boolean')return null;
+ return reply;
+}
+export function serviceTrafficDecisions(reply,service){
+ if(!reply)return [];
+ // Cargo licence scope and route scope are separate requirements. This
+ // indicator is not an assertion that commercial cargo execution is released.
+ const granted=reply.passengerAllowed===true&&(service==='passenger'||reply.cargoLicenceAuthorized===true);
+ const pending=['L2_NEEDS_DIRECTED_ROUTE_QUOTA_CHECK','L2_TARGET_MARKET_SELECTION_REQUIRED_OR_UNAVAILABLE','AIRLINE_HOME_COUNTRY_UNVERIFIED','ORIGIN_NOT_IN_UNIFIED_CATALOGUE','DESTINATION_NOT_IN_UNIFIED_CATALOGUE','L2_MARKET_LEVEL_RULES_NOT_APPROVED','L2_ENFORCEMENT_NOT_RELEASED','L2_ISSUANCE_NOT_RELEASED'].includes(reply.passengerDecision);
+ const denied=(reply.passengerAllowed===false&&!pending)||(service==='cargo'&&reply.cargoLicenceAuthorized===false);
+ return candidateTrafficFreedoms(reply).map(number=>({number,sourceVerified:true,status:granted?'granted':denied?'denied':'unverified'}));
+}
+export function renderServiceTrafficRights(doc,host,{homeIso,originIso,destinationIso,reply=null,routeBlockReason=null,onRefresh=null}={}){
+ if(!host)return;
+ host.replaceChildren();
+ const make=(tag,label,cls)=>{const e=doc.createElement(tag);e.textContent=label||'';if(cls)e.className=cls;return e};
+ const dialog=make('dialog','','route-calculator-dialog route-rights-dialog');
+ const context=reply||{homeIso,originIso,destinationIso};
+ for(const service of ['passenger','cargo']){
+  const row=make('div','','route-rights-service-row');
+  row.append(make('strong',service==='passenger'?'Passenger':'Cargo'));
+  const strip=make('div','','route-rights-icons');row.append(strip);host.append(row);
+  const decisions=serviceTrafficDecisions(reply,service);
+  for(const right of TRAFFIC_RIGHTS){
+   const state=trafficRightDisplayState(right.number,{...context,verifiedDecisions:decisions,routeBlockReason});
+   const status={approved:'Verified licence scope',denied:'Required licence or route scope not currently granted',unverified:'Permission not verified',inapplicable:[1,2,5,6,8].includes(right.number)?'Not evaluated: requires flight-path or itinerary data':'Not applicable to this direct route','route-blocked':'Airport admission blocked; route rights are separate'}[state];
+   const button=make('button',right.symbol,'route-right-icon is-'+state);button.type='button';
+   button.title=right.name+' — '+status;button.setAttribute('aria-label',service+' · '+right.name+' · '+status);
+   button.setAttribute('data-right-status',state);
+   button.addEventListener('click',()=>{
+    dialog.replaceChildren();
+    dialog.append(make('h3',right.number+' · '+right.name),make('p',right.detail),make('strong',status));
+    dialog.append(make('p','Service: '+service+' · '+(context.homeIso||'—')+' home · '+(context.originIso||'—')+' → '+(context.destinationIso||'—')));
+    if(reply&&[3,4,7,9].includes(right.number)){
+     dialog.append(make('p','Route licence: '+String(reply.passengerDecision||'Unavailable').replaceAll('_',' ')));
+     if(service==='cargo')dialog.append(make('p','Licence 3: '+(reply.cargoLicenceAuthorized?'Authorized':'Not authorized')+'. Cargo commercial execution is a separate release check.'));
+     if(reply.market)dialog.append(make('p','Market: '+reply.market));
+    }
+    dialog.append(make('p','Licence scope only; aircraft, slots, airworthiness and flight activation are checked separately.','hint'));
+    const actions=make('div','','dialog-action-row'),link=make('a','Licences & Permits');link.href='#licenses';link.setAttribute('data-view-link','licenses');
+    link.addEventListener('click',()=>dialog.close());
+    const close=make('button','Close','secondary');close.type='button';close.addEventListener('click',()=>dialog.close());
+    actions.append(link,close);dialog.append(actions);dialog.showModal();
+   });
+   strip.append(button);
+  }
+ }
+ if(reply&&candidateTrafficFreedoms(context).length===0&&context.homeIso===context.originIso&&context.homeIso===context.destinationIso)host.append(make('p','Domestic route scope: '+(reply.passengerAllowed?'Passenger authorized':'Passenger not authorized')+' · Cargo licence: '+(reply.cargoLicenceAuthorized?'Authorized':'Not authorized'),'hint'));
+ host.append(make('p','Green: verified licence scope · Red: missing or blocked · Orange: unverified · Grey: not applicable or requires further itinerary data.','hint'),dialog);
+ if(typeof onRefresh==='function'){const refresh=make('button','Refresh rights','secondary route-calculator-compact');refresh.type='button';refresh.addEventListener('click',onRefresh);host.append(refresh);}
+}

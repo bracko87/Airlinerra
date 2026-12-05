@@ -4,7 +4,7 @@
 import {createAirportCountryPicker,populateAirportCountries,airportFlag,airportCountryName} from './airport-country-picker.mjs';
 import {renderRouteMap,routeDistanceKm} from './route-map.mjs';
 import {estimateFivePhaseFuel} from './flight-fuel-phase-engine.mjs';
-import {renderTrafficRightIndicators} from './route-traffic-rights.mjs';
+import {renderServiceTrafficRights,verifiedRouteRights} from './route-traffic-rights.mjs';
 import {checkedRouteFeeBaseline,FIXED_AIRPORT_FEE_KEYS,VARIABLE_AIRPORT_FEE_KEYS} from './route-fee-preview.mjs';
 import {previewAirportFuelPrice} from './airport-fuel-price-preview.mjs';
 import {buildAircraftWeeklyTimeline,renderAircraftWeeklyTimeline} from './aircraft-weekly-timeline.mjs';
@@ -124,11 +124,11 @@ const routeCheckDetails =
   '<details class="route-rights-info" id="route-rights-info">'+
    '<summary aria-label="Information about the nine freedoms of the air" title="What do these rights mean?">i</summary>'+
    '<div class="route-rights-info-content"><h4>Nine freedoms of the air</h4>'+
-    '<p>These international aviation rights are reference information only. In Airlinerra, Licence 1 covers ordinary passenger flights to or from your home market. Licence 2 governs foreign-network expansion.</p>'+
+    '<p>Direct-route indicators use verified game licence scope. Licence 1 covers home-market routes; Licence 2 governs foreign-network expansion. Other freedoms require flight-path or itinerary evidence.</p>'+
     '<div id="route-rights-legend"></div>'+
     '<p>No additional traffic-rights application or fee is required for Licence 1 passenger flights. Cargo requires the applicable separate licence.</p>'+
    '</div></details></div>'+
-  '<div id="route-rights-icons" class="route-rights-icons" aria-label="Nine international aviation rights"></div></div>'+
+  '<div id="route-rights-icons" aria-label="Passenger and cargo — nine international aviation rights each"></div></div>'+
  '<div class="route-hidden-readouts" hidden aria-hidden="true">'+
   '<span id="route-status">Draft only</span>'+
   '<span id="route-weather-check"></span>'+
@@ -943,19 +943,30 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
   }
 
  };
+ let rightsSerial=0,rightsKey='',rightsReply=null,rightsPending=false,rightsCheckedAt=0;
  const updateRights=()=>{
   const from=selected('from'),to=selected('to');
   const fromProfile=airportProfiles.from?.key===from?.key?airportProfiles.from:null;
   const toProfile=airportProfiles.to?.key===to?.key?airportProfiles.to:null;
   const group2Blocked=[fromProfile,toProfile].some(profile=>
    profile?.sourceGroup==='GROUP_2'&&profile.canActivateFlights===false);
-  renderTrafficRightIndicators(doc,$('route-rights-icons'),$('route-rights-legend'),{
-   homeIso:homeLocation?.countryIso,
-   originIso:from?.countryIso,destinationIso:to?.countryIso,
-   // Prepared Group 2 airport data may be inspected but these airports are
-   // not admitted for commercial flight activation. Not a traffic-right denial.
-   routeBlockReason:group2Blocked?'Group 2 airport not admitted for commercial flights':null
-  });
+  const data=getData(),airlineId=data?.airline?.id;
+  const request={airlineId,originAirportKey:from?.key,destinationAirportKey:to?.key};
+  const key=JSON.stringify({...request,connected:data?.connected===true});
+  if(key!==rightsKey||rightsReply&&Date.now()-rightsCheckedAt>60000){rightsKey=key;rightsReply=null;rightsPending=false;rightsSerial++;}
+  const options={homeIso:homeLocation?.countryIso,originIso:from?.countryIso,destinationIso:to?.countryIso,
+   reply:rightsReply,onRefresh:()=>{rightsKey='';updateRights();},routeBlockReason:group2Blocked?'Group 2 airport not admitted for commercial flights':null};
+  renderServiceTrafficRights(doc,$('route-rights-icons'),options);
+  const legend=$('route-rights-legend');
+  if(legend&&!legend.children.length){const p=doc.createElement('p');p.textContent='Select any passenger or cargo icon to see its meaning, licence scope and next action.';legend.append(p);}
+  if(!rightsReply&&!rightsPending&&data?.connected&&airlineId&&from?.key&&to?.key&&from.key!==to.key&&typeof data.scheduler?.routeRightsStatus==='function'){
+   const ticket=rightsSerial;rightsPending=true;
+   void data.scheduler.routeRightsStatus(request).then(result=>{
+    if(ticket!==rightsSerial||rightsKey!==key)return;
+    rightsReply=verifiedRouteRights(result,request);
+    if(rightsReply){rightsCheckedAt=Date.now();updateRights();}
+   }).catch(()=>{}).finally(()=>{if(ticket===rightsSerial)rightsPending=false;});
+  }
  };
  const showDetails=()=>{
   airportRules('origin',airportProfiles.from);
