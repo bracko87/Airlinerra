@@ -204,7 +204,7 @@ test('front-end refuses fabricated costs, unposted flights and wrong owner',()=>
    /Unverified|Incomplete|did not reconcile/);
  }
 });
-test('route financial UI mounted beside commercial plan and refreshed on fare save',async()=>{
+test('route financial UI stays independent of removed draft-only commercial panel',async()=>{
  const files=await Promise.all([
   readFile(new URL('../website/section9-route-details.mjs',import.meta.url),'utf8'),
   readFile(new URL('../website/section9-commercial-plan-editor.mjs',import.meta.url),'utf8'),
@@ -212,7 +212,7 @@ test('route financial UI mounted beside commercial plan and refreshed on fare sa
  ]);
  assert.match(files[0],/createSection9RouteFinancePanel/);
  assert.match(files[0],/financePanel\.open/);
- assert.match(files[0],/onSaved:\(\)=>financePanel\.refresh/);
+ assert.doesNotMatch(files[0],/createSection9CommercialPlanEditor|createSection9RotationReview/);
  assert.match(files[1],/if\(typeof onSaved==='function'\)/);
  assert.match(files[2],/row_number\(\) OVER/);
  assert.match(files[2],/FILTER\(WHERE sequence<=7\)/);
@@ -261,4 +261,19 @@ test('shared completed flight details include all itemized costs and income',asy
  assert.ok(lines.some(x=>x[0]==='Crew'));
  const server=await readFile(new URL('../server/flight-schedule-service.mjs',import.meta.url),'utf8');
  assert.match(server,/AS "financialDetails"/);
+});
+
+test('profitability calculator uses saved turnaround, grouped expenses and responsive layout',async()=>{
+ const [source,css,fleet]=await Promise.all([
+  readFile(new URL('../website/section9-route-finance-panel.mjs',import.meta.url),'utf8'),
+  readFile(new URL('../website/player-app.css',import.meta.url),'utf8'),
+  readFile(new URL('../website/airline-workspace.mjs',import.meta.url),'utf8')
+ ]);
+ assert.doesNotMatch(source,/Destination parking time \(minutes\)|Number\(park\.value\)/);
+ assert.match(source,/quote\(Number\(load\.value\),parking\(\)\)/);
+ for(const label of ['Flight information','Airport and navigation expenses','Passenger and cargo expenses','Fuel expenses','Estimated income','Estimated flight balance'])assert.ok(source.includes(label));
+ assert.match(css,/dialog\.route-profitability-dialog\{width:min\(1160px/);
+ assert.match(css,/\.dialog-action-row\{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:14px/);
+ assert.match(fleet,/el\(actions,'button','Open route details'/);
+ assert.match(fleet,/el\(actions,'button','Close'/);
 });
