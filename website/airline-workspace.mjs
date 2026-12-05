@@ -50,6 +50,10 @@ export function scheduledFlightTicketLabel(event,occurrences){
  if(!o||!Number.isInteger(o.bookedSeats)||!Number.isInteger(o.capacity)||o.bookedSeats<0||o.capacity<0||o.bookedSeats>o.capacity)return 'Unavailable';
  return o.bookedSeats+' / '+o.capacity;
 }
+export function compactAircraftEngineLabel(value){
+ if(typeof value!=='string'||!value.trim())return 'Not recorded';
+ return value.replace(/\s*\(\s*model\s+choices\b[^)]*\)\s*$/iu,'').trim()||'Not recorded';
+}
 export function aircraftStoragePanelState(aircraft,airlineId,overview){
  const owned=aircraft?.ownershipType==='owned';
  const verified=!!(owned&&airlineId&&overview?.status==='storage_overview_verified'&&
@@ -1366,7 +1370,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   try{
    cabinConfigurationManager=createCabinConfigurationManager({
     doc,host:configurationHost,factoryHost:$('factory-cabin-customizer'),
-    onDirectoryUpdate:()=>renderMroDirectory(),
+    onDirectoryUpdate:()=>{renderMroDirectory();const disclosure=$('fleet-maintenance-preview')?.querySelector('.fleet-maintenance-airport-disclosure');if(disclosure)renderMaintenanceAirportNetwork(disclosure,maintenanceLast?.maintenanceSites||[]);},
     onFactoryLayoutChange:()=>{
      const buy=$('market-acquire'),offer=currentFactoryOffer();
      if(buy)buy.disabled=!(marketIsOpen()&&newAircraftChoice.payment==='cash'&&
@@ -1821,18 +1825,23 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    }
    airportDisclosure.append(ul);
   }
+  renderMaintenanceAirportNetwork(airportDisclosure,sites);
+  host.append(airportDisclosure);
+ }
+ function renderMaintenanceAirportNetwork(airportDisclosure,sites){
+  const existing=airportDisclosure.querySelector('.fleet-maintenance-worldwide');if(existing)existing.remove();
   const network=cabinConfigurationManager?.getDirectory()||[];
   if(network.length){
-   const h=doc.createElement('h4');h.textContent='Worldwide maintenance network';airportDisclosure.append(h);
-   const p=doc.createElement('p');p.className='hint';p.textContent='Directory facilities are not automatically approved for this aircraft.';airportDisclosure.append(p);
+   const worldwide=doc.createElement('div');worldwide.className='fleet-maintenance-worldwide';airportDisclosure.append(worldwide);
+   const h=doc.createElement('h4');h.textContent='Worldwide maintenance network';worldwide.append(h);
+   const p=doc.createElement('p');p.className='hint';p.textContent='Directory facilities are not automatically approved for this aircraft.';worldwide.append(p);
    const ul=doc.createElement('ul');ul.className='fleet-maintenance-location-list fleet-maintenance-location-columns';
    const approved=new Set(sites.map(s=>s.airportKey+'|'+s.provider));
    for(const facility of network.filter(x=>!approved.has(x.airportKey+'|'+x.provider)).sort((a,b)=>String(a.airportName).localeCompare(String(b.airportName)))){
     const li=doc.createElement('li');li.textContent=facility.airportName+' ('+facility.airportCode+') · '+facility.provider+' — '+(facility.researchStatus==='provider_supported'?'Type approval required':'Research pending');ul.append(li);
    }
-   airportDisclosure.append(ul);
+   worldwide.append(ul);
   }
-  host.append(airportDisclosure);
  }
  async function verifiedRoutineClock(){
   const fetcher=doc.defaultView?.fetch?.bind(doc.defaultView)||globalThis.fetch;
@@ -2536,7 +2545,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const planningReady=planning?.status==='storage_destinations_verified'&&planning.airlineId===airlineId&&planning.aircraftId===aircraft?.id&&planning.purpose===(aircraft?.fleetStatus==='stored'?'storage_reactivation':'storage_inbound')&&planning.readOnly===true&&planning.actionsReleased===false&&Array.isArray(planning.airports);
    storagePreviewAvailable=!!(planningReady&&p.verified&&!overview?.pendingRequest&&(aircraft?.fleetStatus==='in_service'||aircraft?.fleetStatus==='stored'&&overview?.session)&&typeof client?.storageDestinations==='function'&&typeof client?.storageCostPreview==='function');
    const availability=$('fleet-action-availability');
-   if(availability)availability.textContent=overview?.pendingRequest?'A relocation is already pending.':storagePreviewAvailable?'Aircraft is available for relocation planning. Final booking requires server approval.':planning?.status==='active_routes_require_closure'?'Cancel all active routes assigned to this aircraft before storing, selling, scrapping or removing it from service.':planning?'Aircraft actions unavailable: '+String(planning.status||'availability unverified').replaceAll('_',' '):p.verified?'Checking aircraft availability…':'Aircraft availability could not be verified.';
+   if(availability)availability.textContent=aircraft?.ownershipType==='leased'?'Leased aircraft cannot be sold, scrapped or stored through the owner-only storage service. Lease termination is not released.':overview?.pendingRequest?'A relocation is already pending.':storagePreviewAvailable?(typeof client?.confirmStorageBooking==='function'?'Storage or reactivation available. Final booking requires server approval.':'Local preview: you can inspect a storage quote; final booking is available only in the operational game.'):planning?.status==='active_routes_require_closure'?'Cancel all active routes assigned to this aircraft before storing, selling, scrapping or removing it from service.':planning?'Aircraft actions unavailable: '+String(planning.status||'availability unverified').replaceAll('_',' '):p.verified?'Checking aircraft availability…':'Aircraft availability could not be verified.';
    const close=$('fleet-storage-close');if(close)close.onclick=closeStoragePlanning;
    const dialog=$('fleet-storage-dialog');if(dialog)dialog.onclose=()=>{++storagePlanVersion;storagePlanContext=null;};
    const search=$('fleet-storage-search-button');if(search)search.onclick=()=>void searchStorageDestinations();
@@ -2600,7 +2609,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    'fleet-detail-location':aircraft?fleetLocationLabel(aircraft):'—',
 
    'fleet-detail-fleet-added':fmtAircraftDate(aircraft?.fleetAddedAt),
-   'fleet-detail-engine':aircraft?.engineOption?.replace(/\s*\(\s*model\s+choices\s*[,;:\-–—]\s*not\s+installed[\s-]+engine\s+confirmation\s*\)\s*$/iu,'')||'Not recorded',
+   'fleet-detail-engine':compactAircraftEngineLabel(aircraft?.engineOption),
    'fleet-detail-production-years':aircraft?.modelProductionStartYear?
     String(aircraft.modelProductionStartYear)+'–'+(aircraft.modelProductionEndYear||'present'):'Not recorded',
    'fleet-detail-crew':fmtAircraftNumber(aircraft?.referenceCrewRequired),
