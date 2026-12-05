@@ -50,6 +50,33 @@ export function scheduledFlightTicketLabel(event,occurrences){
  if(!o||!Number.isInteger(o.bookedSeats)||!Number.isInteger(o.capacity)||o.bookedSeats<0||o.capacity<0||o.bookedSeats>o.capacity)return 'Unavailable';
  return o.bookedSeats+' / '+o.capacity;
 }
+export function nextScheduledMaintenanceLabel(checkCode,jobs,nowUtc=null){
+ const code=String(checkCode||'').toLowerCase();
+ const active=(Array.isArray(jobs)?jobs:[]).filter(j=>String(j?.checkCode||'').toLowerCase()===code&&['scheduled','in_progress','payment_required'].includes(j.status)&&Number.isFinite(Date.parse(j.gameStartUtc))).sort((a,b)=>Date.parse(a.gameStartUtc)-Date.parse(b.gameStartUtc))[0];
+ if(!active)return {label:code==='daily'?'Next day · 01:00':code==='weekly'?'Monday · 02:00':'Not scheduled',status:code==='daily'||code==='weekly'?'Default · not booked':''};
+ const stamp=formatPlayerDate(active.gameStartUtc,{timeZone:'Europe/Berlin',includeTime:true});
+ if(active.status!=='scheduled')return {label:stamp,status:active.status==='payment_required'?'Awaiting payment':'In progress'};
+ if(code==='weekly')return {label:new Intl.DateTimeFormat('en-GB',{weekday:'long',timeZone:'Europe/Berlin'}).format(new Date(active.gameStartUtc))+' · '+stamp.slice(-5),status:'Booked'};
+ if(code==='daily'){
+  const today=nowUtc?formatPlayerDate(nowUtc,{timeZone:'Europe/Berlin'}):null;
+  const tomorrow=nowUtc?formatPlayerDate(Date.parse(nowUtc)+86400000,{timeZone:'Europe/Berlin'}):null;
+  const date=stamp.slice(0,10);
+  return {label:date===today?'Today · '+stamp.slice(-5):date===tomorrow?'Next day · '+stamp.slice(-5):stamp,status:'Booked'};
+ }
+ return {label:stamp,status:'Booked'};
+}
+export function groupAircraftFlightFinancialLines(lines){
+ const incomeLabels=new Set(['Ticket income','Cargo income','Other income']);
+ const totals=new Set(['Airport and navigation total','Total operating cost','Total revenue','Balance']);
+ const income=[],expenses=[],other=[],summary=[];
+ for(const line of lines){
+  if(totals.has(line[0]))summary.push(line);
+  else if(incomeLabels.has(line[0]))income.push(line);
+  else if(['Crew','Maintenance','Lease / aircraft ownership','Other expenses'].includes(line[0]))other.push(line);
+  else expenses.push(line);
+ }
+ return [{title:'Direct operating expenses',lines:expenses},{title:'Other expenses',lines:other},{title:'Income',lines:income},{title:'Flight balance',lines:summary.sort((a,b)=>['Airport and navigation total','Total operating cost','Total revenue','Balance'].indexOf(a[0])-['Airport and navigation total','Total operating cost','Total revenue','Balance'].indexOf(b[0]))}].filter(g=>g.lines.length);
+}
 export function compactAircraftEngineLabel(value){
  if(typeof value!=='string'||!value.trim())return 'Not recorded';
  return value.replace(/\s*\(\s*model\s+choices\b[^)]*\)\s*$/iu,'').trim()||'Not recorded';
@@ -1732,7 +1759,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   const tableWrap=doc.createElement('div');tableWrap.className='fleet-maintenance-scroll';
   const table=doc.createElement('table');table.className='fleet-maintenance-table fleet-maintenance-cycle-table';
   const top=doc.createElement('thead'),header=doc.createElement('tr');
-  for(const label of ['Check','Required interval','Downtime','Last completed','Base cost']){
+  for(const label of ['Check','Required interval','Downtime','Last completed','Next scheduled','Base cost']){
    const th=doc.createElement('th');th.textContent=label;header.append(th);
   }
   top.append(header);table.append(top);
@@ -1755,13 +1782,17 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      (check.durationHours===1?'':'s');
    const last=check.lastCompletedUtc?
     formatPlayerDate(check.lastCompletedUtc):'Not recorded';
-   for(const [index,label] of [String(check.label||check.checkCode),interval,duration,last,usd(check.baseEstimateUsd)].entries()){
-    const td=doc.createElement('td');td.textContent=label;if(index===3)td.dataset.maintenanceCompleted=String(check.checkCode);tr.append(td);
+   for(const [index,label] of [String(check.label||check.checkCode),interval,duration,last,'Checking…',usd(check.baseEstimateUsd)].entries()){
+    const td=doc.createElement('td');td.textContent=label;
+    if(index===3)td.dataset.maintenanceCompleted=String(check.checkCode);
+    if(index===4)td.dataset.maintenanceNext=String(check.checkCode);
+    tr.append(td);
    }
    body.append(tr);
   }
   table.append(body);tableWrap.append(table);host.append(tableWrap);
   renderRoutineMaintenanceAppointments(host,aircraft);
+  void refreshMaintenanceNext(aircraft.id,host);
   const sites=Array.isArray(maintenanceLast.maintenanceSites)?maintenanceLast.maintenanceSites:[];
   const quotePanel=doc.createElement('div');quotePanel.className='fleet-maintenance-site-quote';
   const checkLabel=doc.createElement('label');checkLabel.textContent='Maintenance check';
@@ -1851,6 +1882,29 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   if(epoch===null)throw Error('Game time unavailable');
   return epoch;
  }
+ async function refreshMaintenanceNext(aircraftId,host=$('fleet-maintenance-preview')){
+  if(!host||!aircraftId)return;
+  const airlineId=data.airline?.id,scheduler=data.scheduler;
+  const cells=[...host.querySelectorAll('[data-maintenance-next]')];
+  const current=()=>selectedFleetAircraftId===aircraftId&&data.airline?.id===airlineId&&cells.every(cell=>cell.isConnected!==false);
+  const paint=(jobs,now,verified)=>{
+   if(!current())return;
+   for(const cell of cells){
+    const code=cell.dataset.maintenanceNext;
+    const label=nextScheduledMaintenanceLabel(code,jobs,now);
+    cell.replaceChildren();
+    const text=doc.createElement('span');text.textContent=verified||code==='daily'||code==='weekly'?label.label:'Unavailable';cell.append(text);
+    const status=doc.createElement('small');status.className='fleet-maintenance-next-status';status.textContent=verified?label.status:code==='daily'||code==='weekly'?'Default · booking unverified':'';
+    if(status.textContent)cell.append(status);
+   }
+  };
+  if(!data.connected||!airlineId||typeof scheduler?.maintenanceJobStatus!=='function'){paint([],null,false);return;}
+  try{
+   const result=await scheduler.maintenanceJobStatus({airlineId,aircraftInventoryId:aircraftId});
+   if(result?.status!=='game_maintenance_jobs'||result.flightActivated!==false||result.ledgerPosted!==false||!Array.isArray(result.jobs))throw Error('Unverified jobs');
+   paint(result.jobs,result.gameNowUtc,true);
+  }catch{paint([],null,false);}
+ }
  const routineSelections=new Map();
  function renderRoutineMaintenanceAppointments(host,aircraft){
   const root=doc.createElement('div');root.className='fleet-routine-maintenance';
@@ -1924,8 +1978,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
       feedback.textContent=reason[result?.status]||'Booking was not confirmed. No new appointment is shown.';return;
      }
      feedback.textContent='Maintenance appointment confirmed. Updating the aircraft timeline.';quote=null;confirm.hidden=true;
-     void loadGameMaintenanceJobs(aircraftId);void loadAirlineSchedule();void refreshMaintenanceCompleted(aircraftId);void refreshRoutineStatus();
-    }catch{if(valid())feedback.textContent='Booking confirmation could not be verified. Refresh the schedule before retrying.';}
+     void loadGameMaintenanceJobs(aircraftId);void loadAirlineSchedule();void refreshMaintenanceCompleted(aircraftId);void refreshRoutineStatus();void refreshMaintenanceNext(aircraftId);
+    }catch(error){if(valid())feedback.textContent=error?.message==='LOCAL_MAINTENANCE_BOOKINGS_DISABLED'?'Local booking is disabled. Start the preview with AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS=1 to allow real maintenance reservations.':'Booking confirmation could not be verified. Refresh the schedule before retrying.';}
     finally{if(valid()){review.disabled=false;time.disabled=false;day.disabled=false;confirm.disabled=true;}}
    });
   }
@@ -1945,7 +1999,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    }
   }catch{}finally{completedRefreshBusy=false;}
  }
- doc.defaultView?.setInterval?.(()=>{const view=doc.querySelector('[data-player-view="fleet-aircraft"]');if(view&&!view.hidden)void refreshMaintenanceCompleted(selectedFleetAircraftId);},60000);
+ doc.defaultView?.setInterval?.(()=>{const view=doc.querySelector('[data-player-view="fleet-aircraft"]');if(view&&!view.hidden){void refreshMaintenanceCompleted(selectedFleetAircraftId);void refreshMaintenanceNext(selectedFleetAircraftId);}},60000);
  let upcomingFlightVersion=0,upcomingFlightUpdated=0;
  const UPCOMING_BOOKING_REFRESH_MS=8*60*60*1000;
  doc.defaultView?.setInterval?.(()=>{const view=doc.querySelector('[data-player-view="fleet-aircraft"]');if(view&&!view.hidden&&selectedFleetAircraftId&&Date.now()-upcomingFlightUpdated>=UPCOMING_BOOKING_REFRESH_MS)void loadAircraftUpcomingFlights(selectedFleetAircraftId);},60000);
@@ -2040,21 +2094,25 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const header=el(el(table,'thead'),'tr');
    for(const label of ['Flight','From','To','Departure (UTC)','Arrival (UTC)','Airborne time','Passengers','Operating cost','Details'])el(header,'th',label);
    const body=el(table,'tbody'),financialRequests=new Map();
+   const modal=el(host,'dialog',null,'route-calculator-dialog fleet-flight-financial-dialog');modal.setAttribute('aria-label','Completed flight financial details');
    for(const flight of r.flights){
     if(typeof flight?.occurrenceId!=='string'||!Number.isInteger(flight.airborneMinutes)||flight.airborneMinutes<=0||!Number.isFinite(Date.parse(flight.departureUtc))||!Number.isFinite(Date.parse(flight.arrivalUtc)))throw Error('Unverified flight row');
     const row=el(body,'tr');
     const flightLabel=flight.flightNumber||flight.movementLabel||'Relocation';
     for(const value of [flightLabel,flight.fromCode,flight.toCode,stamp(flight.departureUtc),stamp(flight.arrivalUtc),duration(flight.airborneMinutes),flight.passengers??'—',money(flight.costUsd)])el(row,'td',value);
     const cell=el(row,'td');const more=el(cell,'button','View','fleet-history-open');
-    more.type='button';more.setAttribute('aria-expanded','false');
-    const detailRow=el(body,'tr',null,'fleet-history-detail');detailRow.hidden=true;
-    const details=el(detailRow,'td');details.colSpan=9;
-    el(details,'strong',flightLabel+' · '+flight.fromCode+' → '+flight.toCode+' · '+stamp(flight.departureUtc)+' UTC');
+    more.type='button';more.setAttribute('aria-haspopup','dialog');
+    const details=doc.createElement('div');details.className='fleet-flight-dialog-content';
+    el(details,'h3',flightLabel+' · '+flight.fromCode+' → '+flight.toCode);
+    el(details,'p',stamp(flight.departureUtc)+' UTC → '+stamp(flight.arrivalUtc)+' UTC','hint');
     el(details,'p','Actual flying time: '+duration(flight.airborneMinutes)+' · Passengers: '+(flight.passengers??'Not recorded')+' · Cargo: '+(flight.cargoTonnes??'Not recorded')+' t');
     const breakdown=el(details,'div',null,'fleet-flight-financial-breakdown');
     const renderBreakdown=(lines)=>{
      breakdown.replaceChildren();
-     for(const [label,value,cls] of lines){const line=el(breakdown,'div',null,'fleet-flight-financial-line');el(line,'span',label);el(line,'strong',value,cls);}
+     for(const group of groupAircraftFlightFinancialLines(lines)){
+      const section=el(breakdown,'section',null,'fleet-flight-financial-group');el(section,'h4',group.title);
+      for(const [label,value,cls] of group.lines){const line=el(section,'div',null,'fleet-flight-financial-line');el(line,'span',label);el(line,'strong',value,cls);if(label==='Balance')line.classList.add('fleet-flight-final-balance');}
+     }
     };
     const exactMoney=n=>n==null?'Not settled':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n));
     const fallback=()=>[
@@ -2083,7 +2141,9 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      const link=el(details,'button','Open route details','fleet-history-open');link.type='button';
      link.dataset.scheduleFlight=flight.flightNumber;
     }
-    more.addEventListener('click',()=>{detailRow.hidden=!detailRow.hidden;more.setAttribute('aria-expanded',String(!detailRow.hidden));more.textContent=detailRow.hidden?'View':'Close';if(!detailRow.hidden)void loadFull();});
+    const close=el(details,'button','Close','secondary route-calculator-compact');close.type='button';close.addEventListener('click',()=>modal.close());
+    more.addEventListener('click',()=>{if(modal.open)modal.close();modal.replaceChildren(details);modal.showModal();void loadFull();});
+    details.querySelector('[data-schedule-flight]')?.addEventListener('click',()=>{if(modal.open)modal.close();});
    }
    el(host,'p','Newest completed flights first. Operating costs reflect posted settlements; separate company expenses are excluded unless included in the flight settlement.','hint');
   }catch{if(current())unavailable();}
