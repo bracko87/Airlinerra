@@ -403,7 +403,7 @@ test('upcoming ticket labels use exact departure and arrival, not route-wide tot
  const source=await read('../website/airline-workspace.mjs');
  assert.match(source,/fleet-profile-facts-columns/);
  assert.match(source,/fleet-maintenance-cycle-table/);
- assert.match(source,/'Last completed','Base cost'/);
+ assert.match(source,/'Last completed','Next scheduled','Base cost'/);
  assert.match(source,/UPCOMING_BOOKING_REFRESH_MS=8\*60\*60\*1000/);
  assert.match(source,/Airborne time','Sold tickets','Details'/);
  assert.match(source,/physicalFlightId===flight.occurrenceId/);
@@ -443,4 +443,39 @@ test('aircraft movement tables align their shared columns and maintenance direct
  assert.match(source,/id="fleet-scrap-aircraft" disabled/);
  assert.match(source,/id="fleet-end-lease" disabled/);
  assert.match(source,/Transaction service not released/);
+});
+
+test('completed flight modal groups actual expenses before income and final balance',async()=>{
+ const {groupAircraftFlightFinancialLines,nextScheduledMaintenanceLabel}=await import('../website/airline-workspace.mjs');
+ const groups=groupAircraftFlightFinancialLines([['Ticket income','$3,160.00'],['Fuel','$1,347.45'],['Other expenses','$17.55'],['Total operating cost','$6,131.06'],['Total revenue','$3,160.00'],['Balance','-$2,971.06','route-balance-negative']]);
+ assert.deepEqual(groups.map(g=>g.title),['Direct operating expenses','Other expenses','Income','Flight balance']);
+ assert.deepEqual(groups.at(-1).lines.at(-1),['Balance','-$2,971.06','route-balance-negative']);
+ const jobs=[{checkCode:'daily',status:'scheduled',gameStartUtc:'2026-12-06T00:00:00Z'},{checkCode:'weekly',status:'scheduled',gameStartUtc:'2026-12-07T01:00:00Z'},{checkCode:'c',status:'scheduled',gameStartUtc:'2026-12-13T10:00:00Z'},{checkCode:'a',status:'cancelled',gameStartUtc:'2026-12-08T10:00:00Z'}];
+ assert.deepEqual(nextScheduledMaintenanceLabel('daily',jobs,'2026-12-05T19:00:00Z'),{label:'Next day · 01:00',status:'Booked'});
+ assert.deepEqual(nextScheduledMaintenanceLabel('weekly',jobs),{label:'Monday · 02:00',status:'Booked'});
+ assert.deepEqual(nextScheduledMaintenanceLabel('c',jobs),{label:'13.12.2026 11:00',status:'Booked'});
+ assert.deepEqual(nextScheduledMaintenanceLabel('a',jobs),{label:'Not scheduled',status:''});
+ assert.deepEqual(nextScheduledMaintenanceLabel('weekly',[]),{label:'Monday · 02:00',status:'Default · not booked'});
+ const source=await read('../website/airline-workspace.mjs');
+ assert.match(source,/fleet-flight-financial-dialog/);
+ assert.match(source,/modal\.showModal\(\)/);
+ assert.match(source,/refreshMaintenanceNext\(aircraftId\)/);
+});
+test('local routine booking is explicitly opt-in and limited to daily and weekly',async()=>{
+ const {allowedLocalOwnerRead,allowedLocalRoutineMaintenanceBooking,createLiveReadOnlyPreviewHandler}=await import('../website/dev-scripts/real-player-read-gateway.mjs');
+ const path='/api/v1/player/flight-schedule-drafts';
+ const payload={action:'maintenance-provider-book',airlineId:'11111111-1111-4111-8111-111111111111',aircraftInventoryId:'22222222-2222-4222-8222-222222222222',checkCode:'daily',airportKey:'OURAIRPORTS:123',providerKey:'OURAIRPORTS:123:standard',startUtc:'2026-12-06T00:00:00Z'};
+ assert.equal(allowedLocalOwnerRead(path,payload),false);
+ assert.equal(allowedLocalRoutineMaintenanceBooking(path,payload),true);
+ assert.equal(allowedLocalRoutineMaintenanceBooking(path,{...payload,checkCode:'c'}),false);
+ assert.equal(allowedLocalRoutineMaintenanceBooking(path,{...payload,startUtc:null}),false);
+ assert.equal(allowedLocalRoutineMaintenanceBooking(path,{...payload,extra:true}),false);
+ assert.equal(allowedLocalOwnerRead(path,{action:'maintenance-job-status',airlineId:payload.airlineId,aircraftInventoryId:payload.aircraftInventoryId}),true);
+ let forwarded=0;
+ const fetchImpl=async(url,options)=>{forwarded++;assert.deepEqual(JSON.parse(options.body),payload);return new Response(JSON.stringify({status:'scheduled',created:true}),{status:200,headers:{'content-type':'application/json'}});};
+ const request=()=>new Request('http://localhost:5188'+path,{method:'POST',headers:{origin:'http://localhost:5188',authorization:'Bearer test-token-abcdefghijklmnop','content-type':'application/json'},body:JSON.stringify(payload)});
+ const rejected=await createLiveReadOnlyPreviewHandler({fetchImpl})(request());
+ assert.equal(rejected.status,403);assert.equal((await rejected.json()).error,'LOCAL_MAINTENANCE_BOOKINGS_DISABLED');assert.equal(forwarded,0);
+ const accepted=await createLiveReadOnlyPreviewHandler({fetchImpl,allowRoutineMaintenanceBookings:true})(request());
+ assert.equal(accepted.status,200);assert.equal(forwarded,1);
 });

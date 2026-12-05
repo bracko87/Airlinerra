@@ -18,6 +18,11 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
    body:JSON.stringify(body),mode:'same-origin',credentials:'omit',
    cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'
   });
+  if(response.status===403&&body?.action==='maintenance-provider-book'){
+   const denial=await response.json().catch(()=>null);
+   if(denial?.error==='LOCAL_MAINTENANCE_BOOKINGS_DISABLED')throw Error('LOCAL_MAINTENANCE_BOOKINGS_DISABLED');
+   throw Error('LOCAL_MAINTENANCE_BOOKING_FORBIDDEN');
+  }
   if(response.status===409&&path===SCHEDULE_PATH){
    const error=await response.json().catch(()=>null);
    const reason=typeof error?.reason==='string'&&
@@ -69,6 +74,10 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
   aircraftReliability:({airlineId,aircraftInventoryId})=>read(SCHEDULE_PATH,{action:'aircraft-reliability',airlineId,aircraftInventoryId}),
   aircraftHistory:({airlineId,aircraftInventoryId})=>read(SCHEDULE_PATH,{action:'aircraft-history',airlineId,aircraftInventoryId}),
   maintenanceProviderQuotes:({airlineId,aircraftInventoryId,checkCode,airportKey=null})=>read(SCHEDULE_PATH,{action:'maintenance-provider-quotes',airlineId,aircraftInventoryId,checkCode,airportKey}),
+  maintenanceJobStatus:({airlineId,aircraftInventoryId})=>read(SCHEDULE_PATH,{action:'maintenance-job-status',airlineId,aircraftInventoryId}),
+  // Explicit manual confirmation; the local gateway forwards ONLY daily/weekly
+  // reservations when the developer has opted into actual live-game changes.
+  maintenanceProviderBook:({airlineId,aircraftInventoryId,checkCode,airportKey,providerKey,startUtc})=>read(SCHEDULE_PATH,{action:'maintenance-provider-book',airlineId,aircraftInventoryId,checkCode,airportKey,providerKey,startUtc}),
   operationalCreate:({airlineId,aircraftInventoryId,flightNumber,originAirportKey,
    destinationAirportKey,weeklySchedule,departureStand=null,arrivalStand='terminal',
    turnaroundMinutes,fares,service,launchDelayDays=0,

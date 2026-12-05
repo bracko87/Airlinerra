@@ -3372,3 +3372,13 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #workspace-fleet-aircraft .fleet-maintenance-location-columns li{margin:0;overflow-wrap:anywhere}
 @media(max-width:1000px){#workspace-fleet-aircraft .fleet-maintenance-location-columns{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){#workspace-fleet-aircraft .fleet-maintenance-location-columns{grid-template-columns:1fr}}
+
+/* Completed flight detail dialog: financial categories remain in reading order. */
+#player-main dialog.fleet-flight-financial-dialog{width:min(820px,calc(100% - 32px))}
+#player-main .fleet-flight-financial-dialog .fleet-flight-financial-breakdown{display:flex;flex-direction:column;gap:14px}
+#player-main .fleet-flight-financial-group{border:1px solid var(--line);border-radius:8px;padding:12px 14px;min-width:0}
+#player-main .fleet-flight-financial-group h4{margin:0 0 6px;font-size:13px}
+#player-main .fleet-flight-financial-group .fleet-flight-financial-line:last-child{border-bottom:0}
+#player-main .fleet-flight-final-balance{margin-top:5px;border-top:2px solid var(--line);font-size:15px;font-weight:700}
+#player-main .fleet-flight-dialog-content>h3{margin:0 0 5px}
+#player-main .fleet-maintenance-next-status{display:block;color:var(--muted);font-size:10px;margin-top:3px}
