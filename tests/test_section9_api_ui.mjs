@@ -118,3 +118,67 @@ test('Route Details shows actual connections last and no removed forecast or red
  assert.doesNotMatch(output,/TOO-SHORT|TOO-LONG/);
  assert.ok(host.children.at(-1).className.includes('route-connection-section'));
 });
+
+const rightsRequest={airlineId:A,originAirportKey:'OURAIRPORTS:2214',destinationAirportKey:'OURAIRPORTS:2212'};
+const rightsReply={...rightsRequest,status:'verified_route_rights_scope',readOnly:true,flightActivated:false,homeIso:'RS',originIso:'HR',destinationIso:'RS',passengerAllowed:true,passengerDecision:'L1_HOME_MARKET_ROUTE',licence:1,cargoLicenceAuthorized:false,cargoDecision:'CARGO_SERVICE_NOT_APPROVED',competingAirlines:0,competingRoutes:0};
+test('current direct traffic rights query is owner-scoped and rejects browser decisions',async()=>{
+ const payload={...rightsRequest,action:'route-rights-status'};
+ assert.equal(validateFlightSchedulePayload(payload),true);
+ assert.equal(validateFlightSchedulePayload({...payload,passengerAllowed:true}),false);
+ assert.equal(validateFlightSchedulePayload({...payload,destinationAirportKey:payload.originAirportKey}),false);
+ const handler=api(async(sql,args)=>{
+  if(sql===SCHEDULE_SQL.owner){assert.deepEqual(args,[A,U]);return {rowCount:1,rows:[{id:A}]};}
+  assert.equal(sql,SCHEDULE_SQL.routeRightsStatus);assert.deepEqual(args,[U,A,payload.originAirportKey,payload.destinationAirportKey]);
+  return {rowCount:1,rows:[{result:rightsReply}]};
+ });
+ const response=await handler(request(payload));assert.equal(response.status,200);assert.deepEqual(await response.json(),rightsReply);
+ const denied=await api(async()=>({rowCount:0,rows:[]}))(request(payload));assert.equal(denied.status,403);
+ assert.match(SCHEDULE_SQL.routeRightsStatus,/section9_game_route_licence_scope_v1/);
+ assert.match(SCHEDULE_SQL.routeRightsStatus,/licence3_cargo_flight_scope_v1/);
+ assert.match(SCHEDULE_SQL.routeRightsStatus,/s\.id/);
+});
+test('passenger and cargo direct rights remain distinct, advanced rights never auto-granted',async()=>{
+ const {verifiedRouteRights,serviceTrafficDecisions,trafficRightDisplayState,renderServiceTrafficRights}=await import('../website/route-traffic-rights.mjs');
+ assert.equal(verifiedRouteRights({...rightsReply,airlineId:S},rightsRequest),null);
+ assert.equal(verifiedRouteRights({...rightsReply,flightActivated:true},rightsRequest),null);
+ assert.deepEqual(serviceTrafficDecisions(rightsReply,'passenger'),[{number:4,sourceVerified:true,status:'granted'}]);
+ assert.deepEqual(serviceTrafficDecisions(rightsReply,'cargo'),[{number:4,sourceVerified:true,status:'denied'}]);
+ const pending={...rightsReply,passengerAllowed:false,passengerDecision:'L2_NEEDS_DIRECTED_ROUTE_QUOTA_CHECK'};
+ assert.equal(serviceTrafficDecisions(pending,'passenger')[0].status,'unverified');
+ for(const number of [1,2,5,6,8])assert.equal(trafficRightDisplayState(number,{...rightsReply,verifiedDecisions:serviceTrafficDecisions(rightsReply,'passenger')}),'inapplicable');
+ const make=tag=>({...element(tag),attributes:{},setAttribute(name,value){this.attributes[name]=value;},showModal(){this.open=true;},close(){this.open=false;}});
+ const host=make('div');renderServiceTrafficRights({createElement:make},host,{reply:rightsReply});
+ const passenger=host.children[0].children[1].children,cargo=host.children[1].children[1].children;
+ assert.equal(passenger.length,9);assert.equal(cargo.length,9);
+ assert.equal(passenger[3].attributes['data-right-status'],'approved');
+ assert.equal(cargo[3].attributes['data-right-status'],'denied');
+ passenger[3].listeners.click();const dialog=host.children.find(n=>n.tag==='dialog');assert.equal(dialog.open,true);assert.match(textOf(dialog),/L1 HOME MARKET ROUTE/);
+});
+test('next-flight maintenance uses server-selected occurrences and owner scope',async()=>{
+ const payload={action:'route-maintenance-readiness',airlineId:A,scheduleId:S};
+ assert.equal(validateFlightSchedulePayload(payload),true);
+ assert.equal(validateFlightSchedulePayload({...payload,departureUtc:'2026-12-09T12:00:00Z'}),false);
+ const result={status:'route_maintenance_readiness',readOnly:true,flightActivated:false,scheduleId:S,today:{readOnly:true},flightWindow:{readOnly:true,flightActivated:false,dispatchApproved:false}};
+ const response=await api(async(sql,args)=>{
+  if(sql===SCHEDULE_SQL.owner)return {rowCount:1,rows:[{id:A}]};
+  assert.equal(sql,SCHEDULE_SQL.routeMaintenanceReadiness);assert.deepEqual(args,[U,A,S]);return {rowCount:1,rows:[{result}]};
+ })(request(payload));assert.equal(response.status,200);
+ assert.match(SCHEDULE_SQL.routeMaintenanceReadiness,/section9_owned_game_maintenance_flight_window_v1/);
+ assert.match(SCHEDULE_SQL.routeMaintenanceReadiness,/section9_owned_game_maintenance_due_v1/);
+ assert.match(SCHEDULE_SQL.routeMaintenanceReadiness,/o\.booking_status='open'/);
+});
+test('commercial next departure and calendar conflicts use exact verified occurrence',async()=>{
+ const {nextCommercialOccurrence,aircraftCalendarReadiness,estimateBreakEvenLoad}=await import('../website/section9-route-details.mjs');
+ const flight={departureUtc:'2026-12-09T12:00:00Z',arrivalUtc:'2026-12-09T13:04:00Z',bookedSeats:18,capacity:125,bookingStatus:'open',reservedTicketRevenueUsd:1422};
+ const window={status:'operating_booking_window',readOnly:true,scheduleId:S,occurrences:[{...flight,bookingStatus:'closed'},flight]};
+ assert.equal(nextCommercialOccurrence(window,S),flight);
+ assert.equal(nextCommercialOccurrence({...window,scheduleId:A},S),null);
+ const event={aircraftInventoryId:A,kind:'flight',label:'PA102',startUtc:flight.departureUtc,arrivalUtc:flight.arrivalUtc,endUtc:'2026-12-09T13:54:00Z',turnaroundMinutes:50,status:'open'};
+ const conflict={aircraftInventoryId:A,kind:'maintenance',startUtc:'2026-12-09T13:30:00Z',endUtc:'2026-12-09T14:30:00Z',status:'scheduled'};
+ const calendar={status:'verified_aircraft_calendar',readOnly:true,fleet:[{id:A,fleetStatus:'in_service'}],events:[event,conflict,{...conflict,status:'cancelled'}]};
+ const ready=aircraftCalendarReadiness(calendar,A,{flightNumber:'PA102'},flight);
+ assert.equal(ready.match,event);assert.deepEqual(ready.conflicts,[conflict]);
+ assert.equal(aircraftCalendarReadiness(calendar,A,{flightNumber:'PA999'},flight).conflicts,null);
+ assert.equal(estimateBreakEvenLoad({estimatedDirectProfitUsd:-4000,passengerCapacity:125},{estimatedDirectProfitUsd:4000,passengerCapacity:125}),'≈ 50% (direct estimate)');
+ assert.equal(estimateBreakEvenLoad(null,{estimatedDirectProfitUsd:4000,passengerCapacity:125}),'Unavailable');
+});
