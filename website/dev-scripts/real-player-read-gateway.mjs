@@ -41,7 +41,7 @@ export function allowedLocalOwnerRead(pathname,payload){
    Object.keys(payload).every(x=>x==='action'||x==='airlineId');
  if(pathname===SCHEDULE_READ_PATH&&payload.action==='route-cancellation-preview')
   return validateFlightSchedulePayload(payload);
- if(pathname===SCHEDULE_READ_PATH&&['aircraft-reliability','aircraft-history','maintenance-provider-quotes'].includes(payload.action))
+ if(pathname===SCHEDULE_READ_PATH&&['aircraft-reliability','aircraft-history','maintenance-provider-quotes','maintenance-job-status'].includes(payload.action))
   return validateFlightSchedulePayload(payload);
  // New and used marketplace discovery and individual aircraft details are read-only.
  // The deployed Edge service independently validates airline ownership and the
@@ -123,7 +123,10 @@ export function validConnectionUrl(value){
 }
 // Opt-in localhost-only proxy to authenticated Edge readers and planning drafts.
 // No DB password, fake catalog, payment or operational activation.
-export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch}={}){
+export function allowedLocalRoutineMaintenanceBooking(pathname,payload){
+ return pathname===SCHEDULE_READ_PATH&&payload?.action==='maintenance-provider-book'&&['daily','weekly'].includes(payload.checkCode)&&typeof payload.startUtc==='string'&&validateFlightSchedulePayload(payload);
+}
+export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false}={}){
  const allowed=new Set([
   '/api/v1/player/overview',
   '/api/v1/player/airports',
@@ -169,9 +172,11 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch}={}
    AIRPORT_OFFICE_API_PATH].includes(url.pathname)){
    let payload;
    try{payload=JSON.parse(body);}catch{return error(400,'Invalid JSON body')}
-   if(!(url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
+   const routineBooking=allowedLocalRoutineMaintenanceBooking(url.pathname,payload);
+   if(routineBooking&&!allowRoutineMaintenanceBookings)return error(403,'LOCAL_MAINTENANCE_BOOKINGS_DISABLED');
+   if(!(routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
      url.pathname===AIRPORT_OFFICE_API_PATH?validLocalAirportOfficeRequest(payload):
-     allowedLocalOwnerRead(url.pathname,payload)))
+     allowedLocalOwnerRead(url.pathname,payload))))
     return error(403,'Local preview only allows verified reads and pre-operational planning drafts');
    body=JSON.stringify(payload);
   }
@@ -208,7 +213,7 @@ export async function makeRealLocalPlayerHandler({
  // Read-only Edge proxy is the default, including ordinary npm run preview.
  // Database mode is opt-in and never selected merely because credentials exist.
  if(env.AIRLINERRA_LOCAL_USE_DATABASE!=='1')
-  return createLiveReadOnlyPreviewHandler({fetchImpl});
+  return createLiveReadOnlyPreviewHandler({fetchImpl,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1'});
  const url=env.AIRLINERRA_LOCAL_DATABASE_URL;
  if(!validConnectionUrl(url))return async()=>new Response(JSON.stringify({
   error:'Authenticated game-data service needs private PostgreSQL configuration.'
