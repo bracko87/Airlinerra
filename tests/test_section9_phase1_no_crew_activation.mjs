@@ -71,5 +71,6 @@ test('legacy schedule readiness reports missing operations without naming crew a
  assert.match(source,/does not activate any flight/);
  const route=await readFile(new URL('../website/route-planner.mjs',import.meta.url),'utf8');
  assert.doesNotMatch(route,/\['Flight and cabin crew',null/);
- assert.match(route,/Crew is excluded from Phase 1 calculations/);
+ assert.match(route,/crew and additional cabin\/cargo services are excluded/);
+ assert.match(route,/Economy-only Phase 1 forecast/);
 });
