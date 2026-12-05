@@ -67,7 +67,7 @@ export function allowedLocalOwnerRead(pathname,payload){
  // remain forbidden through localhost.
  // Owner-checked, read-only route details: no activation, sales or ledger writes.
  if(pathname===SCHEDULE_READ_PATH&&['fee-preview','operational-bookings','booking-window-preview',
-  'demand-preview','route-connections','route-rights-status','route-financials','route-forecast','commissioning-status'].includes(payload.action))
+  'demand-preview','route-connections','route-rights-status','route-maintenance-readiness','route-financials','route-forecast'].includes(payload.action))
   return validateFlightSchedulePayload(payload);
  if(pathname===SCHEDULE_READ_PATH&&
     ['plan-save','operational-create'].includes(payload.action))
