@@ -140,11 +140,13 @@ test('route fuel uses owner airport price estimate but hides raw internal model 
  const code=await read('website/route-planner.mjs');
  assert.match(code,/previewAirportFuelPrice\(originProfile,\{fuelFamily:aircraft.fuelFamily\}\)/);
  assert.match(code,/priceUsdPerKg:price\.usdPerKg/);
- assert.match(code,/NOT the complete flight cost/);
+ assert.match(code,/Total direct operating costs/);
+ assert.match(code,/Maintenance and aircraft ownership are separate company expenses/);
  assert.match(code,/originAirportCategory:originProfile/);
  assert.doesNotMatch(code,/fuelPeerModel\?\s*\(/);
- assert.match(code,/Crew is excluded from Phase 1 calculations/);
- assert.match(code,/Airport fees use the verified game/);
+ assert.match(code,/crew and additional cabin\/cargo services are excluded/);
+ assert.match(code,/q\.feeLinesUsd\[key\]/);
+ assert.match(code,/q\.readOnly!==true\|\|q\.ledgerPosted!==false/);
 });
 
 test('unverified engine and piston AVGAS never receive a kerosene game price',()=>{
@@ -180,7 +182,7 @@ test('model family evidence never means installed engine, certified fuel or game
  assert.match(migration,/b\.fuel_financial_settlement_approved/);
  assert.match(migration,/revoke all on airlinerra_game\.aircraft_fuel_family_reference_v2/);
  const profile=await read('website/airline-workspace.mjs');
- assert.match(profile,/Turbine\/kerosene — model-level game assumption/);
+ assert.match(profile,/'fleet-detail-fuel-type':aircraft\?\.fuelFamily==='TURBINE_KEROSENE_ASSUMED'\?\s*'Turbine\/kerosene':\s*'Fuel data unavailable'/);
  assert.doesNotMatch(profile,/Aviation gasoline \(piston model/);
 });
 
@@ -199,7 +201,7 @@ test('all catalog aircraft use a single turbine/kerosene GAME fuel family withou
  assert.match(query,/aircraft_game_fuel_family_v1 fueltype/);
  assert.match(query,/historicalModelFuelFamily/);
  const profile=await read('website/airline-workspace.mjs');
- assert.match(profile,/Turbine\/kerosene — model-level game assumption/);
+ assert.match(profile,/'fleet-detail-fuel-type':aircraft\?\.fuelFamily==='TURBINE_KEROSENE_ASSUMED'\?\s*'Turbine\/kerosene':\s*'Fuel data unavailable'/);
 });
 test('all GAME aircraft can use the single kerosene tier pricing model, historical source remains separate',()=>{
  for(const category of ['Local','Regional','Medium','Large','Major Hub','Mega Hub']){
