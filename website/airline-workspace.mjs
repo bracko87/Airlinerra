@@ -964,11 +964,9 @@ const pages=Object.freeze({
     '<p class="hint">The public page will use actual game data. Manager hometown, email and other personal account information remain private.</p>',
     'FUTURE FEATURE'),
   'fleet':()=>card('Fleet inventory',"<div class=\"workspace-kpis fleet-summary-kpis\">\n<div><span>Owned aircraft</span><strong id=\"fleet-owned-count\">—</strong></div>\n<div><span>Leased aircraft</span><strong id=\"fleet-leased-count\">—</strong></div>\n<div><span>Fleet status</span><strong id=\"fleet-real-status\">Not loaded</strong></div></div>\n<div id=\"crew-fleet-alert\" class=\"hint\" role=\"status\" aria-live=\"polite\"></div><div class=\"workspace-actions\"><button type=\"button\" class=\"secondary\" data-workspace-go=\"staff\">Crew recruitment settings</button></div>\n<div class=\"fleet-table-scroll\">\n<div class=\"fleet-inventory-table\" role=\"table\" aria-label=\"Owned and leased aircraft\">\n<div class=\"fleet-inventory-row fleet-inventory-head\" role=\"row\"><span role=\"columnheader\">Aircraft / registration</span><span role=\"columnheader\">Passenger seats</span><span role=\"columnheader\">Configuration</span><span role=\"columnheader\">Cargo</span><span role=\"columnheader\">Current location</span><span role=\"columnheader\">Status</span><span role=\"columnheader\">View</span></div>\n<div id=\"fleet-owned-aircraft\" class=\"fleet-inventory-body\" role=\"rowgroup\" aria-live=\"polite\">Loading verified fleet...</div>\n</div></div><p id=\"fleet-delivery-feedback\" class=\"hint\" role=\"status\" aria-live=\"polite\"></p>\n<div class=\"fleet-toolbar\"><button type=\"button\" class=\"secondary\" data-workspace-go=\"aircraft-market\">View market offers</button><button type=\"button\" class=\"secondary\" data-workspace-go=\"maintenance\">Maintenance planning</button></div>",'AIRCRAFT FLEET'),
- 'fleet-aircraft':()=>card('Aircraft details',`<div class="fleet-detail-back"><button type="button" class="route-text-action" data-workspace-go="fleet">← Back to my fleet</button></div>
+ 'fleet-aircraft':()=>card('Aircraft details',`<div class="fleet-profile-heading"><div class="fleet-detail-back"><button type="button" class="route-text-action" data-workspace-go="fleet">← Back to my fleet</button></div><div class="fleet-profile-title"><h3 id="fleet-detail-name">Select an aircraft</h3><p id="fleet-detail-subtitle" class="hint"></p></div></div>
 <div class="fleet-aircraft-profile-top">
   <div class="fleet-aircraft-identity-panel">
-    <h3 id="fleet-detail-name">Select an aircraft</h3>
-    <p id="fleet-detail-subtitle" class="hint"></p>
     <section class="fleet-detail-section"><h4>Registration and status</h4><div class="fleet-detail-grid"><div class="fleet-detail-row"><span>Aircraft registration</span><strong id="fleet-detail-registration">—</strong></div>
 <div class="fleet-detail-row"><span>Ownership</span><strong id="fleet-detail-ownership">—</strong></div>
 <div class="fleet-detail-row"><span>Configuration</span><div class="fleet-configuration-value"><strong id="fleet-detail-configuration">—</strong><button id="fleet-configuration-change" type="button" class="secondary fleet-configuration-change-button" disabled>Change configuration</button><button id="fleet-view-cabin" type="button" class="secondary fleet-configuration-change-button" disabled>View cabin</button></div></div>
@@ -985,6 +983,16 @@ const pages=Object.freeze({
       <p id="fleet-detail-feedback" class="hint" role="status" aria-live="polite"></p>
     </div>
   </div>
+<section id="fleet-operational-reliability" class="fleet-maintenance-preview" aria-label="Aircraft operational reliability">
+ <h4>Operational reliability</h4>
+ <div class="fleet-detail-grid">
+  <div class="fleet-detail-row"><span>Aircraft condition</span><strong id="fleet-reliability-condition">—</strong></div>
+  <div class="fleet-detail-row"><span>Actual utilization (last 24h)</span><strong id="fleet-reliability-utilization">—</strong></div>
+  <div class="fleet-detail-row"><span>Operational reliability</span><strong id="fleet-reliability-rating">—</strong></div>
+  <div class="fleet-detail-row"><span>Estimated technical-delay risk</span><strong id="fleet-reliability-risk">—</strong></div>
+ </div>
+ <p id="fleet-reliability-notice" class="hint" role="status" aria-live="polite"></p>
+</section>
 
 </div>
 <dialog id="fleet-configuration-dialog" class="fleet-configuration-dialog" aria-labelledby="fleet-configuration-dialog-heading">
@@ -1056,18 +1064,8 @@ const pages=Object.freeze({
 <div class="fleet-detail-row"><span>Aircraft height</span><strong id="fleet-detail-height">—</strong></div>
 <div class="fleet-detail-row"><span>Takeoff runway (reference)</span><strong id="fleet-detail-takeoff-runway">—</strong></div>
 <div class="fleet-detail-row"><span>Landing runway (reference)</span><strong id="fleet-detail-landing-runway">—</strong></div>
-<div class="fleet-detail-row"><span>Technical evidence status</span><strong id="fleet-detail-tech-evidence">—</strong></div></div></section></div></div>
-<p class="hint fleet-detail-disclaimer">Individual aircraft condition, build year, lifecycle and price stay “Not recorded” until verified values are available. Model specifications are reference data, not proof of an individual installed configuration. No invented age, valuation, flight hours or maintenance dates are displayed.</p>
-<section id="fleet-operational-reliability" class="fleet-maintenance-preview" aria-label="Aircraft operational reliability">
- <h3>Operational reliability</h3>
- <div class="fleet-detail-grid">
-  <div class="fleet-detail-row"><span>Aircraft condition</span><strong id="fleet-reliability-condition">—</strong></div>
-  <div class="fleet-detail-row"><span>Actual utilization (last 24h)</span><strong id="fleet-reliability-utilization">—</strong></div>
-  <div class="fleet-detail-row"><span>Operational reliability</span><strong id="fleet-reliability-rating">—</strong></div>
-  <div class="fleet-detail-row"><span>Estimated technical-delay risk</span><strong id="fleet-reliability-risk">—</strong></div>
- </div>
- <p id="fleet-reliability-notice" class="hint" role="status" aria-live="polite"></p>
-</section>
+</div></section></div></div>
+
 <section id="fleet-next-flights" class="fleet-maintenance-preview" aria-label="Next 10 scheduled flights"><h3>Next 10 scheduled flights</h3><div id="fleet-next-flights-content" aria-live="polite">Loading verified flight schedule…</div></section>
 <section id="fleet-flight-history" class="fleet-maintenance-preview" aria-label="Last 10 flights"><h3>Last 10 flights</h3><div id="fleet-flight-history-content" aria-live="polite">Loading verified flight history…</div></section>
 <section id="fleet-maintenance-preview" class="fleet-maintenance-preview" aria-label="Aircraft maintenance cycle" aria-live="polite">Maintenance information loads when you open this aircraft.</section>
@@ -1843,6 +1841,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   const note=doc.createElement('p');note.className='hint';note.textContent='Choose the next appointment in Berlin game time. A confirmed booking appears in the aircraft timeline. Recurring time-based scheduling is not yet available.';root.append(note);
   const airlineId=data.airline?.id,aircraftId=aircraft.id,scheduler=data.scheduler;
   const valid=()=>selectedFleetAircraftId===aircraftId&&data.airline?.id===airlineId&&root.isConnected!==false;
+  const columns=doc.createElement('div');columns.className='fleet-routine-columns';root.append(columns);
   for(const code of ['daily','weekly']){
    const key=aircraftId+':'+code,previous=routineSelections.get(key);
    const row=doc.createElement('div');row.className='fleet-routine-check';
@@ -1852,7 +1851,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const review=doc.createElement('button');review.type='button';review.className='secondary aircraft-market-compact-button';review.textContent='Review booking';
    const confirm=doc.createElement('button');confirm.type='button';confirm.className='primary aircraft-market-compact-button';confirm.textContent='Confirm booking';confirm.hidden=true;
    const feedback=doc.createElement('p');feedback.className='hint';feedback.setAttribute('role','status');
-   row.append(label,time,day,review,confirm,feedback);root.append(row);
+   row.append(label,time,day,review,confirm,feedback);columns.append(row);
    let quote=null,generation=0;
    const invalidate=()=>{generation++;quote=null;confirm.hidden=true;confirm.disabled=true;feedback.textContent='';routineSelections.set(key,{time:time.value,date:day.value});};
    time.addEventListener('change',invalidate);day.addEventListener('change',invalidate);
@@ -2589,14 +2588,14 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    'fleet-detail-family':aircraft?.family||'Not recorded',
    'fleet-detail-registration':aircraft?.registration||'—',
    'fleet-detail-ownership':aircraft?prettyFleetText(aircraft.ownershipType):'—',
-   'fleet-detail-seats':aircraft?fleetSeatLabel(aircraft):'—',
+   'fleet-detail-seats':aircraft?fleetSeatLabel(aircraft).replace(/ ref\.$/,''):'—',
    'fleet-detail-configuration':aircraft?fleetConfigurationLabel(aircraft):'—',
    'fleet-detail-cabin-condition':aircraft?.cabinConditionPct!=null&&Number.isFinite(Number(aircraft.cabinConditionPct))?Number(aircraft.cabinConditionPct).toFixed(2)+'%':'Not available',
    'fleet-detail-cargo':aircraft?fleetCargoLabel(aircraft):'—',
    'fleet-detail-location':aircraft?fleetLocationLabel(aircraft):'—',
 
    'fleet-detail-fleet-added':fmtAircraftDate(aircraft?.fleetAddedAt),
-   'fleet-detail-engine':aircraft?.engineOption||'Not recorded',
+   'fleet-detail-engine':aircraft?.engineOption?.replace(/\s*\(model choices; not installed engine confirmation\)\s*$/i,'')||'Not recorded',
    'fleet-detail-production-years':aircraft?.modelProductionStartYear?
     String(aircraft.modelProductionStartYear)+'–'+(aircraft.modelProductionEndYear||'present'):'Not recorded',
    'fleet-detail-crew':fmtAircraftNumber(aircraft?.referenceCrewRequired),
@@ -2611,7 +2610,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      'Existing provisional aircraft model estimate':
      'Not available',
    'fleet-detail-fuel-type':aircraft?.fuelFamily==='TURBINE_KEROSENE_ASSUMED'?
-    'Turbine/kerosene — model-level game assumption':
+    'Turbine/kerosene':
     'Fuel data unavailable',
    'fleet-detail-range':fmtAircraftNumber(aircraft?.rangeKm,' km'),
    'fleet-detail-mtow':fmtAircraftNumber(aircraft?.mtowKg,' kg'),
@@ -2621,7 +2620,6 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    'fleet-detail-height':fmtAircraftNumber(aircraft?.heightM,' m'),
    'fleet-detail-takeoff-runway':fmtAircraftNumber(aircraft?.takeoffRunwayM,' m'),
    'fleet-detail-landing-runway':fmtAircraftNumber(aircraft?.landingRunwayM,' m'),
-   'fleet-detail-tech-evidence':aircraft?.technicalReviewStatus?prettyFleetText(aircraft.technicalReviewStatus):'Not recorded',
    'fleet-detail-acquisition-type':aircraft?.acquisitionType?prettyFleetText(aircraft.acquisitionType):'Not recorded',
    'fleet-detail-acquisition-date':fmtAircraftDate(aircraft?.acquisitionDate),
    'fleet-detail-upfront':aircraft?.paidUpfrontUsd===null||aircraft?.paidUpfrontUsd===undefined?'Not recorded':usd(aircraft.paidUpfrontUsd),
