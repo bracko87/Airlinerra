@@ -166,7 +166,7 @@ export function createSection9RouteFinancePanel({doc,host,getServer}={}){
  panel.append(status,fixed,calculator);
  const historical=add(doc,'section','','route-detail-section route-actual-results');
  const dialog=add(doc,'dialog','','route-calculator-dialog route-profitability-dialog');
- dialog.setAttribute('aria-label','Flight profitability calculator');
+ dialog.setAttribute?.('aria-label','Flight profitability calculator');
  dialog.append(add(doc,'h3','Flight profitability calculator'),add(doc,'p','Estimate direct flight costs and revenue before departure. Crew, maintenance, ownership and extra service costs are excluded.','hint'));
  const controls=add(doc,'div','','route-finance-controls');
  const select=(label,choices,initial)=>{const container=add(doc,'label','','route-finance-control');container.append(add(doc,'span',label));const input=doc.createElement('select');for(const [v,t] of choices){const option=add(doc,'option',t);option.value=String(v);input.append(option);}input.value=String(initial);container.append(input);controls.append(container);return input;};
