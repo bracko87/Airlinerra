@@ -3397,3 +3397,16 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #player-main [data-player-view] > .page-head .airport-profile-navline > .eyebrow{display:none}
 #player-main [data-player-view] > .page-head > div:not(:has(button:not([hidden]),a[href],input:not([type="hidden"]):not([hidden]),select:not([hidden]),textarea:not([hidden]))){display:none}
 #player-main [data-player-view="overview"] > .page-head > [data-go-view="onboarding"]{margin-left:auto}
+
+/* Route Details typography follows the Route Economics section. */
+#workspace-route-details .operations-route-detail-content .route-detail-section{font-family:inherit;font-size:12px}
+#workspace-route-details .operations-route-detail-content .route-detail-section>.panel-kicker{font-family:inherit;font-size:11px;font-weight:700;letter-spacing:.1em}
+#workspace-route-details .operations-route-detail-content .route-detail-section h4{font-family:inherit;font-size:16px;font-weight:700;margin:5px 0 14px}
+#workspace-route-details .operations-route-detail-content .route-detail-section :is(.detail-row,.route-finance-line){font-family:inherit;font-size:12px;padding:7px 0;gap:14px;line-height:1.55}
+#workspace-route-details .operations-route-detail-content .route-detail-section :is(.detail-row,.route-finance-line)>strong{font-weight:600;font-size:inherit}
+#workspace-route-details .operations-route-detail-content .route-detail-section .hint{font-family:inherit;font-size:12px;line-height:1.5}
+#workspace-route-details .route-connection-direction{border-top:1px solid var(--line);margin-top:16px;padding-top:15px}
+#workspace-route-details .route-connection-direction .route-data-table{font-size:12px}
+#workspace-route-details .route-connection-direction .route-data-table-wrap{margin-bottom:5px}
+#workspace-fleet-aircraft .fleet-major-check-actions{align-items:flex-end;gap:10px;margin:6px 0}
+#workspace-fleet-aircraft .fleet-major-check-actions>label{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
