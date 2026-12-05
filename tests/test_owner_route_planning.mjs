@@ -145,9 +145,11 @@ test('route detail uses geographic map and organised operational and finance sec
  assert.match(details,/renderRouteMap\(mapRoot,from,to,\{doc\}\)/);
  assert.match(details,/route-details-top/);
  assert.match(details,/FLIGHT SCHEDULE/);
- assert.match(details,/PASSENGER & CARGO MARKET/);
+ assert.match(details,/CONNECTING FLIGHTS/);
+ assert.doesNotMatch(details,/PASSENGER & CARGO MARKET/);
  assert.match(details,/route-finance-sections/);
- assert.match(details,/TICKETS & SERVICES/);
+ assert.doesNotMatch(details,/TICKETS & SERVICES/);
+ assert.ok(details.indexOf('host.append(rotationHost)')<details.indexOf('host.append(marketPanel)'));
  assert.match(details,/No flight path is approved/);
  assert.match(details,/last seven settled flights/i);
  assert.match(operations,/async function loadRemotePlans\(/);
