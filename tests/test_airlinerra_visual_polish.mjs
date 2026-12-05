@@ -25,7 +25,7 @@ test('company newsletter is exactly date - headline, then at most two-line descr
  const heading=story.children[0];
  const [date,separator,title]=heading.children;
  assert.equal(date.tag,'time');
- assert.equal(date.textContent,'29 Oct 2026');
+ assert.equal(date.textContent,'29.10.2026');
  assert.equal(separator.textContent,' - ');
  assert.equal(title.textContent,'Panonian registered on Horizon');
  const description=story.children[1];
@@ -55,7 +55,7 @@ test('new operations menu begins with hub review and continues to routes',async(
  const section=html.slice(html.indexOf('data-nav-group="operations"'),
   html.indexOf('data-nav-group="fleet"'));
  assert.deepEqual([...section.matchAll(/data-view-link="([^"]+)"/g)].map(m=>m[1]),
-  ['hubs','route-list','routes','schedule','service','cabin-configurations','licenses']);
+  ['hubs','route-list','routes','schedule','service','cabin-configurations','interline','licenses']);
  assert.doesNotMatch(section,/data-view-link="airline"/);
 });
 test('consistent medium-weight compact design across app, public, account and legal pages',async()=>{
