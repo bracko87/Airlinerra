@@ -1838,10 +1838,23 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
  function renderRoutineMaintenanceAppointments(host,aircraft){
   const root=doc.createElement('div');root.className='fleet-routine-maintenance';
   const heading=doc.createElement('h4');heading.textContent='Schedule daily and weekly checks';root.append(heading);
-  const note=doc.createElement('p');note.className='hint';note.textContent='Choose the next appointment in Berlin game time. A confirmed booking appears in the aircraft timeline. Recurring time-based scheduling is not yet available.';root.append(note);
+  const note=doc.createElement('p');note.className='hint';note.textContent='Berlin game time. Confirmed bookings appear in Flight schedule. Default times are not reservations; recurring automatic booking is not yet supported.';root.append(note);
   const airlineId=data.airline?.id,aircraftId=aircraft.id,scheduler=data.scheduler;
   const valid=()=>selectedFleetAircraftId===aircraftId&&data.airline?.id===airlineId&&root.isConnected!==false;
   const columns=doc.createElement('div');columns.className='fleet-routine-columns';root.append(columns);
+  const indicators=new Map();
+  async function refreshRoutineStatus(){
+   if(!data.connected||!airlineId||typeof scheduler?.aircraftCalendar!=='function')return;
+   try{
+    const result=await scheduler.aircraftCalendar(airlineId);
+    if(!valid())return;
+    if(result?.status!=='verified_aircraft_calendar'||result.readOnly!==true||!Array.isArray(result.events))throw Error('Unverified calendar');
+    for(const [code,indicator] of indicators){
+     const booking=result.events.filter(e=>e.aircraftInventoryId===aircraftId&&e.kind==='maintenance'&&['scheduled','in_progress','payment_required','reserved'].includes(e.status)&&String(e.label||'').toLowerCase().startsWith(code+' check')).sort((a,b)=>Date.parse(a.startUtc)-Date.parse(b.startUtc))[0];
+     indicator.textContent=booking?prettyFleetText(booking.status)+' · '+formatPlayerDate(booking.startUtc,{timeZone:'Europe/Berlin',includeTime:true})+' Berlin':'Not booked in the current calendar';
+    }
+   }catch{if(valid())for(const indicator of indicators.values())indicator.textContent='Booking status unavailable';}
+  }
   for(const code of ['daily','weekly']){
    const key=aircraftId+':'+code,previous=routineSelections.get(key);
    const row=doc.createElement('div');row.className='fleet-routine-check';
@@ -1851,7 +1864,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const review=doc.createElement('button');review.type='button';review.className='secondary aircraft-market-compact-button';review.textContent='Review booking';
    const confirm=doc.createElement('button');confirm.type='button';confirm.className='primary aircraft-market-compact-button';confirm.textContent='Confirm booking';confirm.hidden=true;
    const feedback=doc.createElement('p');feedback.className='hint';feedback.setAttribute('role','status');
-   row.append(label,time,day,review,confirm,feedback);columns.append(row);
+   const indicator=doc.createElement('p');indicator.className='hint fleet-routine-status';indicator.textContent='Booking status unavailable';indicator.setAttribute('role','status');indicators.set(code,indicator);
+   row.append(label,time,day,review,confirm,indicator,feedback);columns.append(row);
    let quote=null,generation=0;
    const invalidate=()=>{generation++;quote=null;confirm.hidden=true;confirm.disabled=true;feedback.textContent='';routineSelections.set(key,{time:time.value,date:day.value});};
    time.addEventListener('change',invalidate);day.addEventListener('change',invalidate);
@@ -1893,12 +1907,12 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
       feedback.textContent=reason[result?.status]||'Booking was not confirmed. No new appointment is shown.';return;
      }
      feedback.textContent='Maintenance appointment confirmed. Updating the aircraft timeline.';quote=null;confirm.hidden=true;
-     void loadGameMaintenanceJobs(aircraftId);void loadAirlineSchedule();void refreshMaintenanceCompleted(aircraftId);
+     void loadGameMaintenanceJobs(aircraftId);void loadAirlineSchedule();void refreshMaintenanceCompleted(aircraftId);void refreshRoutineStatus();
     }catch{if(valid())feedback.textContent='Booking confirmation could not be verified. Refresh the schedule before retrying.';}
     finally{if(valid()){review.disabled=false;time.disabled=false;day.disabled=false;confirm.disabled=true;}}
    });
   }
-  host.append(root);
+  host.append(root);void refreshRoutineStatus();
  }
  let completedRefreshBusy=false;
  async function refreshMaintenanceCompleted(aircraftId){
