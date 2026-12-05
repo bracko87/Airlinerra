@@ -3410,3 +3410,19 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #workspace-route-details .route-connection-direction .route-data-table-wrap{margin-bottom:5px}
 #workspace-fleet-aircraft .fleet-major-check-actions{align-items:flex-end;gap:10px;margin:6px 0}
 #workspace-fleet-aircraft .fleet-major-check-actions>label{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* Consistent dialog actions and responsive profitability breakdown. */
+#player-main .dialog-action-row{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:14px;margin-top:18px}
+#player-main .dialog-action-row>*{flex:none}
+#player-main dialog.route-calculator-dialog :is(a,button)+:is(a,button){margin-inline-start:12px}
+#player-main dialog.route-calculator-dialog .dialog-action-row :is(a,button)+:is(a,button){margin-inline-start:0}
+#player-main dialog.route-profitability-dialog{width:min(1160px,calc(100% - 32px));max-width:calc(100% - 32px);max-height:calc(100% - 32px)}
+#player-main .route-profitability-content{display:grid;gap:16px}
+#player-main .route-profitability-metrics{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
+#player-main .route-profitability-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#player-main .route-profitability-column{display:flex;flex-direction:column;gap:14px;min-width:0}
+#player-main .route-profitability-group{padding:14px;border:1px solid var(--line);border-radius:8px;min-width:0}
+#player-main .route-profitability-group h4{font-size:14px;font-weight:700;margin:0 0 6px}
+#player-main .route-profitability-group .route-finance-line:last-child{border-bottom:0}
+#player-main .route-profitability-group .route-finance-line strong{white-space:nowrap}
+@media(max-width:700px){#player-main .route-profitability-grid,#player-main .route-profitability-metrics{grid-template-columns:1fr}#player-main dialog.route-profitability-dialog{padding:16px}}
