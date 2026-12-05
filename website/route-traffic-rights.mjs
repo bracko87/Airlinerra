@@ -96,10 +96,11 @@ export function serviceTrafficDecisions(reply,service){
  // Cargo licence scope and route scope are separate requirements. This
  // indicator is not an assertion that commercial cargo execution is released.
  const granted=reply.passengerAllowed===true&&(service==='passenger'||reply.cargoLicenceAuthorized===true);
- const denied=reply.passengerAllowed===false||(service==='cargo'&&reply.cargoLicenceAuthorized===false);
+ const pending=['L2_NEEDS_DIRECTED_ROUTE_QUOTA_CHECK','L2_TARGET_MARKET_SELECTION_REQUIRED_OR_UNAVAILABLE','AIRLINE_HOME_COUNTRY_UNVERIFIED','ORIGIN_NOT_IN_UNIFIED_CATALOGUE','DESTINATION_NOT_IN_UNIFIED_CATALOGUE','L2_MARKET_LEVEL_RULES_NOT_APPROVED','L2_ENFORCEMENT_NOT_RELEASED','L2_ISSUANCE_NOT_RELEASED'].includes(reply.passengerDecision);
+ const denied=(reply.passengerAllowed===false&&!pending)||(service==='cargo'&&reply.cargoLicenceAuthorized===false);
  return candidateTrafficFreedoms(reply).map(number=>({number,sourceVerified:true,status:granted?'granted':denied?'denied':'unverified'}));
 }
-export function renderServiceTrafficRights(doc,host,{homeIso,originIso,destinationIso,reply=null,routeBlockReason=null}={}){
+export function renderServiceTrafficRights(doc,host,{homeIso,originIso,destinationIso,reply=null,routeBlockReason=null,onRefresh=null}={}){
  if(!host)return;
  host.replaceChildren();
  const make=(tag,label,cls)=>{const e=doc.createElement(tag);e.textContent=label||'';if(cls)e.className=cls;return e};
@@ -136,4 +137,5 @@ export function renderServiceTrafficRights(doc,host,{homeIso,originIso,destinati
  }
  if(reply&&candidateTrafficFreedoms(context).length===0&&context.homeIso===context.originIso&&context.homeIso===context.destinationIso)host.append(make('p','Domestic route scope: '+(reply.passengerAllowed?'Passenger authorized':'Passenger not authorized')+' · Cargo licence: '+(reply.cargoLicenceAuthorized?'Authorized':'Not authorized'),'hint'));
  host.append(make('p','Green: verified licence scope · Red: missing or blocked · Orange: unverified · Grey: not applicable or requires further itinerary data.','hint'),dialog);
+ if(typeof onRefresh==='function'){const refresh=make('button','Refresh rights','secondary route-calculator-compact');refresh.type='button';refresh.addEventListener('click',onRefresh);host.append(refresh);}
 }
