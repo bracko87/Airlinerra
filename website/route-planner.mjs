@@ -128,7 +128,7 @@ const routeCheckDetails =
     '<div id="route-rights-legend"></div>'+
     '<p>No additional traffic-rights application or fee is required for Licence 1 passenger flights. Cargo requires the applicable separate licence.</p>'+
    '</div></details></div>'+
-  '<div id="route-rights-icons" aria-label="Passenger and cargo international aviation rights"></div></div>'+
+  '<div id="route-rights-icons" aria-label="Passenger and cargo — nine international aviation rights each"></div></div>'+
  '<div class="route-hidden-readouts" hidden aria-hidden="true">'+
   '<span id="route-status">Draft only</span>'+
   '<span id="route-weather-check"></span>'+
