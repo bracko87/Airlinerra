@@ -126,7 +126,7 @@ export function validConnectionUrl(value){
 export function allowedLocalRoutineMaintenanceBooking(pathname,payload){
  return pathname===SCHEDULE_READ_PATH&&payload?.action==='maintenance-provider-book'&&['daily','weekly'].includes(payload.checkCode)&&typeof payload.startUtc==='string'&&validateFlightSchedulePayload(payload);
 }
-export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false}={}){
+export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false}={}){
  const allowed=new Set([
   '/api/v1/player/overview',
   '/api/v1/player/airports',
@@ -173,8 +173,10 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
    let payload;
    try{payload=JSON.parse(body);}catch{return error(400,'Invalid JSON body')}
    const routineBooking=allowedLocalRoutineMaintenanceBooking(url.pathname,payload);
+   const privatePurchase=url.pathname===FLEET_READ_PATH&&payload?.action==='acquire-auto'&&payload.airlineId==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'&&validateFleetAcquisitionRequest(payload);
+   if(privatePurchase&&!allowPrivateFactoryPurchase)return error(403,'LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED');
    if(routineBooking&&!allowRoutineMaintenanceBookings)return error(403,'LOCAL_MAINTENANCE_BOOKINGS_DISABLED');
-   if(!(routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
+   if(!(privatePurchase&&allowPrivateFactoryPurchase||routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
      url.pathname===AIRPORT_OFFICE_API_PATH?validLocalAirportOfficeRequest(payload):
      allowedLocalOwnerRead(url.pathname,payload))))
     return error(403,'Local preview only allows verified reads and pre-operational planning drafts');
@@ -213,7 +215,7 @@ export async function makeRealLocalPlayerHandler({
  // Read-only Edge proxy is the default, including ordinary npm run preview.
  // Database mode is opt-in and never selected merely because credentials exist.
  if(env.AIRLINERRA_LOCAL_USE_DATABASE!=='1')
-  return createLiveReadOnlyPreviewHandler({fetchImpl,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1'});
+  return createLiveReadOnlyPreviewHandler({fetchImpl,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1',allowPrivateFactoryPurchase:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1'});
  const url=env.AIRLINERRA_LOCAL_DATABASE_URL;
  if(!validConnectionUrl(url))return async()=>new Response(JSON.stringify({
   error:'Authenticated game-data service needs private PostgreSQL configuration.'
