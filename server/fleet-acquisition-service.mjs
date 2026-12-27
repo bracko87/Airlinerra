@@ -127,6 +127,9 @@ export function validateFleetAcquisitionRequest(body){
   Object.keys(body).every(k=>['action','airlineId','aircraftInventoryId','nickname'].includes(k)) &&
   uuid(body.aircraftInventoryId) && typeof body.nickname==='string' &&
   body.nickname.trim().length<=40 && !/[\u0000-\u001F\u007F]/u.test(body.nickname);
+ if(body.action==='acquire-auto')return Object.keys(body).length===4 &&
+  Object.keys(body).every(k=>['action','airlineId','offerId','requestId'].includes(k)) &&
+  uuid(body.offerId)&&uuid(body.requestId);
  if(body.action==='acquire')return Object.keys(body).length===5 &&
   Object.keys(body).every(k=>['action','airlineId','offerId','registration','requestId'].includes(k)) &&
   uuid(body.offerId)&&uuid(body.requestId)&&typeof body.registration==='string' &&
@@ -134,6 +137,7 @@ export function validateFleetAcquisitionRequest(body){
  return false;
 }
 export const FLEET_SQL=Object.freeze({
+ acquireAuto:"SELECT airlinerra_game.order_new_factory_aircraft_auto_v3($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result",
  storageBookConfirm:"SELECT airlinerra_game.confirm_player_automatic_storage_booking_v1($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::timestamptz,$7::numeric,$8::uuid) AS result",
  storageBookCancel:"SELECT airlinerra_game.cancel_owned_aircraft_storage_booking_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result",
  storageDestinations:"SELECT airlinerra_game.owned_aircraft_storage_destinations_v1($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text) AS result",
@@ -972,6 +976,12 @@ export function createFleetAcquisitionHandler({verifyUserToken,database}={}){
     ]);
     if(changed.rowCount!==1)return respond(404,{error:'Aircraft not found in your fleet'});
     return respond(200,changed.rows[0]);
+   }
+   if(body.action==='acquire-auto'){
+    const result=await client.query(FLEET_SQL.acquireAuto,[playerId,body.airlineId,body.offerId,body.requestId]);
+    if(result.rowCount!==1||!result.rows[0]?.result)
+     return respond(503,{error:'Aircraft order was not confirmed'});
+    return respond(200,result.rows[0].result);
    }
    const registration=body.registration.trim().toUpperCase();
    const result=await client.query(FLEET_SQL.acquire,[
