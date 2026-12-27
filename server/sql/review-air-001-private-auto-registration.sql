@@ -143,7 +143,7 @@ BEGIN
    CASE WHEN using_stock THEN 'stock' ELSE 'factory_queue' END,
   'manufacturerDailyCapacity',maker.aircraft_per_day);
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION airlinerra_game.order_new_factory_aircraft_auto_v3(uuid,uuid,uuid,uuid) FROM PUBLIC, anon, authenticated;
 -- Explicit trusted server role grants must be reviewed before activation.
