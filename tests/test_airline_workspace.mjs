@@ -348,7 +348,7 @@ test('lease budget is a non-binding preview and cannot bypass order release',asy
  assert.ok(app.includes('id=\\"factory-lease-budget\\"'));
  assert.match(app,/Planning only\. No reservation, order or payment is created/);
  assert.match(app,/factoryLeaseBudget\(offer,marketSnapshot\?\.cashUsd,quantity\)/);
- assert.match(app,/marketIsOpen\(\)&&payment==='cash'&&isReleasedFactoryOffer\(offer\)/);
+ assert.match(app,/privateFactoryPurchaseAvailable\(\)&&payment==='cash'&&isReleasedFactoryOffer\(offer\)/);
  assert.match(app,/newAircraftChoice\.payment!=='cash'/);
  assert.match(app,/Lease order not available/);
 });
