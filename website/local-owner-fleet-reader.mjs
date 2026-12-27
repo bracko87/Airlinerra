@@ -40,7 +40,18 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
    throw Error('Invalid airline aircraft response');
   return result;
  }
+ const pendingAutomaticOrders=new Map();
  const fleetClient=Object.freeze({
+  acquireAutomatic:async({airlineId,offerId,requestId})=>{
+   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
+   const key=airlineId+'|'+offerId;
+   const id=requestId||pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
+   if(!id)throw Error('Secure request ID unavailable');
+   pendingAutomaticOrders.set(key,id);
+   const result=await read(FLEET_PATH,{action:'acquire-auto',airlineId,offerId,requestId:id});
+   pendingAutomaticOrders.delete(key);
+   return result;
+  },
   list:airlineId=>read(FLEET_PATH,{action:'list',airlineId}),
   listUsed:({airlineId,page=0,filterMode='all',search='',manufacturer='',family='',model='',configuration=''})=>
    read(FLEET_PATH,{action:'list-used',airlineId,page,filterMode,search,manufacturer,family,model,configuration}),
