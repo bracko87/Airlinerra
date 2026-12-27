@@ -60,6 +60,15 @@ export function createFleetAcquisitionClient({auth,origin,fetchImpl=(...a)=>fetc
   updateNickname:({airlineId,aircraftInventoryId,nickname})=>
    post({action:'update-nickname',airlineId,aircraftInventoryId,nickname}),
   checkDelivery:({airlineId,orderId})=>post({action:'check-delivery',airlineId,orderId}),
+  acquireAutomatic:async({airlineId,offerId,requestId})=>{
+   const key='auto|'+airlineId+'|'+offerId;
+   const id=requestId||pending.get(key)||globalThis.crypto?.randomUUID?.();
+   if(typeof id!=='string')throw Error('Secure request ID unavailable');
+   pending.set(key,id);
+   const reply=await post({action:'acquire-auto',airlineId,offerId,requestId:id});
+   pending.delete(key);
+   return reply;
+  },
   acquire:async({airlineId,offerId,registration,requestId})=>{
    const normalized=String(registration||'').trim().toUpperCase();
    const key=String(airlineId)+'|'+String(offerId)+'|'+normalized;
