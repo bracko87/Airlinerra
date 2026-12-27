@@ -1378,7 +1378,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      const buy=$('market-acquire'),offer=currentFactoryOffer();
      if(buy)buy.disabled=!(marketIsOpen()&&newAircraftChoice.payment==='cash'&&
       isReleasedFactoryOffer(offer)&&cabinConfigurationManager?.getFactoryPlan()?.standard===true&&
-      typeof data.fleetClient?.acquire==='function');
+      typeof data.fleetClient?.acquireAutomatic==='function');
     }
    });
   }catch{console.warn('Cabin configuration editor unavailable')}
@@ -2805,6 +2805,11 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
  function marketIsOpen(){
   return usedMarketSnapshot?.marketOpen===true;
  }
+ function privateFactoryPurchaseAvailable(){
+  return ['localhost','127.0.0.1'].includes(globalThis.location?.hostname)&&
+   data.airline?.id==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'&&
+   typeof data.fleetClient?.acquireAutomatic==='function';
+ }
  const newAircraftChoice={maker:'',family:'',model:'',configuration:'',payment:'cash'};
  const isReleasedFactoryOffer=offer=>offer?.offerStatus==='published'&&
   offer.transactionType==='purchase'&&offer.configurationReviewStatus==='verified';
@@ -2881,7 +2886,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   cabinConfigurationManager?.setFactoryAircraft(offer);
   const factoryPlan=cabinConfigurationManager?.getFactoryPlan();
   const payment=newAircraftChoice.payment;
-  const enabled=marketIsOpen()&&payment==='cash'&&isReleasedFactoryOffer(offer)&&
+  const enabled=privateFactoryPurchaseAvailable()&&payment==='cash'&&isReleasedFactoryOffer(offer)&&
    (!factoryPlan||factoryPlan.standard===true)&&typeof data.fleetClient?.acquire==='function';
   const select=$('market-offer-select'),buy=$('market-acquire'),quote=$('new-aircraft-quote');
   if(select)select.value=offer?.offerId||'';
@@ -3746,7 +3751,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    if(newAircraftChoice.payment!=='cash'||cabinConfigurationManager?.getFactoryPlan()?.standard===false||
     !isReleasedFactoryOffer(offer)||
     offer?.offerId!==currentFactoryOffer()?.offerId||
-    !data.airline?.id||!data.fleetClient?.acquireAutomatic||!marketIsOpen()){
+    !data.airline?.id||!data.fleetClient?.acquireAutomatic||!privateFactoryPurchaseAvailable()){
     if(feedback)feedback.textContent='Factory orders are not open yet. No funds were charged.';
     return;
    }
