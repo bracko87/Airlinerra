@@ -143,8 +143,8 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     '<select id="operations-route-cancel-mode"><option value="notice">Close entire route after 7 days</option><option value="notice3">Close entire route after 3 days</option><option value="tomorrow">Close entire route after 1 day</option><option value="immediate">Close entire route immediately</option><option value="today">Cancel today’s flight only</option><option value="flight">Cancel a specific flight</option></select>'+
     '<label id="operations-route-cancel-flight-label" class="workspace-label" for="operations-route-cancel-flight" hidden>Departure to cancel (UTC, game time)</label>'+
     '<select id="operations-route-cancel-flight" hidden><option value="">Select a departure</option></select>'+
-    '<button type="button" class="secondary" id="operations-route-cancel-preview">Review cancellation</button>'+
-    '<p class="hint" id="operations-route-cancel-quote" role="status" aria-live="polite"></p>'+
+    '<button type="button" class="secondary" id="operations-route-cancel-preview">Step 2 — Review cancellation impact</button>'+
+    '<div class="hint" id="operations-route-cancel-quote" role="status" aria-live="polite"></div>'+
    '</div>'+
    '<div class="workspace-actions">'+
     '<button type="button" class="secondary" id="operations-route-cancel-dismiss">Keep route</button>'+
@@ -192,7 +192,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
  let cancelSelection=null,cancelBusy=false,cancelQuote=null,cancelRequestId=null,cancelTarget=null;
  const cancelOptions=$('operations-route-cancel-options'),cancelMode=$('operations-route-cancel-mode'),cancelFlight=$('operations-route-cancel-flight'),cancelFlightLabel=$('operations-route-cancel-flight-label');
  const cancelPreview=$('operations-route-cancel-preview'),cancelConfirm=$('operations-route-cancel-confirm-button');
- const invalidateCancellation=()=>{cancelQuote=null;cancelRequestId=null;if(cancelConfirm)cancelConfirm.disabled=true;const el=$('operations-route-cancel-quote');if(el)el.textContent='Review cancellation before confirming.';};
+ const invalidateCancellation=()=>{cancelQuote=null;cancelRequestId=null;if(cancelConfirm)cancelConfirm.disabled=true;const el=$('operations-route-cancel-quote');if(el)el.textContent='Click Review cancellation impact above to calculate the consequences and enable confirmation.';};
  cancelMode?.addEventListener('change',()=>{invalidateCancellation();const single=['today','flight'].includes(cancelMode.value);cancelFlight.hidden=!single;cancelFlightLabel.hidden=!single;cancelFlight.replaceChildren(new Option('Select a departure',''));});
  cancelFlight?.addEventListener('change',invalidateCancellation);
  const closeRouteCancellation=()=>{const dialog=$('operations-route-cancel-confirm');if(dialog?.open)dialog.close();cancelSelection=null;cancelQuote=null;cancelRequestId=null;cancelTarget=null;};
@@ -564,7 +564,7 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     cancelOptions.hidden=false;cancelMode.value='notice';cancelMode.disabled=false;cancelFlight.hidden=true;cancelFlightLabel.hidden=true;cancelFlight.replaceChildren(new Option('Select a departure',''));cancelPreview.disabled=!connected;
     invalidateCancellation();
     message('operations-route-cancel-title','Cancel '+number+'?');
-    message('operations-route-cancel-info',canConfirm?'Choose a cancellation type. The game will stop affected departures, handle existing reservations and release recurring airport slots when the route closes. Aircraft already in the air must finish their flights.':connected?'You can review the cancellation quote here. Confirming cancellation requires the protected operational service.':'Cancellation quote service unavailable. No route has been changed.');
+    message('operations-route-cancel-info',canConfirm?'Step 1 — Choose a cancellation type. Then review the impact before confirming your decision.':connected?'You can review the cancellation quote here. Confirming cancellation requires the protected operational service.':'Cancellation quote service unavailable. No route has been changed.');
     confirm.hidden=false;confirm.disabled=true;dismiss.disabled=false;dismiss.textContent=connected?'Keep route':'Close';
     dialog.showModal();return;
    }
@@ -605,7 +605,56 @@ export function createOperationsCenter({doc,identity,session,goTo,getAirlineLogo
     const effectiveUtc=new Date(reply.effectiveUtc).toISOString().replace('.000Z','Z');
     cancelQuote=Object.freeze({mode,occurrenceId,effectiveUtc,quote:reply.quote});
     cancelRequestId=globalThis.crypto?.randomUUID?.()||null;
-    message('operations-route-cancel-quote',(['notice','notice3','tomorrow'].includes(mode)?'Closure effective: '+formatPlayerDate(effectiveUtc,{timeZone:'UTC',includeTime:true})+' UTC'+'. Existing commitments before the cutoff remain.':mode==='immediate'?'Closure requested immediately. In-flight aircraft and final settlement must finish.':'Only the selected departure will be cancelled; the recurring route remains active.')+'\nAffected opened departures: '+reply.affectedFlights+' · Passenger reservations: '+reply.affectedSeats+' · Within 48 hours: '+String(reply.shortNoticeSeats??'Unknown')+' passenger reservations.\nUnpaid ticket value (foregone revenue, not a cash cost): '+(Number.isFinite(Number(reply.foregoneTicketQuoteUsd))?'$'+Number(reply.foregoneTicketQuoteUsd).toFixed(2):'Not verified')+'\nCash refunds: $0 (unpaid tickets).\nPassenger recovery / compensation costs: not yet defined. Total cost: not verified.\n'+(Array.isArray(reply.affectedDepartures)?reply.affectedDepartures.map(f=>formatPlayerDate(f.departureUtc,{timeZone:'UTC',includeTime:true})+' UTC · '+String(f.bookedSeats)+' reservations').join('\n'):''));
+
+    const host=$('operations-route-cancel-quote');
+    host.replaceChildren();
+    const add=(parent,tag,value,cls)=>{
+     const node=doc.createElement(tag);
+     if(cls)node.className=cls;
+     if(value!=null)node.textContent=value;
+     parent.append(node);
+     return node;
+    };
+    add(host,'h4','Operational impact');
+    const metrics=add(host,'div',null,'cancel-impact-grid');
+    for(const [label,value] of [
+     ['Affected departures',reply.affectedFlights],
+     ['Passenger reservations',reply.affectedSeats],
+     ['Within 48 hours',reply.shortNoticeSeats??'Unknown']
+    ]){
+     const item=add(metrics,'div',null,'cancel-impact-item');
+     add(item,'span',label);
+     add(item,'div',String(value),'cancel-impact-value');
+    }
+    add(host,'h4','Financial impact');
+    const money=n=>new Intl.NumberFormat('en-US',{
+     style:'currency',currency:'USD'
+    }).format(n);
+    const revenue=reply.foregoneTicketQuoteUsd;
+    for(const [label,value,cls] of [
+     ['Foregone ticket revenue',revenue!=null&&Number.isFinite(Number(revenue))?money(-Math.abs(Number(revenue))):'Not verified','cancel-revenue'],
+     ['Cash refunds',money(reply.refundUsd),''],
+     ['Passenger compensation','Not defined',''],
+     ['Total cancellation cost','Not verified','']
+    ]){
+     const row=add(host,'div',null,'cancel-financial-row');
+     add(row,'span',label);
+     add(row,'span',value,cls);
+    }
+    add(host,'p','Foregone ticket revenue is not a direct cash expense.','cancel-note');
+    if(Array.isArray(reply.affectedDepartures)&&reply.affectedDepartures.length){
+     add(host,'h4','Affected departures');
+     for(const f of reply.affectedDepartures){
+      const row=add(host,'div',null,'cancel-departure-row');
+      add(row,'span',formatPlayerDate(f.departureUtc,{timeZone:'UTC',includeTime:true})+' UTC');
+      add(row,'span',String(f.bookedSeats)+' reservations');
+     }
+    }
+    const note=['notice','notice3','tomorrow'].includes(mode)?
+     'Closure effective: '+formatPlayerDate(effectiveUtc,{timeZone:'UTC',includeTime:true})+' UTC. Existing commitments before the cutoff remain.':
+     mode==='immediate'?'Closure requested immediately. In-flight aircraft and final settlement must finish.':
+     'Only the selected departure will be cancelled. The recurring route remains active.';
+    add(host,'p',note,'cancel-final-note');
     cancelConfirm.disabled=!cancelRequestId||!sel.canConfirm;
    }catch{message('operations-route-cancel-quote','Cancellation preview could not be verified. No changes were made.');}
    finally{cancelBusy=false;cancelPreview.disabled=false;cancelMode.disabled=false;cancelFlight.disabled=false;}

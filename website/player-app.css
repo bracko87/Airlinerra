@@ -3442,3 +3442,106 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 #workspace-route-details .route-management-panel .detail-row>strong{max-width:68%;text-align:right;overflow-wrap:anywhere}
 :root[data-ui-theme="dark"] #workspace-routes .route-right-icon.is-approved{color:#7ed4a3;border-color:#7ed4a3}
 :root[data-ui-theme="dark"] #workspace-routes .route-right-icon.is-route-blocked,:root[data-ui-theme="dark"] #workspace-routes .route-right-icon.is-denied{color:#f18484;border-color:#f18484}
+/* Route cancellation dialog */ .route-cancel-confirm{box-sizing:border-box;width:min(560px,calc(100vw - 32px));max-height:90vh;overflow:auto;border:1px solid #dce3eb;border-radius:16px;padding:28px;background:#fff;color:#17324d;box-shadow:0 24px 80px rgba(15,35,55,.24)} .route-cancel-confirm::backdrop{background:rgba(15,30,50,.48);backdrop-filter:blur(2px)} .route-cancel-confirm h4{font-size:21px;margin:0 0 16px;font-weight:700} .route-cancel-confirm p{font-size:13px;line-height:1.6} .route-cancel-confirm select{display:block;width:100%;min-height:44px;padding:10px 12px;border:1px solid #ccd6e1;border-radius:8px;background:#f7f9fc;color:#17324d;font:inherit;margin:8px 0 18px} .route-cancel-confirm [hidden]{display:none!important} .route-cancel-confirm .workspace-actions{display:flex;justify-content:flex-end;gap:12px;border-top:1px solid #e1e7ef;padding-top:18px;margin-top:20px} .route-cancel-confirm button{min-height:42px;border-radius:8px;padding:10px 16px} #operations-route-cancel-preview{width:100%} #operations-route-cancel-quote{background:#f4f7fa;border-radius:8px;padding:12px;margin:14px 0} #operations-route-cancel-confirm-button:not(:disabled){background:#b91c1c;color:white;border-color:#b91c1c} #operations-route-cancel-confirm-button:disabled{opacity:.45;cursor:not-allowed}
+
+/* Structured factory aircraft offer */
+#new-aircraft-quote,#new-aircraft-crew-preview{
+ padding:20px;
+ margin:16px 0;
+ background:#f7f9fc;
+ border:1px solid #dce4ed;
+ border-radius:12px;
+}
+.aircraft-offer-title{font-size:22px;margin:0 0 4px;color:#17324d}
+.aircraft-offer-subtitle{color:#64748b;margin:0 0 18px}
+.aircraft-offer-panel{margin:16px 0}
+.aircraft-offer-panel h4,#new-aircraft-crew-preview h4{
+ font-size:14px;color:#17324d;margin:0 0 12px;
+}
+.aircraft-offer-grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+ gap:12px;
+}
+.aircraft-offer-item{
+ display:flex;flex-direction:column;gap:6px;
+ background:white;border:1px solid #e0e6ee;
+ border-radius:8px;padding:14px;
+}
+.aircraft-offer-item span{font-size:12px;color:#64748b}
+.aircraft-offer-item strong{font-size:16px;color:#17324d}
+.aircraft-offer-notice{
+ background:#eaf0f6;padding:12px;
+ border-radius:8px;font-size:13px;
+}
+
+/* Professional cancellation summary */
+.route-cancel-confirm{
+ width:min(740px,calc(100vw - 32px));
+ font-weight:400;
+}
+.route-cancel-confirm h4,
+.route-cancel-confirm button,
+.route-cancel-confirm label,
+.route-cancel-confirm strong{
+ font-weight:400!important;
+}
+#operations-route-cancel-preview{
+ background:#24496a;
+ color:white;
+ border-color:#24496a;
+ min-height:46px;
+}
+#operations-route-cancel-quote{
+ padding:18px;
+ line-height:1.5;
+}
+#operations-route-cancel-quote h4{
+ font-size:15px;
+ margin:18px 0 10px;
+}
+#operations-route-cancel-quote h4:first-child{
+ margin-top:0;
+}
+.cancel-impact-grid{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:10px;
+}
+.cancel-impact-item{
+ background:white;
+ border:1px solid #dce4ed;
+ border-radius:8px;
+ padding:12px;
+}
+.cancel-impact-item span{
+ font-size:11px;
+ color:#64748b;
+}
+.cancel-impact-value{
+ font-size:24px;
+ color:#17324d;
+ font-weight:400;
+ margin-top:5px;
+}
+.cancel-financial-row,.cancel-departure-row{
+ display:flex;
+ justify-content:space-between;
+ gap:16px;
+ padding:10px 0;
+ border-bottom:1px solid #dce4ed;
+ font-size:13px;
+}
+.cancel-revenue{color:#b91c1c}
+.cancel-note{color:#64748b;font-size:12px!important}
+.cancel-final-note{
+ background:#e5edf5;
+ border-radius:6px;
+ padding:12px;
+ margin-bottom:0;
+}
+@media(max-width:480px){
+ .cancel-impact-grid{grid-template-columns:1fr}
+}
+
+#market-feedback.aircraft-order-success{background:#eaf7ee;color:#166534;border:1px solid #86c99b;border-radius:8px;padding:14px 18px;font-weight:600;}
