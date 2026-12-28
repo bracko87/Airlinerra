@@ -177,7 +177,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
     return error(403,'LOCAL_ROUTE_CANCELLATION_DISABLED');
    const validCancellation=routeCancellation&&allowRouteCancellation&&validateFlightSchedulePayload(payload);
    const routineBooking=allowedLocalRoutineMaintenanceBooking(url.pathname,payload);
-   const privatePurchase=url.pathname===FLEET_READ_PATH&&payload?.action==='acquire-auto'&&payload.airlineId==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'&&validateFleetAcquisitionRequest(payload);
+   const privatePurchase=url.pathname===FLEET_READ_PATH&&['acquire-auto','acquire-bulk'].includes(payload?.action)&&payload.airlineId==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'&&validateFleetAcquisitionRequest(payload);
    if(privatePurchase&&!allowPrivateFactoryPurchase)return error(403,'LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED');
    if(routineBooking&&!allowRoutineMaintenanceBookings)return error(403,'LOCAL_MAINTENANCE_BOOKINGS_DISABLED');
    if(!(validCancellation||privatePurchase&&allowPrivateFactoryPurchase||routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
