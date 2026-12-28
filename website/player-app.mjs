@@ -33,12 +33,14 @@ import {
   safePlayerView,playerViewUrl,playerHistoryTransition,verifiedManagerIdentity,onboardingReadiness,managerLandingView,formatWholeUsd
 } from './player-app-model.mjs';
 
+import {createRoadmap} from './roadmap.mjs';
 const doc=window.document;
 const loading=doc.getElementById('player-loading');
 const denied=doc.getElementById('player-denied');
 const app=doc.getElementById('player-app');
 const signOut=doc.getElementById('player-sign-out');
 let auth=null;
+const roadmap=createRoadmap({root:doc.getElementById('roadmap-root'),getToken:()=>auth?.getAccessToken(),config:window.__AIRLINERRA_INVITED_TESTER_CONFIG__});
 let preview=false;
 let aircraftLibraryController=null;
 let worldGameClock=null;
@@ -109,6 +111,7 @@ function navigateTo(view,restoreContext=true){
     void loadLicenseReference();
     void loadGamePermissionApplications();
   }
+  if(name==='roadmap'&&auth)void roadmap.load();
   if(name==='holding')void loadHoldingStatus();
   if(name==='finances'&&playerData&&currentAirline?.id)void workspaceController?.refreshFinance?.();
   if(name==='airports'&&!preparedAirportPageLoaded)void searchPreparedAirports();
@@ -1213,6 +1216,7 @@ async function initialize(){
       doc.getElementById('local-preview-note').hidden=true;
       showRealBerlinGameTime();
       await loadPlayerReadData({local:true});
+      if(safePlayerView(window.location.hash)==='roadmap')void roadmap.load();
       visible('app');
     }catch(error){
       // Do not send a signed-in manager back to the account page on every
@@ -1242,6 +1246,7 @@ async function initialize(){
     }
     showRealBerlinGameTime();
     await loadPlayerReadData();
+    if(safePlayerView(window.location.hash)==='roadmap')void roadmap.load();
     visible('app');
   }catch(err){
     if(err instanceof PrivateTesterAccessDenied){
