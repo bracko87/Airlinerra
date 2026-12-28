@@ -3545,3 +3545,23 @@ section[data-player-view="aircraft-market"]:has(#workspace-aircraft-market.is-sh
 }
 
 #market-feedback.aircraft-order-success{background:#eaf7ee;color:#166534;border:1px solid #86c99b;border-radius:8px;padding:14px 18px;font-weight:600;}
+
+.aircraft-market-filter-grid[aria-label="Choose new aircraft"]{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;}
+@media(max-width:1000px){.aircraft-market-filter-grid[aria-label="Choose new aircraft"]{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:550px){.aircraft-market-filter-grid[aria-label="Choose new aircraft"]{grid-template-columns:1fr;}}
+
+@media(min-width:1001px){.aircraft-market-filter-grid[aria-label="Choose new aircraft"]{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;}.aircraft-market-filter-grid[aria-label="Choose new aircraft"]>label{min-width:0;grid-column:auto!important;}}
+
+#player-data-status{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 0!important;margin:0 0 8px!important;font-size:12px!important;}
+#player-data-message{font-size:12px!important;font-weight:400!important;}
+#player-data-retry{padding:5px 10px!important;font-size:12px!important;min-height:0!important;}
+
+body:has(#new-maker) #player-data-status{display:none!important;}
+
+#market-state{display:none!important;}
+@media(min-width:1001px){.aircraft-market-filter-grid[aria-label="Choose new aircraft"]{grid-template-columns:repeat(3,minmax(0,1fr))!important;}}
+#new-cash-quantity{width:100%;min-width:0;box-sizing:border-box;}
+
+.aircraft-market-filter-grid[aria-label="Choose new aircraft"]{align-items:start!important;row-gap:14px!important;column-gap:12px!important;}
+.aircraft-market-filter-grid[aria-label="Choose new aircraft"]>label{display:flex!important;flex-direction:column!important;gap:6px!important;margin:0!important;padding:0!important;min-width:0!important;line-height:18px!important;}
+.aircraft-market-filter-grid[aria-label="Choose new aircraft"]>label>select,.aircraft-market-filter-grid[aria-label="Choose new aircraft"]>label>input{height:40px!important;min-height:40px!important;width:100%!important;margin:0!important;box-sizing:border-box!important;border:1px solid #d5dde5;border-radius:8px;padding:0 12px!important;font:inherit;}
