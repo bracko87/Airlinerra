@@ -1165,7 +1165,7 @@ const pages=Object.freeze({
   <button type="button" class="secondary profile-action-button" id="fleet-end-lease" disabled>Cancel leasing</button>
  </div>
 </section>`,'AIRCRAFT PROFILE'),
- 'aircraft-new-orders':()=>card('New factory aircraft orders',"<p class=\"hint\">Select a current-production aircraft and its cabin or cargo configuration. Delivery depends on available factory stock and manufacturer orders.</p>\n<p id=\"market-state\" class=\"workspace-state\" role=\"status\">Loading factory catalog…</p>\n<div class=\"aircraft-market-filter-grid\" aria-label=\"Choose new aircraft\">\n<label>Manufacturer<select id=\"new-maker\"><option value=\"\">Choose manufacturer</option></select></label>\n<label>Family<select id=\"new-family\" disabled><option value=\"\">Choose family</option></select></label>\n<label>Model<select id=\"new-model\" disabled><option value=\"\">Choose model</option></select></label>\n<label>Configuration<select id=\"new-configuration\" disabled><option value=\"\">Choose configuration</option></select></label>\n<label>Payment<select id=\"new-payment\"><option value=\"cash\">Pay cash</option><option value=\"credit\">Buy on credit (not yet active)</option><option value=\"lease\">Lease (not yet active)</option></select></label><label>Quantity<input id=\"new-cash-quantity\" type=\"number\" value=\"1\" min=\"1\" max=\"1\" disabled></label>\n</div>\n<div id=\"new-aircraft-quote\" class=\"aircraft-market-quote\" role=\"status\" aria-live=\"polite\">Choose manufacturer, family, model and configuration to see prices and delivery.</div>\n<section id=\"factory-lease-budget\" class=\"aircraft-market-quote factory-lease-budget\" aria-label=\"Lease budget preview\" hidden>\n<h3>Lease budget preview</h3><p class=\"hint\">Planning only. No reservation, order or payment is created.</p>\n<label>Aircraft quantity <input id=\"factory-lease-quantity\" type=\"number\" min=\"1\" max=\"10\" step=\"1\" value=\"1\"></label>\n<div id=\"factory-lease-budget-details\" aria-live=\"polite\"></div>\n</section>\n<div id=\"new-aircraft-crew-preview\" class=\"aircraft-market-quote\" role=\"status\" aria-live=\"polite\">Select an aircraft to see crew requirements.</div>\n<div id=\"factory-cabin-customizer\" class=\"factory-cabin-customizer\" aria-label=\"Factory cabin preview\"></div>\n<div class=\"workspace-actions aircraft-market-actionbar\"><button type=\"button\" id=\"new-aircraft-view-cabin\" class=\"route-text-action\" disabled>View default cabin layout</button></div>\n<div class=\"workspace-actions aircraft-market-actionbar\">\n<button type=\"button\" class=\"primary aircraft-market-compact-button\" id=\"market-acquire\" disabled>Confirm cash order</button>\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"fleet\">My fleet</button>\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"aircraft-market\">Used aircraft market</button>\n</div>\n<p id=\"market-feedback\" class=\"hint\" role=\"status\" aria-live=\"polite\"></p>\n<p class=\"hint\">Aircraft prices are game estimates, not manufacturer offers. Credit and lease payment engines are not yet active. No payment or aircraft delivery happens before World 1 opens.</p>\n<div id=\"market-offers\" hidden></div><select id=\"market-offer-select\" hidden aria-label=\"Selected server offer\"><option value=\"\"></option></select>",'NEW AIRCRAFT'),
+ 'aircraft-new-orders':()=>card('New factory aircraft orders',"<p class=\"hint\">Select a current-production aircraft and its cabin or cargo configuration. Delivery depends on available factory stock and manufacturer orders.</p>\n<p id=\"market-state\" class=\"workspace-state\" role=\"status\">Loading factory catalog…</p>\n<div class=\"aircraft-market-filter-grid\" aria-label=\"Choose new aircraft\">\n<label>Manufacturer<select id=\"new-maker\"><option value=\"\">Choose manufacturer</option></select></label>\n<label>Family<select id=\"new-family\" disabled><option value=\"\">Choose family</option></select></label>\n<label>Model<select id=\"new-model\" disabled><option value=\"\">Choose model</option></select></label>\n<label>Configuration<select id=\"new-configuration\" disabled><option value=\"\">Choose configuration</option></select></label>\n<label>Payment<select id=\"new-payment\"><option value=\"cash\">Pay cash</option><option value=\"credit\">Buy on credit (not yet active)</option><option value=\"lease\">Lease (not yet active)</option></select></label><label>Quantity<input id=\"new-cash-quantity\" type=\"number\" value=\"1\" min=\"1\" max=\"10\" step=\"1\" disabled></label>\n</div>\n<div id=\"new-aircraft-quote\" class=\"aircraft-market-quote\" role=\"status\" aria-live=\"polite\">Choose manufacturer, family, model and configuration to see prices and delivery.</div>\n<section id=\"factory-lease-budget\" class=\"aircraft-market-quote factory-lease-budget\" aria-label=\"Lease budget preview\" hidden>\n<h3>Lease budget preview</h3><p class=\"hint\">Planning only. No reservation, order or payment is created.</p>\n<label>Aircraft quantity <input id=\"factory-lease-quantity\" type=\"number\" min=\"1\" max=\"10\" step=\"1\" value=\"1\"></label>\n<div id=\"factory-lease-budget-details\" aria-live=\"polite\"></div>\n</section>\n<div id=\"new-aircraft-crew-preview\" class=\"aircraft-market-quote\" role=\"status\" aria-live=\"polite\">Select an aircraft to see crew requirements.</div>\n<div id=\"factory-cabin-customizer\" class=\"factory-cabin-customizer\" aria-label=\"Factory cabin preview\"></div>\n<div class=\"workspace-actions aircraft-market-actionbar\"><button type=\"button\" id=\"new-aircraft-view-cabin\" class=\"route-text-action\" disabled>View default cabin layout</button></div>\n<div class=\"workspace-actions aircraft-market-actionbar\">\n<button type=\"button\" class=\"primary aircraft-market-compact-button\" id=\"market-acquire\" disabled>Confirm cash order</button>\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"fleet\">My fleet</button>\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"aircraft-market\">Used aircraft market</button>\n</div>\n<p id=\"market-feedback\" class=\"hint\" role=\"status\" aria-live=\"polite\"></p>\n<p class=\"hint\">Aircraft prices are game estimates, not manufacturer offers. Credit and lease payment engines are not yet active. No payment or aircraft delivery happens before World 1 opens.</p>\n<div id=\"market-offers\" hidden></div><select id=\"market-offer-select\" hidden aria-label=\"Selected server offer\"><option value=\"\"></option></select>",'NEW AIRCRAFT'),
  'aircraft-market':()=>card('Used aircraft auctions',"<section id=\"used-aircraft-profile\" class=\"used-aircraft-profile\" role=\"region\" aria-label=\"Selected used aircraft details\" hidden></section>\n<p class=\"hint\">Every offer represents one fictional game aircraft. You can filter by manufacturer, family, model and configuration. Sellers are fictional market companies until player-to-player trading is enabled.</p>\n<p id=\"used-market-state\" class=\"workspace-state\" role=\"status\" aria-live=\"polite\">Loading used-aircraft listings…</p>\n<div class=\"aircraft-market-filter-grid\" aria-label=\"Filter used aircraft\">\n<label>Manufacturer<select id=\"used-maker\"><option value=\"\">All manufacturers</option></select></label>\n<label>Family<select id=\"used-family\"><option value=\"\">All families</option></select></label>\n<label>Model<select id=\"used-model\"><option value=\"\">All models</option></select></label>\n<label>Configuration<select id=\"used-configuration\"><option value=\"\">All configurations</option></select></label>\n</div>\n<div class=\"aircraft-market-search-row\">\n<label>Search<input id=\"used-market-search\" type=\"search\" maxlength=\"60\" autocomplete=\"off\" placeholder=\"Aircraft or seller\"></label>\n<label>Offer type<select id=\"used-market-mode\"><option value=\"all\">All listings</option><option value=\"purchase\">Purchase</option><option value=\"lease\">Leasing</option></select></label>\n<label>Payment method<select id=\"used-market-payment\"><option value=\"cash\">Cash (purchase auction)</option><option value=\"credit\">Credit (not yet active)</option><option value=\"lease\">Leasing (not yet active)</option></select></label>\n<div class=\"aircraft-market-search-actions\">\n<button id=\"used-market-find\" type=\"button\" class=\"secondary aircraft-market-compact-button\">Search</button>\n<button id=\"used-market-refresh\" type=\"button\" class=\"secondary aircraft-market-compact-button\">Refresh</button>\n</div></div>\n<div id=\"used-market-lots\" class=\"used-market-list\" role=\"list\" aria-live=\"polite\"></div>\n<div class=\"used-market-pagination\">\n<button id=\"used-market-prev\" type=\"button\" class=\"secondary aircraft-market-compact-button\" disabled>Previous</button>\n<span id=\"used-market-page\">Page 1</span>\n<button id=\"used-market-next\" type=\"button\" class=\"secondary aircraft-market-compact-button\" disabled>Next</button></div>\n<section id=\"used-market-bid-panel\" class=\"used-market-bid-panel\" hidden>\n<h3 id=\"used-market-bid-title\">Bid on aircraft</h3><p id=\"used-market-bid-info\" class=\"hint\"></p>\n<div class=\"aircraft-market-finance-row\">\n<label>Your bid (USD)<input id=\"used-market-bid-amount\" type=\"number\" min=\"100\" step=\"0.01\" autocomplete=\"off\" inputmode=\"decimal\"></label>\n<label>Aircraft registration<input id=\"used-market-bid-registration\" type=\"text\" maxlength=\"20\" autocomplete=\"off\" placeholder=\"e.g. D-ABCD\"></label>\n</div><div class=\"workspace-actions aircraft-market-actionbar\">\n<button id=\"used-market-bid-confirm\" type=\"button\" class=\"primary aircraft-market-compact-button\" disabled>Confirm cash bid</button>\n<button id=\"used-market-bid-cancel\" type=\"button\" class=\"secondary aircraft-market-compact-button\">Cancel</button></div>\n<p id=\"used-market-bid-feedback\" class=\"hint\" role=\"status\" aria-live=\"polite\"></p></section>\n<p class=\"hint\">Unsold listings have no expiry. The first accepted bid starts 15 minutes; each higher bid restarts the countdown. A cash bid holds your funds and refunds the previous highest bidder. Real-money transactions do not occur.</p>\n<div class=\"workspace-actions aircraft-market-actionbar\">\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"aircraft-new-orders\">New aircraft orders</button>\n<button type=\"button\" class=\"secondary aircraft-market-compact-button\" data-workspace-go=\"fleet\">My fleet</button></div>",'SECOND-HAND AVIATION MARKET'),
  'maintenance':()=>card('Aircraft maintenance locations',
    '<p class="hint">Explore real maintenance providers across six continents. Daily and Weekly checks are available at every approved game airport. Heavy checks and cabin refits require a provider matched to your exact aircraft type.</p>'+
@@ -2880,6 +2880,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    ' Rent at verified delivery is the proposed rule, not an active contract. Upfront refund terms, future costs, availability and delivery are not guaranteed.';
   details.append(note);
  }
+ let factoryOrderBusy=false;
+ function cashOrderQuantity(){const n=Number($('new-cash-quantity')?.value);return Number.isInteger(n)&&n>=1&&n<=10?n:null;}
  function updateNewOrderAvailability(){
   const offers=Array.isArray(marketSnapshot?.offers)?marketSnapshot.offers:[];
   const approved=offers.filter(isReleasedFactoryOffer);
@@ -2887,7 +2889,12 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   cabinConfigurationManager?.setFactoryAircraft(offer);
   const factoryPlan=cabinConfigurationManager?.getFactoryPlan();
   const payment=newAircraftChoice.payment;
-  const enabled=privateFactoryPurchaseAvailable()&&payment==='cash'&&isReleasedFactoryOffer(offer)&&
+  const quantityField=$('new-cash-quantity');
+  const bulkAvailable=privateFactoryPurchaseAvailable()&&typeof data.fleetClient?.acquireBulk==='function';
+  if(quantityField)quantityField.disabled=!bulkAvailable||payment!=='cash'||factoryOrderBusy;
+  const quantity=cashOrderQuantity();
+  const total=Number(offer?.upfrontPriceUsd)*quantity;
+  const enabled=!factoryOrderBusy&&quantity!==null&&(quantity===1||bulkAvailable)&&marketSnapshot?.cashUsd!=null&&Number(marketSnapshot.cashUsd)>=total&&privateFactoryPurchaseAvailable()&&payment==='cash'&&isReleasedFactoryOffer(offer)&&
    (!factoryPlan||factoryPlan.standard===true)&&typeof data.fleetClient?.acquireAutomatic==='function';
   const select=$('market-offer-select'),buy=$('market-acquire'),quote=$('new-aircraft-quote');
   if(select)select.value=offer?.offerId||'';
@@ -2935,10 +2942,10 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     if(payment==='cash'){
      rows.push(
       ['Purchase price',amount(price)],
-      ['Required purchase funds',amount(price)],
+      ['Required purchase funds',quantity===null?'Enter 1–10 aircraft':amount(Number(price)*quantity)],
       ['Monthly installments','None'],
       ['Ownership','Airline'],
-      ['Funding shortfall',known(cash)&&known(price)?amount(Math.max(0,Number(price)-Number(cash))):'Not available']
+      ['Funding shortfall',known(cash)&&known(price)?amount(Math.max(0,Number(price)*(quantity||1)-Number(cash))):'Not available']
      );
     }else if(payment==='lease'){
      rows.push(
@@ -3454,6 +3461,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    if(status)status.textContent=String(error?.message||'Unable to process the image.');
   }
  });
+ $('new-cash-quantity')?.addEventListener('input',updateNewOrderAvailability);
  $('factory-lease-quantity')?.addEventListener('input',()=>renderFactoryLeaseBudget(currentFactoryOffer()));
  for(const id of ['maker','family','model','configuration','payment']){
   $('new-'+id)?.addEventListener('change',()=>{
@@ -3817,6 +3825,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const select=$('market-offer-select');
    const feedback=$('market-feedback'),button=$('market-acquire');
    const offer=marketSnapshot?.offers?.find(item=>item.offerId===select?.value);
+   const quantity=cashOrderQuantity();
+   if(factoryOrderBusy||quantity===null||button.disabled)return;
    if(newAircraftChoice.payment!=='cash'||cabinConfigurationManager?.getFactoryPlan()?.standard===false||
     !isReleasedFactoryOffer(offer)||
     offer?.offerId!==currentFactoryOffer()?.offerId||
@@ -3825,19 +3835,13 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     return;
    }
 
-   button.disabled=true;feedback.classList.remove('aircraft-order-success');feedback.textContent='Checking offer and confirming the order with the server...';
+   factoryOrderBusy=true;button.disabled=true;feedback.classList.remove('aircraft-order-success');feedback.textContent='Checking offer and confirming the order with the server...';
    try{
-    const result=await data.fleetClient.acquireAutomatic({
-      airlineId:data.airline.id,offerId:offer.offerId
-    });
-    if(result?.deliveryStatus!=='awaiting_delivery'||!result.aircraftInventoryId)
-     throw Error('Invalid acquisition response');
-    feedback.classList.add('aircraft-order-success');feedback.textContent='Aircraft '+result.registration+
-      (result.replayed?' already ordered.':' purchased successfully.')+
-      ' Upfront cost '+currency(result.paidUpfrontUsd)+
-      '. Stored until delivery and inspection; no flight activated.';
-    try{await loadRealFleetMarket();}catch(error){console.warn('Aircraft purchased; fleet refresh failed',error);}
-    doc.dispatchEvent(new CustomEvent('airlinerra:fleet-updated'));
+    const result=quantity===1?await data.fleetClient.acquireAutomatic({airlineId:data.airline.id,offerId:offer.offerId}):await data.fleetClient.acquireBulk({airlineId:data.airline.id,offerId:offer.offerId,quantity});
+    const aircraft=quantity===1?[result]:result?.aircraft;
+    if(!Array.isArray(aircraft)||aircraft.length!==quantity||aircraft.some(a=>!a?.aircraftInventoryId||!a.registration))throw Error('Invalid acquisition response');
+    feedback.classList.add('aircraft-order-success');feedback.textContent='Aircraft '+aircraft.map(a=>a.registration).join(', ')+(result.replayed?' already ordered.':' purchased successfully.')+' Upfront cost '+currency(result.paidUpfrontUsd)+'. Stored until delivery and inspection; no flight activated.';
+    await loadRealFleetMarket();
    }catch(error){
     const reason=String(error?.message||'');
     feedback.textContent=reason.includes('INSUFFICIENT_AIRLINE_CASH')?
@@ -3847,7 +3851,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
       reason.includes('AIRCRAFT_OFFER_NOT_AVAILABLE')?
       'This offer is no longer available. Refresh the market.':
       'The order was not confirmed. Check the offer and try again.';
-   }finally{updateNewOrderAvailability();}
+   }finally{factoryOrderBusy=false;updateNewOrderAvailability();}
    return;
   }
   if(id==='fleet-aircraft-image-save'){
