@@ -42,6 +42,17 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
  }
  const pendingAutomaticOrders=new Map();
  const fleetClient=Object.freeze({
+  acquireBulk:async({airlineId,offerId,quantity,requestId})=>{
+   if(!Number.isInteger(quantity)||quantity<1||quantity>10)throw Error('Invalid quantity');
+   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
+   const key='bulk|'+airlineId+'|'+offerId+'|'+quantity;
+   const id=requestId||pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
+   if(!id)throw Error('Secure request ID unavailable');
+   pendingAutomaticOrders.set(key,id);
+   const result=await read(FLEET_PATH,{action:'acquire-bulk',airlineId,offerId,quantity,requestId:id});
+   pendingAutomaticOrders.delete(key);
+   return result;
+  },
   acquireAutomatic:async({airlineId,offerId,requestId})=>{
    if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
    const key=airlineId+'|'+offerId;
