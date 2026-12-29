@@ -15,6 +15,7 @@ CREATE FUNCTION airlinerra_game.section9_verified_world_instant_v1() RETURNS tim
 -- psql includes the exact existing billing implementation with its transaction
 -- wrappers removed by the companion generated review file.
 \ir review-air-001-billing-integration-body.sql
+\ir review-air-001-private-lease-billing-worker.sql
 DO $test$
 DECLARE a record; o record; offer uuid:=gen_random_uuid(); r jsonb; oid uuid; plane uuid; result jsonb; initial_cash numeric; n bigint;
 BEGIN
@@ -28,6 +29,7 @@ BEGIN
  INSERT INTO airlinerra_game.private_factory_lease_v1 VALUES(a.id,a.owner_player_id,now()+interval '1 hour') ON CONFLICT(airline_id) DO UPDATE SET player_id=excluded.player_id,expires_at=excluded.expires_at;
  r:=airlinerra_game.order_private_factory_lease_v1(a.owner_player_id,a.id,offer,gen_random_uuid());
  oid:=(r->>'orderId')::uuid; plane:=(r->>'aircraftInventoryId')::uuid;
+ IF jsonb_array_length(airlinerra_game.run_private_factory_lease_billing_v1(10)->'results')<>0 THEN RAISE EXCEPTION 'Undelivered lease selected by worker'; END IF;
  result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,1);
  IF result->>'status' IS DISTINCT FROM 'delivery_not_verified' THEN RAISE EXCEPTION 'Premature billing %',result; END IF;
  -- Simulate signed delivery only inside this rolled-back fixture.
@@ -36,19 +38,24 @@ BEGIN
  INSERT INTO airlinerra_game.section9_aircraft_delivery_position_v1 VALUES(oid,plane,a.id,1,'2027-01-31','2027-01-31 09:00+00','2027-01-31 09:00+00');
  result:=airlinerra_game.aircraft_lease_departure_coverage_v1(a.id,plane,'2027-01-31 13:00+00','2027-01-31 15:00+00');
  IF result->>'eligible' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Unpaid flight allowed'; END IF;
- result:=airlinerra_game.start_delivered_aircraft_lease_v1(a.id,plane);
+ result:=airlinerra_game.run_private_factory_lease_billing_v1(10)->'results'->0;
  IF result->>'status' IS DISTINCT FROM 'paid' OR result->>'coverageEndGameDate' IS DISTINCT FROM '2027-02-28' THEN RAISE EXCEPTION 'First billing failed %',result; END IF;
  result:=airlinerra_game.start_delivered_aircraft_lease_v1(a.id,plane);
  IF result->>'status' IS DISTINCT FROM 'already_paid' THEN RAISE EXCEPTION 'Replay failed'; END IF;
  result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,2);
  IF result->>'status' IS DISTINCT FROM 'not_due' THEN RAISE EXCEPTION 'Early charge'; END IF;
  UPDATE airlinerra_game.test_clock SET t='2027-02-28 12:00+00';
- result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,2);
+ result:=airlinerra_game.run_private_factory_lease_billing_v1(10)->'results'->0;
  IF result->>'status' IS DISTINCT FROM 'paid' OR result->>'coverageEndGameDate' IS DISTINCT FROM '2027-03-31' THEN RAISE EXCEPTION 'Second billing failed %',result; END IF;
  result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,3);
  IF result->>'status' IS DISTINCT FROM 'contract_term_complete' THEN RAISE EXCEPTION 'Overbilling'; END IF;
  IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM initial_cash-532000 OR (SELECT sum(amount_usd) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id) IS DISTINCT FROM initial_cash-532000 THEN RAISE EXCEPTION 'Cash reconciliation failed'; END IF;
+ IF jsonb_array_length(airlinerra_game.run_private_factory_lease_billing_v1(10)->'results')<>0 THEN RAISE EXCEPTION 'Completed lease selected'; END IF;
+ result:=airlinerra_game.aircraft_lease_departure_coverage_v1(a.id,plane,'2027-02-28 13:00+00','2027-02-28 15:00+00');
+ IF result->>'eligible' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Paid flight blocked %',result; END IF;
+ result:=airlinerra_game.aircraft_lease_departure_coverage_v1(a.id,plane,'2027-03-30 22:00+00','2027-03-31 01:00+00');
+ IF result->>'status' IS DISTINCT FROM 'lease_term_expired' THEN RAISE EXCEPTION 'Expired flight allowed %',result; END IF;
  IF (SELECT count(*) FROM airlinerra_game.aircraft_lease_monthly_receipts_v1 WHERE order_id=oid)<>2 THEN RAISE EXCEPTION 'Wrong receipt count'; END IF;
- RAISE NOTICE 'PASS: acquisition to verified delivery, first and second rent, replay, early charge protection, term cap and cash reconciliation';
+ RAISE NOTICE 'PASS: acquisition, verified delivery, private billing worker, replay, early charge protection, term cap, paid and expired flight coverage, cash reconciliation';
 END $test$;
 ROLLBACK;
