@@ -756,9 +756,9 @@ async function loadPlayerReadData({local=false}={}){
   const box=doc.getElementById('player-data-status');
   doc.getElementById('player-data-message').textContent=
    (readStage==='api'
-    ?'Connection unavailable ('+code+').'
+    ?'Airline data request failed ('+code+').'
     :'Airline data was received but the page could not display it ('+code+').')+
-   '';
+   ' No new registration is needed. Please retry the connection.';
   box.hidden=false;
   doc.getElementById('player-data-retry').hidden=false;
   doc.getElementById('setup-create-airline').disabled=true;
