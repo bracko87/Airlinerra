@@ -1,6 +1,9 @@
 -- Review only: preserve legacy delivery eligibility and admit only recorded
 -- private factory lease contracts. Never publish draft offers.
+\if :{?air001_delivery_fixture}
+\else
 BEGIN;
+\endif
 DO $patch$
 DECLARE sig text; preview_sig text; fn regprocedure; src text; marker constant text:='AND approved_offer.offer_status IN (''published'',''retired'')';
  predicate constant text:=$p$AND (
