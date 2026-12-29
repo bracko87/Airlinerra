@@ -1207,6 +1207,7 @@ async function initialize(){
         publishableKey:conf.publishableKey
       });
       setManager(await auth.getUser());
+      await roadmap.authorize().catch(()=>false);
       enablePublicAircraftImageCache();
       if(['overview','onboarding'].includes(selected)){
         initialManagerLanding=true;
@@ -1238,6 +1239,7 @@ async function initialize(){
     });
     auth=session.auth;
     setManager(session.user);
+    await roadmap.authorize().catch(()=>false);
     enablePublicAircraftImageCache();
     if(['overview','onboarding'].includes(selected)){
       initialManagerLanding=true;
