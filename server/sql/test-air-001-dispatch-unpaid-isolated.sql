@@ -504,5 +504,18 @@ BEGIN
  j:=air001_dispatch_fixture.section9_auto_dispatch_due_flight_events_v1(10);
  IF j#>>'{blockerCounts,AIRCRAFT_LEASE_PAYMENT_COVERAGE_REQUIRED}' IS DISTINCT FROM '1' OR EXISTS(SELECT 1 FROM air001_dispatch_fixture.test_dispatch_effects) OR EXISTS(SELECT 1 FROM air001_dispatch_fixture.section9_operated_flight_movements_v1) THEN RAISE EXCEPTION 'Unpaid dispatcher case failed: %',j; END IF;
  RAISE NOTICE 'PASS: actual dispatcher snapshot blocks unpaid departure before side effects';
+ UPDATE air001_dispatch_fixture.test_dispatch_mode SET mode='paid';
+ j:=air001_dispatch_fixture.section9_auto_dispatch_due_flight_events_v1(10);
+ IF j->>'departuresRecorded' IS DISTINCT FROM '1' OR (SELECT count(*) FROM air001_dispatch_fixture.section9_operated_flight_movements_v1)<>1 THEN RAISE EXCEPTION 'Paid departure failed: %',j; END IF;
+ j:=air001_dispatch_fixture.section9_auto_dispatch_due_flight_events_v1(10);
+ IF j->>'departuresRecorded' IS DISTINCT FROM '0' OR (SELECT count(*) FROM air001_dispatch_fixture.section9_operated_flight_movements_v1)<>1 THEN RAISE EXCEPTION 'Replay duplicated departure: %',j; END IF;
+ TRUNCATE air001_dispatch_fixture.section9_operated_flight_movements_v1,air001_dispatch_fixture.test_dispatch_effects;
+ UPDATE air001_dispatch_fixture.section9_dated_flight_occurrences_v1 SET booking_status='open';
+ UPDATE air001_dispatch_fixture.airline_aircraft_inventory SET ownership_type='owned';
+ UPDATE air001_dispatch_fixture.test_dispatch_mode SET mode='ordinary';
+ j:=air001_dispatch_fixture.section9_auto_dispatch_due_flight_events_v1(10);
+ IF j->>'departuresRecorded' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'Owned departure failed: %',j; END IF;
+ RAISE NOTICE 'PASS: paid and owned departures, replay protection';
+
 END $test$;
 ROLLBACK;
