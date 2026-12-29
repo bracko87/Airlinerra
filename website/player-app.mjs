@@ -1217,8 +1217,8 @@ async function initialize(){
       doc.getElementById('local-preview-note').hidden=true;
       showRealBerlinGameTime();
       await loadPlayerReadData({local:true});
-      if(safePlayerView(window.location.hash)==='roadmap')void roadmap.load();
       visible('app');
+      if(safePlayerView(window.location.hash)==='roadmap')void roadmap.load();
     }catch(error){
       // Do not send a signed-in manager back to the account page on every
       // startup failure: account.html immediately redirects verified users here.
@@ -1248,8 +1248,8 @@ async function initialize(){
     }
     showRealBerlinGameTime();
     await loadPlayerReadData();
-    if(safePlayerView(window.location.hash)==='roadmap')void roadmap.load();
     visible('app');
+    if(safePlayerView(window.location.hash)==='roadmap')void roadmap.load();
   }catch(err){
     if(err instanceof PrivateTesterAccessDenied){
       window.location.replace(PLAYER_LOGIN_PATH);return;
