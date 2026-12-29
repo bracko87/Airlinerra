@@ -153,7 +153,7 @@ ALTER TABLE air001_signed_fixture.section9_operated_flight_movements_v1
 -- Fake dependency proof readers are strictly synthetic and never claim real clock or starter evidence.
 CREATE OR REPLACE FUNCTION air001_signed_fixture.section9_verified_berlin_game_hour_v1()
  RETURNS jsonb LANGUAGE sql STABLE AS $$
- SELECT jsonb_build_object('authoritativeGameHourAvailable',true,'gameHourUtc','2026-11-23 18:00:00+00')
+ SELECT jsonb_build_object('authoritativeGameHourAvailable',true,'gameHourUtc','2026-11-23 19:00:00+00')
  $$;
 CREATE OR REPLACE FUNCTION air001_signed_fixture.section9_starter_origin_evidence_v1(uuid,uuid,date)
  RETURNS jsonb LANGUAGE sql STABLE AS $$SELECT '{"verified":true,"airportKey":"TEST-AAA"}'::jsonb$$;
@@ -162,6 +162,7 @@ CREATE OR REPLACE FUNCTION air001_signed_fixture.section9_aircraft_movement_deci
  RETURNS jsonb LANGUAGE sql STABLE AS $$
  SELECT CASE WHEN $1='departed' AND $2='grounded' AND $3=$7 THEN
  '{"allowed":true,"newState":"airborne","newAirport":"TEST-AAA"}'::jsonb
+ WHEN $1='arrived' AND $2='airborne' AND $4=$9 THEN jsonb_build_object('allowed',true,'newState','grounded','newAirport',$8)
  ELSE '{"allowed":false,"reason":"TEST_STATE_NOT_ELIGIBLE"}'::jsonb END $$;
 -- REAL cryptographic signature produced by pgcrypto with synthetic, nonproduction key.
 CREATE FUNCTION air001_signed_fixture.test_sign_event(p_event text,p_time timestamptz,p_entry integer)
@@ -585,5 +586,11 @@ BEGIN
  j:=air001_signed_fixture.section9_record_signed_operated_flight_movement_v1(a,s,1,'2026-11-23',1,'departed',t,e,sig);
  IF j->>'replayed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Replay failed %',j; END IF;
  RAISE NOTICE 'PASS: signed unpaid rejection, paid departure and replay after coverage loss';
+ t:='2026-11-23 19:00+00'; e:='AIR001-SIGNED-ARRIVAL';
+ sig:=encode(extensions.hmac(convert_to(concat_ws(E'\n','airlinerra-operated-game-event-v1','1',a::text,s::text,'1','2026-11-23','1','arrived',to_char(t AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),e),'UTF8'),convert_to(repeat('a',80),'UTF8'),'sha256'),'hex');
+ j:=air001_signed_fixture.section9_record_signed_operated_flight_movement_v1(a,s,1,'2026-11-23',1,'arrived',t,e,sig);
+ IF j->>'movementRecorded' IS DISTINCT FROM 'true' OR NOT EXISTS(SELECT 1 FROM air001_signed_fixture.section9_aircraft_current_position_v1 WHERE location_status='grounded' AND airport_key='TEST-BBB') THEN RAISE EXCEPTION 'Arrival after coverage loss failed %',j; END IF;
+ RAISE NOTICE 'PASS: signed arrival after payment coverage loss';
+
 END $test$;
 ROLLBACK;
