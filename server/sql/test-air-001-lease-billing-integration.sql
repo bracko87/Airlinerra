@@ -16,6 +16,8 @@ CREATE FUNCTION airlinerra_game.section9_verified_world_instant_v1() RETURNS tim
 -- wrappers removed by the companion generated review file.
 \ir review-air-001-billing-integration-body.sql
 \ir review-air-001-private-lease-billing-worker.sql
+CREATE TABLE airlinerra_game.section9_aircraft_current_position_v1(aircraft_inventory_id uuid PRIMARY KEY,airline_id uuid,world_id smallint,location_status text);
+\ir review-air-001-private-lease-expiration.sql
 DO $test$
 DECLARE a record; o record; offer uuid:=gen_random_uuid(); r jsonb; oid uuid; plane uuid; result jsonb; initial_cash numeric; n bigint;
 BEGIN
@@ -57,5 +59,19 @@ BEGIN
  IF result->>'status' IS DISTINCT FROM 'lease_term_expired' THEN RAISE EXCEPTION 'Expired flight allowed %',result; END IF;
  IF (SELECT count(*) FROM airlinerra_game.aircraft_lease_monthly_receipts_v1 WHERE order_id=oid)<>2 THEN RAISE EXCEPTION 'Wrong receipt count'; END IF;
  RAISE NOTICE 'PASS: acquisition, verified delivery, private billing worker, replay, early charge protection, term cap, paid and expired flight coverage, cash reconciliation';
+ IF jsonb_array_length(airlinerra_game.review_expired_factory_leases_v1(10)->'candidates')<>0 THEN RAISE EXCEPTION 'Premature expiration'; END IF;
+ UPDATE airlinerra_game.test_clock SET t='2027-03-31 12:00+00';
+ INSERT INTO airlinerra_game.section9_aircraft_current_position_v1 VALUES(plane,a.id,1,'airborne');
+ result:=airlinerra_game.review_expired_factory_leases_v1(10);
+ IF result#>>'{candidates,0,return_status}' IS DISTINCT FROM 'await_arrival' OR result#>>'{candidates,0,order_id}' IS DISTINCT FROM oid::text THEN RAISE EXCEPTION 'Airborne expiry failed %',result; END IF;
+ UPDATE airlinerra_game.section9_aircraft_current_position_v1 SET location_status='grounded' WHERE aircraft_inventory_id=plane;
+ result:=airlinerra_game.review_expired_factory_leases_v1(10);
+ IF result#>>'{candidates,0,return_status}' IS DISTINCT FROM 'grounded_review_required' OR result#>>'{candidates,0,return_authorized}' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Grounded expiry failed %',result; END IF;
+ DELETE FROM airlinerra_game.section9_aircraft_current_position_v1 WHERE aircraft_inventory_id=plane;
+ result:=airlinerra_game.review_expired_factory_leases_v1(10);
+ IF result#>>'{candidates,0,return_status}' IS DISTINCT FROM 'position_unverified' THEN RAISE EXCEPTION 'Unknown position expiry failed %',result; END IF;
+ IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM initial_cash-532000 THEN RAISE EXCEPTION 'Expiry review changed cash'; END IF;
+ RAISE NOTICE 'PASS: private lease expiry, airborne deferral, grounded review, unknown position and unchanged cash';
+
 END $test$;
 ROLLBACK;
