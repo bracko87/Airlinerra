@@ -1,5 +1,14 @@
 -- LOCAL REVIEW ONLY. Do not install before billing, delivery and dispatch gates pass.
 BEGIN;
+CREATE TABLE IF NOT EXISTS airlinerra_game.private_factory_lease_contracts_v1 (
+ order_id uuid PRIMARY KEY REFERENCES airlinerra_game.aircraft_acquisition_orders_v1(order_id) ON DELETE RESTRICT,
+ offer_id uuid NOT NULL,
+ airline_id uuid NOT NULL,
+ player_id uuid NOT NULL,
+ aircraft_inventory_id uuid NOT NULL UNIQUE
+);
+ALTER TABLE airlinerra_game.private_factory_lease_contracts_v1 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON airlinerra_game.private_factory_lease_contracts_v1 FROM PUBLIC,anon,authenticated;
 CREATE OR REPLACE FUNCTION airlinerra_game.order_private_factory_lease_v1(p_player_id uuid, p_airline_id uuid, p_offer_id uuid, p_request_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -120,6 +129,8 @@ BEGIN
  VALUES((receipt->>'orderId')::uuid,1,model.configuration_id,
    model.manufacturer_name,CASE WHEN using_stock THEN 'stock'
    ELSE 'factory_queue' END,factory_day,chosen_due);
+ INSERT INTO airlinerra_game.private_factory_lease_contracts_v1(order_id,offer_id,airline_id,player_id,aircraft_inventory_id)
+ VALUES(new_order_id,p_offer_id,p_airline_id,p_player_id,fleet_id);
  RETURN receipt||jsonb_build_object(
   'deliveryDueAt',chosen_due,'deliverySource',
    CASE WHEN using_stock THEN 'stock' ELSE 'factory_queue' END,
