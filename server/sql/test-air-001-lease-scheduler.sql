@@ -555,6 +555,20 @@ BEGIN
  OR (SELECT sum(amount_usd) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id) IS DISTINCT FROM ledger_before
  OR (SELECT count(*) FROM airlinerra_game.aircraft_acquisition_orders_v1 WHERE order_id=ANY(expected) AND order_status='delivered_pending_inspection')<>11 THEN RAISE EXCEPTION 'Deferred closeout mutated finances or terminal state'; END IF;
  RAISE NOTICE 'PASS: all eleven deferred contracts reached in two bounded batches with unchanged finances';
+ -- Ten older candidates lack signed inspection evidence. They cannot starve the
+ -- eleventh verified lease, nor cause any premature payment for themselves.
+ UPDATE airlinerra_game.section9_aircraft_delivery_position_v1
+ SET anchored_game_date='2027-03-30',inspection_reviewed_at=NULL
+ WHERE acquisition_order_id=ANY(expected[1:10]);
+ r:=airlinerra_game.run_private_factory_lease_billing_v1(10);
+ IF r->>'status' IS DISTINCT FROM 'private_lease_batch_checked' OR jsonb_array_length(r->'results')<>10
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(r->'results') x WHERE x->>'status' IS DISTINCT FROM 'delivery_not_verified') THEN RAISE EXCEPTION 'Blocked billing batch failed: %',r; END IF;
+ r:=airlinerra_game.run_private_factory_lease_billing_v1(10);
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'results') x WHERE x->>'orderId'=expected[11]::text AND x->>'status'='paid')
+ OR (SELECT count(*) FROM airlinerra_game.aircraft_lease_monthly_receipts_v1 WHERE order_id=ANY(expected))<>1
+ OR (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM cash_before-133000
+ OR (SELECT sum(amount_usd) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id) IS DISTINCT FROM ledger_before-133000 THEN RAISE EXCEPTION 'Billing rotation or accounting failed: %',r; END IF;
+ RAISE NOTICE 'PASS: blocked billing candidates do not starve a later verified installment';
 END $extra$;
 
 ROLLBACK;
