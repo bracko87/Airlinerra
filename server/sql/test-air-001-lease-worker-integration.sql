@@ -32,8 +32,8 @@ CREATE TABLE airlinerra_game.section9_flight_cancellation_receipts_v1(occurrence
 CREATE TABLE airlinerra_game.section9_disruption_release_v1(world_id smallint,cancellation_enabled boolean);
 INSERT INTO airlinerra_game.section9_disruption_release_v1 VALUES(1,true);
 -- Connecting itinerary recovery is outside this focused fixture; refuse it rather than simulate success.
-CREATE FUNCTION airlinerra_game.section9_automatic_disruption_ready_v1() RETURNS boolean LANGUAGE sql AS $SELECT false$;
-CREATE FUNCTION airlinerra_game.section9_recover_connecting_passengers_v1(text,text,integer) RETURNS jsonb LANGUAGE sql AS $SELECT '{"recovered":false}'::jsonb$;
+CREATE FUNCTION airlinerra_game.section9_automatic_disruption_ready_v1() RETURNS boolean LANGUAGE sql AS $$SELECT false$$;
+CREATE FUNCTION airlinerra_game.section9_recover_connecting_passengers_v1(text,text,integer) RETURNS jsonb LANGUAGE sql AS $$SELECT '{"recovered":false}'::jsonb$$;
 -- Existing production definitions are installed by the candidate, after fixture construction.
 CREATE OR REPLACE FUNCTION airlinerra_game.section9_cancel_with_passenger_recovery_v1(p_occurrence uuid, p_reason text)
  RETURNS jsonb
@@ -244,198 +244,8 @@ BEGIN
  THEN RETURN jsonb_build_object('withinWindow',false,'readOnly',true);END IF;
  weekly_item:=flight.weekly_schedule->(p_weekly_entry-1);
  IF jsonb_typeof(weekly_item)<>'object'
- OR coalesce(weekly_item->>'day','') !~ '^[0-6]\ir review-air-001-lease-return-clearance.sql
-\ir review-air-001-private-lease-expiration.sql
-\ir review-air-001-lease-settlement-preflight.sql
-\ir review-air-001-lease-return-state.sql
-\ir review-air-001-lease-return-transaction.sql
-DO $test$
-DECLARE a record; o record; offer uuid:=gen_random_uuid(); r jsonb; oid uuid; plane uuid; result jsonb; initial_cash numeric; n bigint; sid uuid:=gen_random_uuid(); occ uuid:=gen_random_uuid(); physical text;
-BEGIN
- SELECT * INTO STRICT a FROM airlinerra_game.airlines WHERE id='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1';
- SELECT * INTO STRICT o FROM airlinerra_game.aircraft_acquisition_offers_v1 WHERE transaction_type='purchase' AND offer_status='published' LIMIT 1;
- initial_cash:=a.cash_usd;
- INSERT INTO airlinerra_game.airline_ledger(airline_id,entry_kind,amount_usd)
- SELECT a.id,'STARTING_CAPITAL',initial_cash-coalesce(sum(amount_usd),0) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id HAVING initial_cash<>coalesce(sum(amount_usd),0);
- INSERT INTO airlinerra_game.aircraft_acquisition_offers_v1(offer_id,world_id,configuration_id,offer_status,pricing_basis,transaction_type,upfront_price_usd,recurring_monthly_usd,contract_months,delivery_days)
- VALUES(offer,1,o.configuration_id,'draft','AIRLINERRA_NEW_FACTORY_GAME_ESTIMATE_V2','lease',266000,133000,2,7);
- INSERT INTO airlinerra_game.private_factory_lease_v1 VALUES(a.id,a.owner_player_id,now()+interval '1 hour') ON CONFLICT(airline_id) DO UPDATE SET player_id=excluded.player_id,expires_at=excluded.expires_at;
- r:=airlinerra_game.order_private_factory_lease_v1(a.owner_player_id,a.id,offer,gen_random_uuid());
- oid:=(r->>'orderId')::uuid; plane:=(r->>'aircraftInventoryId')::uuid;
- IF jsonb_array_length(airlinerra_game.run_private_factory_lease_billing_v1(10)->'results')<>0 THEN RAISE EXCEPTION 'Undelivered lease selected by worker'; END IF;
- result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,1);
- IF result->>'status' IS DISTINCT FROM 'delivery_not_verified' THEN RAISE EXCEPTION 'Premature billing %',result; END IF;
- -- Simulate signed delivery only inside this rolled-back fixture.
- UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET order_status='delivered_pending_inspection',delivery_due_at='2027-01-31 08:00+00' WHERE order_id=oid;
- UPDATE airlinerra_game.airline_aircraft_inventory SET fleet_status='in_service' WHERE id=plane;
- INSERT INTO airlinerra_game.section9_aircraft_delivery_position_v1 VALUES(oid,plane,a.id,1,'2027-01-31','2027-01-31 09:00+00','2027-01-31 09:00+00');
- result:=airlinerra_game.aircraft_lease_departure_coverage_v1(a.id,plane,'2027-01-31 13:00+00','2027-01-31 15:00+00');
- IF result->>'eligible' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Unpaid flight allowed'; END IF;
- result:=airlinerra_game.run_private_factory_lease_billing_v1(10)->'results'->0;
- IF result->>'status' IS DISTINCT FROM 'paid' OR result->>'coverageEndGameDate' IS DISTINCT FROM '2027-02-28' THEN RAISE EXCEPTION 'First billing failed %',result; END IF;
- result:=airlinerra_game.start_delivered_aircraft_lease_v1(a.id,plane);
- IF result->>'status' IS DISTINCT FROM 'already_paid' THEN RAISE EXCEPTION 'Replay failed'; END IF;
- result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,2);
- IF result->>'status' IS DISTINCT FROM 'not_due' THEN RAISE EXCEPTION 'Early charge'; END IF;
- UPDATE airlinerra_game.test_clock SET t='2027-02-28 12:00+00';
- result:=airlinerra_game.run_private_factory_lease_billing_v1(10)->'results'->0;
- IF result->>'status' IS DISTINCT FROM 'paid' OR result->>'coverageEndGameDate' IS DISTINCT FROM '2027-03-31' THEN RAISE EXCEPTION 'Second billing failed %',result; END IF;
- result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,3);
- IF result->>'status' IS DISTINCT FROM 'contract_term_complete' THEN RAISE EXCEPTION 'Overbilling'; END IF;
- IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM initial_cash-532000 OR (SELECT sum(amount_usd) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id) IS DISTINCT FROM initial_cash-532000 THEN RAISE EXCEPTION 'Cash reconciliation failed'; END IF;
- IF jsonb_array_length(airlinerra_game.run_private_factory_lease_billing_v1(10)->'results')<>0 THEN RAISE EXCEPTION 'Completed lease selected'; END IF;
- result:=airlinerra_game.aircraft_lease_departure_coverage_v1(a.id,plane,'2027-02-28 13:00+00','2027-02-28 15:00+00');
- IF result->>'eligible' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Paid flight blocked %',result; END IF;
- result:=airlinerra_game.aircraft_lease_departure_coverage_v1(a.id,plane,'2027-03-30 22:00+00','2027-03-31 01:00+00');
- IF result->>'status' IS DISTINCT FROM 'lease_term_expired' THEN RAISE EXCEPTION 'Expired flight allowed %',result; END IF;
- IF (SELECT count(*) FROM airlinerra_game.aircraft_lease_monthly_receipts_v1 WHERE order_id=oid)<>2 THEN RAISE EXCEPTION 'Wrong receipt count'; END IF;
- RAISE NOTICE 'PASS: acquisition, verified delivery, private billing worker, replay, early charge protection, term cap, paid and expired flight coverage, cash reconciliation';
- IF jsonb_array_length(airlinerra_game.review_expired_factory_leases_v1(10)->'candidates')<>0 THEN RAISE EXCEPTION 'Premature expiration'; END IF;
- UPDATE airlinerra_game.test_clock SET t='2027-03-31 12:00+00';
- INSERT INTO airlinerra_game.section9_aircraft_current_position_v1 VALUES(plane,a.id,1,'airborne',NULL);
- result:=airlinerra_game.review_expired_factory_leases_v1(10);
- IF result#>>'{candidates,0,return_status}' IS DISTINCT FROM 'await_arrival' OR result#>>'{candidates,0,order_id}' IS DISTINCT FROM oid::text THEN RAISE EXCEPTION 'Airborne expiry failed %',result; END IF;
- UPDATE airlinerra_game.section9_aircraft_current_position_v1 SET location_status='grounded' WHERE aircraft_inventory_id=plane;
- result:=airlinerra_game.review_expired_factory_leases_v1(10);
- IF result#>>'{candidates,0,return_status}' IS DISTINCT FROM 'grounded_review_required' OR result#>>'{candidates,0,return_authorized}' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Grounded expiry failed %',result; END IF;
- DELETE FROM airlinerra_game.section9_aircraft_current_position_v1 WHERE aircraft_inventory_id=plane;
- result:=airlinerra_game.review_expired_factory_leases_v1(10);
- IF result#>>'{candidates,0,return_status}' IS DISTINCT FROM 'position_unverified' THEN RAISE EXCEPTION 'Unknown position expiry failed %',result; END IF;
- IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM initial_cash-532000 THEN RAISE EXCEPTION 'Expiry review changed cash'; END IF;
- RAISE NOTICE 'PASS: private lease expiry, airborne deferral, grounded review, unknown position and unchanged cash';
-
- result:=airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'ground_position_unverified' THEN RAISE EXCEPTION 'Missing position not blocked %',result; END IF;
- INSERT INTO airlinerra_game.section9_aircraft_current_position_v1 VALUES(plane,a.id,1,'airborne',NULL);
- result:=airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'ground_position_unverified' THEN RAISE EXCEPTION 'Airborne not blocked %',result; END IF;
- UPDATE airlinerra_game.section9_aircraft_current_position_v1 SET location_status='grounded',airport_key='TEST' WHERE aircraft_inventory_id=plane;
- INSERT INTO airlinerra_game.airline_flight_schedule_drafts_v1(id,aircraft_inventory_id,airline_id,world_id,version,status,operationally_verified,weekly_schedule,reference_departure_utc,reference_arrival_utc,origin_airport_key,destination_airport_key,updated_at)
- VALUES(sid,plane,a.id,1,1,'active',true,'[{"day":2,"time":"16:00"}]','2027-03-31 16:00+00','2027-03-31 17:00+00','A','B',now());
- INSERT INTO airlinerra_game.section6_airport_slot_capacity_v1 VALUES(1,'A'),(1,'B');
- INSERT INTO airlinerra_game.section6_weekly_airport_slot_reservations_v1 VALUES(sid,'A','departure'),(sid,'B','arrival');
- physical:=sid::text||':2027-03-31:1';
- INSERT INTO airlinerra_game.section9_dated_flight_occurrences_v1 VALUES(occ,sid,a.id,1,'2027-03-31',1,'2027-03-31 16:00+00','open',10,0,'game_verified_saleable_schedule_v1');
- INSERT INTO airlinerra_game.section9_occurrence_capacity_inventory_v1 VALUES(physical,a.id,sid,1,'2027-03-31 16:00+00',10,0);
- INSERT INTO airlinerra_game.section9_passenger_reservation_batches_v1 VALUES(occ,10,79,'reserved',false,0);
- result:=airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'schedule_clearance_required' THEN RAISE EXCEPTION 'Active route not blocked %',result; END IF;
- result:=airlinerra_game.review_run_factory_lease_closeout_v1(10)->'results'->0;
- IF NOT EXISTS(SELECT 1 FROM airlinerra_game.airline_flight_schedule_drafts_v1 WHERE id=sid AND status='cancelled') OR EXISTS(SELECT 1 FROM airlinerra_game.section6_weekly_airport_slot_reservations_v1 WHERE schedule_id=sid) OR NOT EXISTS(SELECT 1 FROM airlinerra_game.section9_passenger_reservation_batches_v1 WHERE occurrence_id=occ AND reservation_status='cancelled') THEN RAISE EXCEPTION 'Route cancellation failed %',result; END IF;
- IF result->>'status' IS DISTINCT FROM 'lease_completed' OR result->>'upfrontRefundUsd' IS DISTINCT FROM '0' THEN RAISE EXCEPTION 'Return failed %',result; END IF;
- IF (SELECT fleet_status FROM airlinerra_game.airline_aircraft_inventory WHERE id=plane) IS DISTINCT FROM 'returned_to_lessor' OR (SELECT order_status FROM airlinerra_game.aircraft_acquisition_orders_v1 WHERE order_id=oid) IS DISTINCT FROM 'lease_completed' THEN RAISE EXCEPTION 'Terminal state missing'; END IF;
- result:=airlinerra_game.review_complete_factory_lease_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'already_completed' THEN RAISE EXCEPTION 'Replay failed %',result; END IF;
- IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM initial_cash-532000 OR (SELECT sum(amount_usd) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id) IS DISTINCT FROM initial_cash-532000 THEN RAISE EXCEPTION 'Return changed finances'; END IF;
- BEGIN
- UPDATE airlinerra_game.airline_aircraft_inventory SET fleet_status='in_service' WHERE id=plane;
- RAISE EXCEPTION 'Returned aircraft reactivated';
- EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- BEGIN
- UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET order_status='delivered_pending_inspection' WHERE order_id=oid;
- RAISE EXCEPTION 'Completed lease reopened';
- EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- RAISE NOTICE 'PASS: terminal return, replay, zero refund, unchanged cash and ledger, immutable terminal states';
-END $test$;
-ROLLBACK;
-
- OR coalesce(weekly_item->>'time','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]\ir review-air-001-lease-return-clearance.sql
-\ir review-air-001-private-lease-expiration.sql
-\ir review-air-001-lease-settlement-preflight.sql
-\ir review-air-001-lease-return-state.sql
-\ir review-air-001-lease-return-transaction.sql
-DO $test$
-DECLARE a record; o record; offer uuid:=gen_random_uuid(); r jsonb; oid uuid; plane uuid; result jsonb; initial_cash numeric; n bigint;
-BEGIN
- SELECT * INTO STRICT a FROM airlinerra_game.airlines WHERE id='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1';
- SELECT * INTO STRICT o FROM airlinerra_game.aircraft_acquisition_offers_v1 WHERE transaction_type='purchase' AND offer_status='published' LIMIT 1;
- initial_cash:=a.cash_usd;
- INSERT INTO airlinerra_game.airline_ledger(airline_id,entry_kind,amount_usd)
- SELECT a.id,'STARTING_CAPITAL',initial_cash-coalesce(sum(amount_usd),0) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id HAVING initial_cash<>coalesce(sum(amount_usd),0);
- INSERT INTO airlinerra_game.aircraft_acquisition_offers_v1(offer_id,world_id,configuration_id,offer_status,pricing_basis,transaction_type,upfront_price_usd,recurring_monthly_usd,contract_months,delivery_days)
- VALUES(offer,1,o.configuration_id,'draft','AIRLINERRA_NEW_FACTORY_GAME_ESTIMATE_V2','lease',266000,133000,2,7);
- INSERT INTO airlinerra_game.private_factory_lease_v1 VALUES(a.id,a.owner_player_id,now()+interval '1 hour') ON CONFLICT(airline_id) DO UPDATE SET player_id=excluded.player_id,expires_at=excluded.expires_at;
- r:=airlinerra_game.order_private_factory_lease_v1(a.owner_player_id,a.id,offer,gen_random_uuid());
- oid:=(r->>'orderId')::uuid; plane:=(r->>'aircraftInventoryId')::uuid;
- IF jsonb_array_length(airlinerra_game.run_private_factory_lease_billing_v1(10)->'results')<>0 THEN RAISE EXCEPTION 'Undelivered lease selected by worker'; END IF;
- result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,1);
- IF result->>'status' IS DISTINCT FROM 'delivery_not_verified' THEN RAISE EXCEPTION 'Premature billing %',result; END IF;
- -- Simulate signed delivery only inside this rolled-back fixture.
- UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET order_status='delivered_pending_inspection',delivery_due_at='2027-01-31 08:00+00' WHERE order_id=oid;
- UPDATE airlinerra_game.airline_aircraft_inventory SET fleet_status='in_service' WHERE id=plane;
- INSERT INTO airlinerra_game.section9_aircraft_delivery_position_v1 VALUES(oid,plane,a.id,1,'2027-01-31','2027-01-31 09:00+00','2027-01-31 09:00+00');
- result:=airlinerra_game.aircraft_lease_departure_coverage_v1(a.id,plane,'2027-01-31 13:00+00','2027-01-31 15:00+00');
- IF result->>'eligible' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Unpaid flight allowed'; END IF;
- result:=airlinerra_game.run_private_factory_lease_billing_v1(10)->'results'->0;
- IF result->>'status' IS DISTINCT FROM 'paid' OR result->>'coverageEndGameDate' IS DISTINCT FROM '2027-02-28' THEN RAISE EXCEPTION 'First billing failed %',result; END IF;
- result:=airlinerra_game.start_delivered_aircraft_lease_v1(a.id,plane);
- IF result->>'status' IS DISTINCT FROM 'already_paid' THEN RAISE EXCEPTION 'Replay failed'; END IF;
- result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,2);
- IF result->>'status' IS DISTINCT FROM 'not_due' THEN RAISE EXCEPTION 'Early charge'; END IF;
- UPDATE airlinerra_game.test_clock SET t='2027-02-28 12:00+00';
- result:=airlinerra_game.run_private_factory_lease_billing_v1(10)->'results'->0;
- IF result->>'status' IS DISTINCT FROM 'paid' OR result->>'coverageEndGameDate' IS DISTINCT FROM '2027-03-31' THEN RAISE EXCEPTION 'Second billing failed %',result; END IF;
- result:=airlinerra_game.post_aircraft_lease_month_v1(a.id,oid,3);
- IF result->>'status' IS DISTINCT FROM 'contract_term_complete' THEN RAISE EXCEPTION 'Overbilling'; END IF;
- IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM initial_cash-532000 OR (SELECT sum(amount_usd) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id) IS DISTINCT FROM initial_cash-532000 THEN RAISE EXCEPTION 'Cash reconciliation failed'; END IF;
- IF jsonb_array_length(airlinerra_game.run_private_factory_lease_billing_v1(10)->'results')<>0 THEN RAISE EXCEPTION 'Completed lease selected'; END IF;
- result:=airlinerra_game.aircraft_lease_departure_coverage_v1(a.id,plane,'2027-02-28 13:00+00','2027-02-28 15:00+00');
- IF result->>'eligible' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Paid flight blocked %',result; END IF;
- result:=airlinerra_game.aircraft_lease_departure_coverage_v1(a.id,plane,'2027-03-30 22:00+00','2027-03-31 01:00+00');
- IF result->>'status' IS DISTINCT FROM 'lease_term_expired' THEN RAISE EXCEPTION 'Expired flight allowed %',result; END IF;
- IF (SELECT count(*) FROM airlinerra_game.aircraft_lease_monthly_receipts_v1 WHERE order_id=oid)<>2 THEN RAISE EXCEPTION 'Wrong receipt count'; END IF;
- RAISE NOTICE 'PASS: acquisition, verified delivery, private billing worker, replay, early charge protection, term cap, paid and expired flight coverage, cash reconciliation';
- IF jsonb_array_length(airlinerra_game.review_expired_factory_leases_v1(10)->'candidates')<>0 THEN RAISE EXCEPTION 'Premature expiration'; END IF;
- UPDATE airlinerra_game.test_clock SET t='2027-03-31 12:00+00';
- INSERT INTO airlinerra_game.section9_aircraft_current_position_v1 VALUES(plane,a.id,1,'airborne',NULL);
- result:=airlinerra_game.review_expired_factory_leases_v1(10);
- IF result#>>'{candidates,0,return_status}' IS DISTINCT FROM 'await_arrival' OR result#>>'{candidates,0,order_id}' IS DISTINCT FROM oid::text THEN RAISE EXCEPTION 'Airborne expiry failed %',result; END IF;
- UPDATE airlinerra_game.section9_aircraft_current_position_v1 SET location_status='grounded' WHERE aircraft_inventory_id=plane;
- result:=airlinerra_game.review_expired_factory_leases_v1(10);
- IF result#>>'{candidates,0,return_status}' IS DISTINCT FROM 'grounded_review_required' OR result#>>'{candidates,0,return_authorized}' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Grounded expiry failed %',result; END IF;
- DELETE FROM airlinerra_game.section9_aircraft_current_position_v1 WHERE aircraft_inventory_id=plane;
- result:=airlinerra_game.review_expired_factory_leases_v1(10);
- IF result#>>'{candidates,0,return_status}' IS DISTINCT FROM 'position_unverified' THEN RAISE EXCEPTION 'Unknown position expiry failed %',result; END IF;
- IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM initial_cash-532000 THEN RAISE EXCEPTION 'Expiry review changed cash'; END IF;
- RAISE NOTICE 'PASS: private lease expiry, airborne deferral, grounded review, unknown position and unchanged cash';
-
- result:=airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'ground_position_unverified' THEN RAISE EXCEPTION 'Missing position not blocked %',result; END IF;
- INSERT INTO airlinerra_game.section9_aircraft_current_position_v1 VALUES(plane,a.id,1,'airborne',NULL);
- result:=airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'ground_position_unverified' THEN RAISE EXCEPTION 'Airborne not blocked %',result; END IF;
- UPDATE airlinerra_game.section9_aircraft_current_position_v1 SET location_status='grounded',airport_key='TEST' WHERE aircraft_inventory_id=plane;
- INSERT INTO airlinerra_game.airline_flight_schedule_drafts_v1 VALUES(plane,a.id,'active');
- result:=airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'schedule_clearance_required' THEN RAISE EXCEPTION 'Active schedule not blocked %',result; END IF;
- UPDATE airlinerra_game.airline_flight_schedule_drafts_v1 SET status='cancelled' WHERE aircraft_inventory_id=plane;
- INSERT INTO airlinerra_game.section9_operated_flight_movements_v1 VALUES(plane,a.id,'departed','TEST-1','2027-03-30 10:00+00');
- result:=airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'unresolved_movement' THEN RAISE EXCEPTION 'Unresolved movement not blocked %',result; END IF;
- INSERT INTO airlinerra_game.section9_operated_flight_movements_v1 VALUES(plane,a.id,'arrived','TEST-1','2027-03-30 12:00+00');
- result:=airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid);
- IF result->>'basicClearancePassed' IS DISTINCT FROM 'true' OR result->>'cleared' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Basic clearance failed %',result; END IF;
- RAISE NOTICE 'PASS: return clearance blocks unknown position, airborne aircraft, active schedules and unresolved movements; settlement remains locked';
- result:=airlinerra_game.review_factory_lease_settlement_v1(a.id,oid);
- IF result->>'settlementReady' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Settlement failed %',result; END IF;
- result:=airlinerra_game.review_complete_factory_lease_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'lease_completed' OR result->>'upfrontRefundUsd' IS DISTINCT FROM '0' THEN RAISE EXCEPTION 'Return failed %',result; END IF;
- IF (SELECT fleet_status FROM airlinerra_game.airline_aircraft_inventory WHERE id=plane) IS DISTINCT FROM 'returned_to_lessor' OR (SELECT order_status FROM airlinerra_game.aircraft_acquisition_orders_v1 WHERE order_id=oid) IS DISTINCT FROM 'lease_completed' THEN RAISE EXCEPTION 'Terminal state missing'; END IF;
- result:=airlinerra_game.review_complete_factory_lease_v1(a.id,oid);
- IF result->>'status' IS DISTINCT FROM 'already_completed' THEN RAISE EXCEPTION 'Replay failed %',result; END IF;
- IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM initial_cash-532000 OR (SELECT sum(amount_usd) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id) IS DISTINCT FROM initial_cash-532000 THEN RAISE EXCEPTION 'Return changed finances'; END IF;
- BEGIN
- UPDATE airlinerra_game.airline_aircraft_inventory SET fleet_status='in_service' WHERE id=plane;
- RAISE EXCEPTION 'Returned aircraft reactivated';
- EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- BEGIN
- UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET order_status='delivered_pending_inspection' WHERE order_id=oid;
- RAISE EXCEPTION 'Completed lease reopened';
- EXCEPTION WHEN insufficient_privilege THEN NULL; END;
- RAISE NOTICE 'PASS: terminal return, replay, zero refund, unchanged cash and ledger, immutable terminal states';
-END $test$;
-ROLLBACK;
-
+ OR coalesce(weekly_item->>'day','') !~ '^[0-6]$'
+ OR coalesce(weekly_item->>'time','') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
  OR (weekly_item->>'day')::integer<>extract(isodow from p_local_date)::integer-1
  THEN RETURN jsonb_build_object('withinWindow',false,'readOnly',true);END IF;
  expected_local:=p_local_date::timestamp+(weekly_item->>'time')::time;
@@ -586,13 +396,13 @@ REVOKE ALL ON FUNCTION airlinerra_game.process_player_route_closures_v1() FROM P
 -- Local test runner invokes process_player_route_closures_v1(); production cron not installed.
 
 CREATE TRIGGER fixture_schedule_guard BEFORE UPDATE ON airlinerra_game.airline_flight_schedule_drafts_v1 FOR EACH ROW EXECUTE FUNCTION airlinerra_game.section9_guard_schedule_activation_update_v1();
-\ir review-air-001-lease-route-closure.sql
-\ir review-air-001-lease-closeout-worker.sql
 \ir review-air-001-lease-return-clearance.sql
 \ir review-air-001-private-lease-expiration.sql
 \ir review-air-001-lease-settlement-preflight.sql
 \ir review-air-001-lease-return-state.sql
 \ir review-air-001-lease-return-transaction.sql
+\ir review-air-001-lease-route-closure.sql
+\ir review-air-001-lease-closeout-worker.sql
 DO $test$
 DECLARE a record; o record; offer uuid:=gen_random_uuid(); r jsonb; oid uuid; plane uuid; result jsonb; initial_cash numeric; n bigint;
 BEGIN
