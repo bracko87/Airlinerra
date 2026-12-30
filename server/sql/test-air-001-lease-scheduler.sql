@@ -396,7 +396,13 @@ REVOKE ALL ON FUNCTION airlinerra_game.process_player_route_closures_v1() FROM P
 -- Local test runner invokes process_player_route_closures_v1(); production cron not installed.
 
 CREATE TRIGGER fixture_schedule_guard BEFORE UPDATE ON airlinerra_game.airline_flight_schedule_drafts_v1 FOR EACH ROW EXECUTE FUNCTION airlinerra_game.section9_guard_schedule_activation_update_v1();
+CREATE TABLE airlinerra_game.section9_game_maintenance_jobs_v1(job_id uuid PRIMARY KEY,aircraft_inventory_id uuid,status text NOT NULL);
+CREATE TABLE airlinerra_game.section9_maintenance_relocation_trips_v1(aircraft_inventory_id uuid,status text NOT NULL);
+CREATE TABLE airlinerra_game.aircraft_storage_relocation_requests_v1(aircraft_inventory_id uuid,status text NOT NULL);
+CREATE TABLE airlinerra_game.aircraft_storage_sessions_v1(aircraft_inventory_id uuid,storage_ended_utc timestamptz);
+CREATE TABLE airlinerra_game.cabin_refit_bookings_v1(job_id uuid,aircraft_inventory_id uuid,applied_at timestamptz);
 \ir review-air-001-lease-return-clearance.sql
+\ir review-air-001-lease-operational-clearance.sql
 \ir review-air-001-private-lease-expiration.sql
 \ir review-air-001-lease-settlement-preflight.sql
 \ir review-air-001-lease-return-state.sql
