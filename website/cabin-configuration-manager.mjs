@@ -535,7 +535,7 @@ export function createCabinConfigurationManager({doc,host,factoryHost,onDirector
   if(!current.connected||!current.airline?.id){
    host.textContent='Connect an airline to design cabin configurations.';return}
   if(!loaded){host.textContent='Loading cabin configuration database…';return}
-  const aircraftList=(loaded.aircraft||[]).filter(a=>a.useType!=='cargo');
+  const aircraftList=(loaded.aircraft||[]).filter(a=>a.useType!=='cargo'&&a.fleetStatus!=='returned_to_lessor');
   const models=new Map();
   for(const a of aircraftList){
    const key=a.manufacturer+'|'+a.model;
@@ -738,7 +738,7 @@ export function createCabinConfigurationManager({doc,host,factoryHost,onDirector
    if(old!==currentId){selectedId=null;designName='';selectedDesignId='';}
    void reload();
   },
-  selectAircraft(id){if(!loaded?.aircraft?.some(a=>a.aircraftInventoryId===id))return;
+  selectAircraft(id){if(!loaded?.aircraft?.some(a=>a.aircraftInventoryId===id&&a.fleetStatus!=='returned_to_lessor'))return;
    selectedId=id;plan=null;render()},
   setFactoryAircraft(offer){
    pendingFactoryOffer=offer?{

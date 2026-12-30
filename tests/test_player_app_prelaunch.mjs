@@ -11,7 +11,7 @@ import {TESTER_ORIGIN,TESTER_AUTH_URL} from '../website/invited-tester-entry.mjs
 
 test('player application has complete distinct navigation and bounded hash routes',()=>{
   assert.equal(PLAYER_APP_PATH,'/player.html');
-  assert.equal(PLAYER_VIEWS.length,52);
+  assert.equal(PLAYER_VIEWS.length,53);
   assert.equal(new Set(PLAYER_VIEWS).size,PLAYER_VIEWS.length);
   for(const route of ['aircraft-library','aircraft-profile','airport-profile','holding','infrastructure','staff','employees-pilots','employees-board','employees-payroll','marketing-reputation','marketing-research','statistics','rankings'])
    assert.ok(PLAYER_VIEWS.includes(route),route);
@@ -101,7 +101,7 @@ test('grouped horizontal dropdowns keep all ten game routes accessible',async()=
     finance:['finances'],
     statistics:['statistics','statistics-airlines','statistics-airports','statistics-aircraft','rankings'],
     account:[],
-    settings:['airline','onboarding','profile','worlds','airports','aircraft-library','airport-profile','settings','interface','notifications','help']
+    settings:['airline','onboarding','profile','worlds','airports','aircraft-library','airport-profile','settings','roadmap','interface','notifications','help']
   };
   const dashboard='<a class="nav-direct" href="#overview" data-view-link="overview">Dashboard</a>';
   assert.ok(html.includes(dashboard),'Dashboard is a separate first navigation link');

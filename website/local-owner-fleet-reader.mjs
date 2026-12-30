@@ -40,7 +40,29 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
    throw Error('Invalid airline aircraft response');
   return result;
  }
+ const pendingAutomaticOrders=new Map();
  const fleetClient=Object.freeze({
+  acquireBulk:async({airlineId,offerId,quantity,requestId})=>{
+   if(!Number.isInteger(quantity)||quantity<1||quantity>10)throw Error('Invalid quantity');
+   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
+   const key='bulk|'+airlineId+'|'+offerId+'|'+quantity;
+   const id=requestId||pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
+   if(!id)throw Error('Secure request ID unavailable');
+   pendingAutomaticOrders.set(key,id);
+   const result=await read(FLEET_PATH,{action:'acquire-bulk',airlineId,offerId,quantity,requestId:id});
+   pendingAutomaticOrders.delete(key);
+   return result;
+  },
+  acquireAutomatic:async({airlineId,offerId,requestId})=>{
+   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
+   const key=airlineId+'|'+offerId;
+   const id=requestId||pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
+   if(!id)throw Error('Secure request ID unavailable');
+   pendingAutomaticOrders.set(key,id);
+   const result=await read(FLEET_PATH,{action:'acquire-auto',airlineId,offerId,requestId:id});
+   pendingAutomaticOrders.delete(key);
+   return result;
+  },
   list:airlineId=>read(FLEET_PATH,{action:'list',airlineId}),
   listUsed:({airlineId,page=0,filterMode='all',search='',manufacturer='',family='',model='',configuration=''})=>
    read(FLEET_PATH,{action:'list-used',airlineId,page,filterMode,search,manufacturer,family,model,configuration}),
@@ -74,6 +96,8 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
   routeForecast:({airlineId,aircraftInventoryId,originAirportKey,destinationAirportKey,departureStand,arrivalStand,parkingMinutes,loadPercent=50,economyFareUsd=null})=>
    read(SCHEDULE_PATH,{action:'route-forecast',airlineId,aircraftInventoryId,originAirportKey,destinationAirportKey,departureStand,arrivalStand,parkingMinutes,loadPercent,economyFareUsd}),
   routeCancellationPreview:({airlineId,scheduleId,mode,occurrenceId=null})=>read(SCHEDULE_PATH,{action:'route-cancellation-preview',airlineId,scheduleId,mode,occurrenceId}),
+  routeCancellationConfirm:({airlineId,scheduleId,mode,occurrenceId=null,effectiveUtc,quote,requestId})=>
+   read(SCHEDULE_PATH,{action:'route-cancellation-confirm',airlineId,scheduleId,mode,occurrenceId,effectiveUtc,quote,requestId}),
   aircraftReliability:({airlineId,aircraftInventoryId})=>read(SCHEDULE_PATH,{action:'aircraft-reliability',airlineId,aircraftInventoryId}),
   aircraftHistory:({airlineId,aircraftInventoryId})=>read(SCHEDULE_PATH,{action:'aircraft-history',airlineId,aircraftInventoryId}),
   maintenanceProviderQuotes:({airlineId,aircraftInventoryId,checkCode,airportKey=null})=>read(SCHEDULE_PATH,{action:'maintenance-provider-quotes',airlineId,aircraftInventoryId,checkCode,airportKey}),

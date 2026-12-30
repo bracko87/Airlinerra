@@ -7,7 +7,7 @@ const read=path=>readFile(new URL(path,import.meta.url),'utf8');
 
 test('expanded management pages and operations/settings navigation stay linked',async()=>{
  const html=await read('../website/private-player-app.html');
- assert.equal(PLAYER_VIEWS.length,52);
+ assert.equal(PLAYER_VIEWS.length,53);
  assert.equal(new Set(PLAYER_VIEWS).size,PLAYER_VIEWS.length);
  for(const page of PLAYER_VIEWS)
   assert.match(html,new RegExp('data-player-view="'+page+'"'));
@@ -25,7 +25,7 @@ test('expanded management pages and operations/settings navigation stay linked',
  const statistics=html.slice(html.indexOf('data-nav-group="statistics"'),html.indexOf('data-nav-group="account"'));
  assert.match(statistics,/data-view-link="rankings"/);
  const settings=html.slice(html.indexOf('data-nav-group="settings"'),html.indexOf('</nav>'));
- for(const name of ['airline','profile','worlds','airports','settings','interface','notifications','help'])
+ for(const name of ['airline','profile','worlds','airports','settings','roadmap','interface','notifications','help'])
   assert.match(settings,new RegExp('data-view-link="'+name+'"'));
  assert.doesNotMatch(settings,/data-view-link="rankings"/);
  assert.equal(new Set(AIRLINE_UI_VIEWS).size,AIRLINE_UI_VIEWS.length);
@@ -348,7 +348,7 @@ test('lease budget is a non-binding preview and cannot bypass order release',asy
  assert.ok(app.includes('id=\\"factory-lease-budget\\"'));
  assert.match(app,/Planning only\. No reservation, order or payment is created/);
  assert.match(app,/factoryLeaseBudget\(offer,marketSnapshot\?\.cashUsd,quantity\)/);
- assert.match(app,/marketIsOpen\(\)&&payment==='cash'&&isReleasedFactoryOffer\(offer\)/);
+ assert.match(app,/privateFactoryPurchaseAvailable\(\)&&payment==='cash'&&isReleasedFactoryOffer\(offer\)/);
  assert.match(app,/newAircraftChoice\.payment!=='cash'/);
  assert.match(app,/Lease order not available/);
 });

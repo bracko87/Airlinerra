@@ -13,7 +13,7 @@ DECLARE fn regprocedure; src text; marker constant text := '  -- Fuel must alrea
   END IF;
 $guard$;
 BEGIN
- IF current_database()<>'airlinerra_disposable' THEN RAISE EXCEPTION 'DISPOSABLE_DATABASE_REQUIRED'; END IF;
+ IF current_database() NOT IN ('airlinerra_disposable','airlinerra_air001_test') OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN RAISE EXCEPTION 'DISPOSABLE_DATABASE_REQUIRED'; END IF;
  fn:=to_regprocedure('airlinerra_game.section9_auto_dispatch_due_flight_events_v1(integer)');
  IF fn IS NULL THEN RAISE EXCEPTION 'Dispatcher missing'; END IF;
  src:=pg_get_functiondef(fn);

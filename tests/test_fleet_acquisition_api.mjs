@@ -315,9 +315,10 @@ test('market and owned fleet pages use authenticated data without fabricated pri
   read('../website/dev-scripts/invited-overlay.mjs')
  ]);
  for(const id of ['fleet-owned-aircraft','fleet-owned-count','fleet-leased-count',
-  'market-offers','market-offer-select','market-aircraft-registration','market-acquire'])
+  'market-offers','market-offer-select','market-acquire'])
   assert.ok(workspace.includes(id),'Missing fleet or market control: '+id);
- assert.match(workspace,/data\.fleetClient\.acquire\(/);
+ assert.doesNotMatch(workspace,/market-aircraft-registration/);
+ assert.match(workspace,/data\.fleetClient\.acquireAutomatic\(/);
  assert.match(workspace,/client\.list\(airlineId\)/);
  assert.match(app,/createFleetAcquisitionClient/);
  assert.match(overlay,/'fleet-acquisition-client.mjs'/);
@@ -622,4 +623,22 @@ test('refit availability is owner-scoped, read-only and reports conflicts withou
  const own=setup((sql,args)=>{if(sql===FLEET_SQL.owner)return {rowCount:1,rows:[{}]};assert.equal(sql,FLEET_SQL.cabinRefitAvailability);assert.deepEqual(args,[user,airline,aircraft,body.startUtc]);return {rowCount:1,rows:[{result:evidence}]};});
  const response=await own.handler(request(body));assert.equal(response.status,200);assert.deepEqual(await response.json(),evidence);assert.equal(own.statements.length,2);
  const foreign=setup(sql=>{assert.equal(sql,FLEET_SQL.owner);return {rowCount:0,rows:[]};});assert.equal((await foreign.handler(request(body))).status,403);
+});
+
+test('automatic purchase validates exact payload and rejects caller registration',()=>{
+ const payload={action:'acquire-auto',airlineId:airline,offerId:requestId,requestId};
+ assert.equal(validateFleetAcquisitionRequest(payload),true);
+ assert.equal(validateFleetAcquisitionRequest({...payload,registration:'YU-AAA'}),false);
+ assert.equal(validateFleetAcquisitionRequest({...payload,playerId:user}),false);
+});
+test('automatic purchase uses verified server identity and returns assigned registration',async()=>{
+ const expected={registration:'YU-AAA',aircraftInventoryId:aircraft,deliveryStatus:'awaiting_delivery'};
+ const {handler}=setup((sql,args)=>{
+  assert.equal(sql,FLEET_SQL.acquireAuto);
+  assert.deepEqual(args,[user,airline,requestId,requestId]);
+  return {rowCount:1,rows:[{result:expected}]};
+ });
+ const res=await handler(request({action:'acquire-auto',airlineId:airline,offerId:requestId,requestId}));
+ assert.equal(res.status,200);
+ assert.deepEqual(await res.json(),expected);
 });

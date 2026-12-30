@@ -60,6 +60,26 @@ export function createFleetAcquisitionClient({auth,origin,fetchImpl=(...a)=>fetc
   updateNickname:({airlineId,aircraftInventoryId,nickname})=>
    post({action:'update-nickname',airlineId,aircraftInventoryId,nickname}),
   checkDelivery:({airlineId,orderId})=>post({action:'check-delivery',airlineId,orderId}),
+  acquireBulk:async({airlineId,offerId,quantity,requestId})=>{
+   if(!Number.isInteger(quantity)||quantity<1||quantity>10)throw Error('Invalid quantity');
+   
+   const key='bulk|'+airlineId+'|'+offerId+'|'+quantity;
+   const id=requestId||pending.get(key)||globalThis.crypto?.randomUUID?.();
+   if(!id)throw Error('Secure request ID unavailable');
+   pending.set(key,id);
+   const result=await post({action:'acquire-bulk',airlineId,offerId,quantity,requestId:id});
+   pending.delete(key);
+   return result;
+  },
+  acquireAutomatic:async({airlineId,offerId,requestId})=>{
+   const key='auto|'+airlineId+'|'+offerId;
+   const id=requestId||pending.get(key)||globalThis.crypto?.randomUUID?.();
+   if(typeof id!=='string')throw Error('Secure request ID unavailable');
+   pending.set(key,id);
+   const reply=await post({action:'acquire-auto',airlineId,offerId,requestId:id});
+   pending.delete(key);
+   return reply;
+  },
   acquire:async({airlineId,offerId,registration,requestId})=>{
    const normalized=String(registration||'').trim().toUpperCase();
    const key=String(airlineId)+'|'+String(offerId)+'|'+normalized;
