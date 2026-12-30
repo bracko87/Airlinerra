@@ -443,7 +443,7 @@ export const FLEET_SQL=Object.freeze({
   "FROM airlinerra_game.cabin_model_row_geometry_v1 "+
   "ORDER BY configuration_id LIMIT 400",
  cabinAircraft:"SELECT i.id::text AS \"aircraftInventoryId\",i.configuration_id::int AS \"configurationId\", "+
-  "i.registration,i.ownership_type AS \"ownershipType\", "+
+  "i.registration,i.ownership_type AS \"ownershipType\",i.fleet_status AS \"fleetStatus\", "+
   "c.manufacturer_name AS manufacturer,c.family_name AS family,c.model_name AS model, "+
   "c.use_type AS \"useType\",s.reference_seat_units::text AS \"referenceUnits\", "+
   "s.standard_economy_seats AS \"standardEconomy\", "+
