@@ -13,6 +13,7 @@ import {createAircraftConfigurationDialog} from './aircraft-configuration-dialog
 import {createReadonlyCabinViewer} from './aircraft-cabin-preview.mjs';
 import {renderUsedAircraftProfile,acquisitionCrewPreview} from './used-aircraft-profile.mjs';
 import {estimateFivePhaseFuel} from './flight-fuel-phase-engine.mjs';
+import {isReturnedAircraft,fleetInventorySummary} from './fleet-inventory-status.mjs';
 /** Airlinerra airline-management workspace.
  * Real server read models stay separate from local-only planning. All page
  * structure in this module is constant markup authored by the application.
@@ -1388,7 +1389,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   aircraftConfigurationDialog=createAircraftConfigurationDialog({
    doc,
    getAirline:()=>data.airline,
-   getAircraft:()=>marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId)||null,
+   getAircraft:()=>marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId&&!isReturnedAircraft(a))||null,
    getFleetClient:()=>data.fleetClient,
    onRoutes:()=>goTo?.('route-list'),
    onSaved:()=>{cabinConfigurationManager?.updateData(data);void loadRealFleetMarket();void syncScheduleCalendar();void loadAirlineSchedule();}
@@ -1605,13 +1606,13 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   const media=data.aircraftMedia,field=$('fleet-aircraft-image-file');
   const reset=$('fleet-aircraft-image-reset'),status=$('fleet-aircraft-image-status');
   if(status)status.textContent='';
-  if(field)field.disabled=!id||!airlineId||typeof media?.uploadAircraftImage!=='function';
+  if(field)field.disabled=!id||!airlineId||isReturnedAircraft(a)||typeof media?.uploadAircraftImage!=='function';
   if(reset)reset.disabled=true;
   if(!id||!airlineId||typeof media?.getAircraftImageUrl!=='function')return;
   try{
    const url=await media.getAircraftImageUrl({airlineId,aircraftInventoryId:id});
    if(token!==aircraftPhotoToken||selectedFleetAircraftId!==id||data.airline?.id!==airlineId)return;
-   if(url){setAircraftPhoto(url);aircraftCustomPhoto=true;if(reset)reset.disabled=false;}
+   if(url){setAircraftPhoto(url);aircraftCustomPhoto=true;if(reset)reset.disabled=isReturnedAircraft(marketSnapshot?.fleet?.find(x=>x.id===id));}
   }catch{
    if(token===aircraftPhotoToken&&status)status.textContent='Custom picture unavailable. The catalog picture is displayed.';
   }
@@ -2197,10 +2198,11 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   }catch{if(ticket===reliabilityFetchVersion)notice.textContent='Reliability records unavailable.';}
  }
  async function loadMaintenancePreview(aircraftId){
-  void loadAircraftReliability(aircraftId);
-  void loadAircraftHistory(aircraftId);
-  void loadAircraftUpcomingFlights(aircraftId);
   const ticket=++maintenanceFetchVersion;
+  void loadAircraftHistory(aircraftId);
+  if(isReturnedAircraft(marketSnapshot?.fleet?.find(a=>a.id===aircraftId)))return;
+  void loadAircraftReliability(aircraftId);
+  void loadAircraftUpcomingFlights(aircraftId);
   const airlineId=data.airline?.id,client=data.fleetClient;
   maintenanceLast=null;renderMaintenancePreview();
   if(!data.connected||!airlineId||!client?.maintenancePreview){
@@ -2379,6 +2381,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   if(!panel||!status||!book||!cancel)return;
   panel.hidden=true;book.disabled=true;cancel.hidden=true;
   gameServiceQuotes={};gameServiceHasActive=false;
+  if(isReturnedAircraft(marketSnapshot?.fleet?.find(a=>a.id===aircraftId)))return;
   const airlineId=data.airline?.id,scheduler=data.scheduler;
   if(!data.connected||!airlineId||!aircraftId||
      typeof scheduler?.maintenanceJobStatus!=='function'||typeof scheduler?.maintenanceJobBook!=='function')return;
@@ -2448,6 +2451,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   const button=$('fleet-commissioning-request');
   if(!panel||!status||!button)return;
   panel.hidden=true;button.hidden=true;
+  if(isReturnedAircraft(marketSnapshot?.fleet?.find(a=>a.id===aircraftId)))return;
   const airlineId=data.airline?.id,scheduler=data.scheduler;
   if(!data.connected||!airlineId||!aircraftId||
      typeof scheduler?.commissioningStatus!=='function')return;
@@ -2629,7 +2633,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   const paint=(overview,planning=null)=>{
    const p=aircraftStoragePanelState(aircraft,airlineId,overview);
    host.hidden=!p.visible;
-   const footer=$('fleet-profile-actions');if(footer)footer.hidden=!aircraft;
+   const footer=$('fleet-profile-actions');if(footer)footer.hidden=!aircraft||isReturnedAircraft(aircraft);
    for(const [id,owner] of [['fleet-sell-aircraft','owned'],['fleet-scrap-aircraft','owned'],['fleet-end-lease','leased']]){const button=$(id);if(button){button.disabled=true;button.title=aircraft?.ownershipType!==owner?'Not available for this ownership type.':'Transaction service not released.';}}
    const planningReady=planning?.status==='storage_destinations_verified'&&planning.airlineId===airlineId&&planning.aircraftId===aircraft?.id&&planning.purpose===(aircraft?.fleetStatus==='stored'?'storage_reactivation':'storage_inbound')&&planning.readOnly===true&&planning.actionsReleased===false&&Array.isArray(planning.airports);
    storagePreviewAvailable=!!(planningReady&&p.verified&&!overview?.pendingRequest&&(aircraft?.fleetStatus==='in_service'||aircraft?.fleetStatus==='stored'&&overview?.session)&&typeof client?.storageDestinations==='function'&&typeof client?.storageCostPreview==='function');
@@ -2675,6 +2679,9 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   const aircraft=marketSnapshot?.fleet?.find(x=>x.id===selectedFleetAircraftId);
   const detail=$('fleet-detail-name');
   if(!detail)return;
+  const returned=isReturnedAircraft(aircraft);
+  for(const id of ['fleet-next-flights','fleet-maintenance-preview','fleet-operational-reliability'])if($(id))$(id).hidden=returned;
+  if(returned){aircraftConfigurationDialog?.close();closeStoragePlanning();}
   const fuelReference=aircraft?estimateFivePhaseFuel({
    distanceKm:1000,cruiseSpeedKmh:aircraft.cruiseSpeedKmh,
    cruiseFuelKgPerHour:aircraft.cruiseFuelKgPerHour,
@@ -2686,7 +2693,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   const ids={
    'fleet-detail-name':aircraft?aircraftDisplayName(aircraft.manufacturer,aircraft.model):'Aircraft not available',
    'fleet-detail-subtitle':aircraft?
-    String(aircraft.registration||'—')+(aircraft.nickname?' ('+aircraft.nickname+')':''):
+    String(aircraft.registration||'—')+(aircraft.nickname?' ('+aircraft.nickname+')':'')+(returned?' · Returned to lessor — historical record':''):
     'Return to your fleet and choose an aircraft.',
    'fleet-detail-family':aircraft?.family||'Not recorded',
    'fleet-detail-registration':aircraft?.registration||'—',
@@ -2733,10 +2740,10 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   };
   for(const [id,value] of Object.entries(ids))if($(id))$(id).textContent=value;
   const input=$('fleet-detail-nickname'),save=$('fleet-detail-save');
-  if(input){input.value=aircraft?.nickname||'';input.disabled=!aircraft;}
-  if(save)save.disabled=!aircraft||typeof data.fleetClient?.updateNickname!=='function';
+  if(input){input.value=aircraft?.nickname||'';input.disabled=!aircraft||returned;}
+  if(save)save.disabled=!aircraft||returned||typeof data.fleetClient?.updateNickname!=='function';
   const change=$('fleet-configuration-change');
-  if(change)change.disabled=!aircraft||!data.fleetClient?.cabinOverview;
+  if(change)change.disabled=!aircraft||returned||!data.fleetClient?.cabinOverview;
   const viewCabin=$('fleet-view-cabin');
   if(viewCabin)viewCabin.disabled=!aircraft||aircraft.useType==='cargo'||!data.fleetClient?.cabinOverview;
   const currentMaintenance=maintenanceLast?.aircraftInventoryId===aircraft?.id?
@@ -3188,13 +3195,12 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   renderSchedule();
   const fleet=Array.isArray(snapshot?.fleet)?snapshot.fleet:[];
   const offers=Array.isArray(snapshot?.offers)?snapshot.offers:[];
-  const owned=fleet.filter(x=>x?.ownershipType==='owned');
-  const leased=fleet.filter(x=>x?.ownershipType==='leased');
+  const counts=fleetInventorySummary(fleet);
   // A failed read is UNKNOWN, never a verified count of zero aircraft.
-  if($('fleet-owned-count'))$('fleet-owned-count').textContent=snapshot?String(owned.length):'—';
-  if($('fleet-leased-count'))$('fleet-leased-count').textContent=snapshot?String(leased.length):'—';
+  if($('fleet-owned-count'))$('fleet-owned-count').textContent=snapshot?String(counts.owned):'—';
+  if($('fleet-leased-count'))$('fleet-leased-count').textContent=snapshot?String(counts.leased):'—';
   if($('fleet-real-status'))$('fleet-real-status').textContent=snapshot?
-   (fleet.length?String(fleet.length)+' registered':'No aircraft'):'Not connected';
+   (counts.current+' current'+(counts.returned?' · '+counts.returned+' returned':'')):'Not connected';
   const fleetList=$('fleet-owned-aircraft');
   if(fleetList){
    fleetList.replaceChildren();
@@ -3223,7 +3229,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     const state=cell(fleetStateLabel(aircraft),'fleet-status-text');
     const action=doc.createElement('div');action.className='fleet-row-action';action.setAttribute('role','cell');
     const open=doc.createElement('button');open.type='button';open.className='secondary fleet-view-button';
-    open.dataset.fleetAircraftOpen=String(aircraft.id||'');open.textContent='View';
+    open.dataset.fleetAircraftOpen=String(aircraft.id||'');open.textContent=isReturnedAircraft(aircraft)?'History':'View';
     action.append(open);
     row.append(identity,seat,configuration,cargo,location,state,action);
     fleetList.append(row);
@@ -3443,7 +3449,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   if(event.target?.id!=='fleet-aircraft-image-file')return;
   const aircraft=marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId);
   const file=event.target.files?.[0];
-  if(!aircraft||!data.airline?.id||!data.aircraftMedia?.uploadAircraftImage||!file)return;
+  if(!aircraft||isReturnedAircraft(aircraft)||!data.airline?.id||!data.aircraftMedia?.uploadAircraftImage||!file)return;
   const request=++aircraftPhotoToken;
   resetPhotoDraft();
   const status=$('fleet-aircraft-image-status');
@@ -3536,7 +3542,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const aircraftId=selectedFleetAircraftId,airlineId=data.airline?.id;
    const message=$('fleet-game-maintenance-status');
    const scheduler=data.scheduler;
-   if(!data.connected||!airlineId||!marketSnapshot?.fleet?.some(a=>a.id===aircraftId)||
+   if(!data.connected||!airlineId||!marketSnapshot?.fleet?.some(a=>a.id===aircraftId&&!isReturnedAircraft(a))||
       !['book','cancel'].includes(action))return;
    const doAction=action==='book'?scheduler?.maintenanceJobBook:scheduler?.maintenanceJobCancel;
    if(typeof doAction!=='function')return;
@@ -3568,7 +3574,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const aircraft=marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId);
    const status=$('fleet-commissioning-status');
    const airlineId=data.airline?.id;
-   if(!aircraft||!data.connected||!airlineId||
+   if(!aircraft||isReturnedAircraft(aircraft)||!data.connected||!airlineId||
       typeof data.scheduler?.commissioningRequest!=='function')return;
    commissioningButton.disabled=true;
    if(status)status.textContent='Checking commissioning request in the game database…';
@@ -3857,7 +3863,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   if(id==='fleet-aircraft-image-save'){
    const aircraft=marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId);
    const status=$('fleet-aircraft-image-status'),save=$('fleet-aircraft-image-save');
-   if(!aircraft||!photoBlob||photoPendingId!==aircraft.id||
+   if(!aircraft||isReturnedAircraft(aircraft)||!photoBlob||photoPendingId!==aircraft.id||
       !data.airline?.id||!data.aircraftMedia?.uploadAircraftImage){
     if(status)status.textContent='Choose an image for this owned aircraft first.';return;
    }
@@ -3877,7 +3883,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   if(id==='fleet-aircraft-image-reset'){
    const aircraft=marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId);
    const status=$('fleet-aircraft-image-status');
-   if(!aircraft||!data.airline?.id||!data.aircraftMedia?.removeAircraftImage)return;
+   if(!aircraft||isReturnedAircraft(aircraft)||!data.airline?.id||!data.aircraftMedia?.removeAircraftImage)return;
    if(doc.defaultView?.confirm?.('Remove the custom picture for this aircraft and show its standard model image?')===false)return;
    const airlineId=data.airline.id,id=aircraft.id;
    try{
@@ -3894,7 +3900,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const aircraft=marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId);
    const input=$('fleet-detail-nickname'),feedback=$('fleet-detail-feedback');
    const nickname=String(input?.value||'').trim();
-   if(!aircraft||!data.airline?.id||!data.fleetClient?.updateNickname){
+   if(!aircraft||isReturnedAircraft(aircraft)||!data.airline?.id||!data.fleetClient?.updateNickname){
     if(feedback)feedback.textContent='Aircraft nickname editing is unavailable.';return;
    }
    if(nickname.length>40||/[\u0000-\u001F\u007F]/u.test(nickname)){
@@ -3948,7 +3954,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   getCabinState:()=>({packages:cabinManager?.getPackages()||[],
    ready:cabinManager?.isReady()===true}),
   getFuelAircraft:aircraftId=>data.connected&&marketSnapshot?.airlineId===data.airline?.id?
-   marketSnapshot.fleet?.find(a=>a.id===aircraftId)||null:null
+   marketSnapshot.fleet?.find(a=>a.id===aircraftId&&!isReturnedAircraft(a))||null:null
  });
  doc.addEventListener('airlinerra:route-draft-saved',()=>{
   renderSchedule();
