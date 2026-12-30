@@ -88,5 +88,8 @@ END $assert$;
 
 
 \echo PASS: actual billing and dispatch guard definitions installed
+\if :{?air001_keep_transaction}
+\else
 ROLLBACK;
 \echo PASS: rollback completed
+\endif
