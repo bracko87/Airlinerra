@@ -505,6 +505,49 @@ BEGIN
  RAISE NOTICE 'PASS: combined scheduler cycle and replay';
 END $test$;
 
+
+SAVEPOINT route_rotation_fixture;
+DO $routes$
+DECLARE a record; model_id bigint; offer uuid:=gen_random_uuid(); oid uuid; plane uuid; route_id uuid; last_route uuid; r jsonb; k integer; funds numeric;
+BEGIN
+ SELECT * INTO STRICT a FROM airlinerra_game.airlines WHERE id='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1';
+ SELECT configuration_id INTO STRICT model_id FROM airlinerra_game.aircraft_acquisition_offers_v1 WHERE transaction_type='purchase' AND offer_status='published' LIMIT 1;
+ INSERT INTO airlinerra_game.aircraft_acquisition_offers_v1(offer_id,world_id,configuration_id,offer_status,pricing_basis,transaction_type,upfront_price_usd,recurring_monthly_usd,contract_months,delivery_days)
+ VALUES(offer,1,model_id,'draft','AIRLINERRA_NEW_FACTORY_GAME_ESTIMATE_V2','lease',266000,133000,1,7);
+ UPDATE airlinerra_game.test_clock SET t='2027-04-30 12:00+00';
+ r:=airlinerra_game.order_private_factory_lease_v1(a.owner_player_id,a.id,offer,gen_random_uuid());
+ oid:=(r->>'orderId')::uuid; plane:=(r->>'aircraftInventoryId')::uuid;
+ UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET order_status='delivered_pending_inspection',delivery_due_at='2027-03-31 08:00+00' WHERE order_id=oid;
+ UPDATE airlinerra_game.airline_aircraft_inventory SET fleet_status='in_service' WHERE id=plane;
+ INSERT INTO airlinerra_game.section9_aircraft_delivery_position_v1 VALUES(oid,plane,a.id,1,'2027-03-31','2027-03-31 09:00+00','2027-03-31 09:00+00');
+ INSERT INTO airlinerra_game.section9_aircraft_current_position_v1 VALUES(plane,a.id,1,'grounded','TEST');
+ r:=airlinerra_game.run_private_factory_lease_billing_v1(10);
+ IF r#>>'{results,0,status}' IS DISTINCT FROM 'paid' THEN RAISE EXCEPTION 'Route fixture payment failed %',r; END IF;
+ FOR k IN 1..11 LOOP
+  route_id:=('10000000-0000-4000-8000-'||lpad(k::text,12,'0'))::uuid;
+  INSERT INTO airlinerra_game.airline_flight_schedule_drafts_v1(id,aircraft_inventory_id,airline_id,world_id,version,status,operationally_verified,weekly_schedule,reference_departure_utc,reference_arrival_utc,origin_airport_key,destination_airport_key,updated_at)
+  VALUES(route_id,plane,a.id,1,1,'active',true,'[{"day":2,"time":"16:00"}]','2027-04-30 16:00+00','2027-04-30 17:00+00','A','B',now());
+  IF k<=10 THEN
+   INSERT INTO airlinerra_game.section9_dated_flight_occurrences_v1 VALUES(gen_random_uuid(),route_id,a.id,1,'2027-04-30',1,'2027-04-30 16:00+00','closed',0,0,'game_verified_saleable_schedule_v1');
+  ELSE last_route:=route_id; END IF;
+ END LOOP;
+ SELECT cash_usd INTO funds FROM airlinerra_game.airlines WHERE id=a.id;
+ r:=airlinerra_game.review_run_factory_lease_closeout_v1(10);
+ IF r#>>'{results,0,status}' IS DISTINCT FROM 'schedule_clearance_required'
+ OR (SELECT count(*) FROM airlinerra_game.private_factory_lease_route_retry_v1 WHERE order_id=oid)<>10
+ OR (SELECT status FROM airlinerra_game.airline_flight_schedule_drafts_v1 WHERE id=last_route) IS DISTINCT FROM 'active' THEN RAISE EXCEPTION 'First route batch failed %',r; END IF;
+ r:=airlinerra_game.review_run_factory_lease_closeout_v1(10);
+ IF r#>>'{results,0,status}' IS DISTINCT FROM 'schedule_clearance_required'
+ OR (SELECT count(*) FROM airlinerra_game.private_factory_lease_route_retry_v1 WHERE order_id=oid)<>11
+ OR (SELECT status FROM airlinerra_game.airline_flight_schedule_drafts_v1 WHERE id=last_route) IS DISTINCT FROM 'cancelled'
+ OR (SELECT count(*) FROM airlinerra_game.airline_flight_schedule_drafts_v1 WHERE aircraft_inventory_id=plane AND status='active')<>10
+ OR (SELECT fleet_status FROM airlinerra_game.airline_aircraft_inventory WHERE id=plane) IS DISTINCT FROM 'in_service'
+ OR (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM funds THEN RAISE EXCEPTION 'Route rotation failed or unsafe return %',r; END IF;
+ RAISE NOTICE 'PASS: ten blocked routes cannot starve the eleventh safe route; aircraft not returned prematurely';
+END $routes$;
+ROLLBACK TO SAVEPOINT route_rotation_fixture;
+RELEASE SAVEPOINT route_rotation_fixture;
+
 -- Separate scenarios reuse the same verified acquisition and simulated delivery fixture.
 DO $extra$
 DECLARE a record; model_id bigint; offer uuid:=gen_random_uuid(); r jsonb; oid uuid; plane uuid;
