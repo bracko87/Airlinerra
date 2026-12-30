@@ -18,7 +18,7 @@ REVOKE ALL ON airlinerra_game.private_factory_lease_contracts_v1 FROM PUBLIC,ano
 \ir review-air-001-lease-closeout-worker.sql
 DO $schema$
 BEGIN
- PERFORM j.id,j.aircraft_inventory_id,j.status FROM airlinerra_game.section9_game_maintenance_jobs_v1 j LIMIT 0;
+ PERFORM j.job_id,j.aircraft_inventory_id,j.status FROM airlinerra_game.section9_game_maintenance_jobs_v1 j LIMIT 0;
  PERFORM aircraft_inventory_id,status FROM airlinerra_game.section9_maintenance_relocation_trips_v1 LIMIT 0;
  PERFORM aircraft_inventory_id,status FROM airlinerra_game.aircraft_storage_relocation_requests_v1 LIMIT 0;
  PERFORM aircraft_inventory_id,storage_ended_utc FROM airlinerra_game.aircraft_storage_sessions_v1 LIMIT 0;
