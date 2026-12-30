@@ -11,6 +11,7 @@ import {buildAircraftWeeklyTimeline,renderAircraftWeeklyTimeline} from './aircra
 import {assessAircraftRouteRunways} from './route-aircraft-runway-screen.mjs';
 import {createBasicCabinPackage} from './cabin-services-manager.mjs';
 import {planningClockEstimate} from './route-planning-times.mjs';
+import {selectableOperationalAircraft} from './fleet-inventory-status.mjs';
 const section=(eyebrow,title,body)=>
  '<article class="panel route-planner-panel"><span class="panel-kicker">'+eyebrow+'</span><h2>'+title+'</h2>'+body+'</article>';
 const field=(id,label,el)=>'<label class="workspace-label" for="'+id+'">'+label+'</label>'+el;
@@ -1041,8 +1042,7 @@ export function createRoutePlanner({doc,getData,loadDraft,draftWrite,getCabinSta
    if(!Array.isArray(response?.fleet)||!Array.isArray(response?.drafts)||!Array.isArray(response?.plans))
     throw Error('Unverified company fleet response');
    fleetReadState='verified';
-   ownedFleet=Array.isArray(response?.fleet)?response.fleet.filter(a=>
-    typeof a?.id==='string'&&Number.isSafeInteger(a.configurationId)&&a.configurationId>0):[];
+   ownedFleet=Array.isArray(response?.fleet)?response.fleet.filter(selectableOperationalAircraft):[];
    serverDrafts=response.drafts;
    serverPlans=response.plans;
    refreshCatalogOptions();renderServerScheduleList();refreshAircraftTimeline();updateFuelEstimate();
