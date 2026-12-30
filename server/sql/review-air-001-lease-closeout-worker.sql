@@ -10,6 +10,8 @@ BEGIN
  candidates:=airlinerra_game.review_expired_factory_leases_v1(p_limit);
  FOR c IN SELECT value FROM jsonb_array_elements(candidates->'candidates') LOOP
  a:=(c->>'airline_id')::uuid; o:=(c->>'order_id')::uuid; plane:=(c->>'aircraft_inventory_id')::uuid;
+ INSERT INTO airlinerra_game.private_factory_lease_retry_v1(order_id,last_attempt_at) VALUES(o,clock_timestamp())
+ ON CONFLICT(order_id) DO UPDATE SET last_attempt_at=excluded.last_attempt_at;
  IF c->>'return_status' IS DISTINCT FROM 'grounded_review_required' THEN
  results:=results||jsonb_build_array(jsonb_build_object('orderId',o,'status',c->>'return_status')); CONTINUE; END IF;
  BEGIN
