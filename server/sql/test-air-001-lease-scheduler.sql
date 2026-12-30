@@ -476,7 +476,7 @@ BEGIN
  result:=airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid);
  IF result->>'status' IS DISTINCT FROM 'schedule_clearance_required' THEN RAISE EXCEPTION 'Active route not blocked %',result; END IF;
  result:=airlinerra_game.review_run_factory_lease_cycle_v1();
- IF result->>'status' IS DISTINCT FROM 'cycle_checked' OR result#>>'{billing,status}' IS DISTINCT FROM 'lease_batch_checked' THEN RAISE EXCEPTION 'Scheduler failed %',result; END IF;
+ IF result->>'status' IS DISTINCT FROM 'cycle_checked' OR result#>>'{billing,status}' IS DISTINCT FROM 'private_lease_batch_checked' THEN RAISE EXCEPTION 'Scheduler failed %',result; END IF;
  result:=result#>'{closeout,results,0}';
  IF NOT EXISTS(SELECT 1 FROM airlinerra_game.airline_flight_schedule_drafts_v1 WHERE id=sid AND status='cancelled') OR EXISTS(SELECT 1 FROM airlinerra_game.section6_weekly_airport_slot_reservations_v1 WHERE schedule_id=sid) OR NOT EXISTS(SELECT 1 FROM airlinerra_game.section9_passenger_reservation_batches_v1 WHERE occurrence_id=occ AND reservation_status='cancelled') THEN RAISE EXCEPTION 'Route cancellation failed %',result; END IF;
  IF result->>'status' IS DISTINCT FROM 'lease_completed' OR result->>'upfrontRefundUsd' IS DISTINCT FROM '0' THEN RAISE EXCEPTION 'Return failed %',result; END IF;
@@ -498,4 +498,57 @@ BEGIN
  IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM initial_cash-532000 THEN RAISE EXCEPTION 'Scheduler replay changed cash'; END IF;
  RAISE NOTICE 'PASS: combined scheduler cycle and replay';
 END $test$;
+
+-- Separate scenarios reuse the same verified acquisition and simulated delivery fixture.
+DO $extra$
+DECLARE a record; model_id bigint; offer uuid:=gen_random_uuid(); r jsonb; oid uuid; plane uuid;
+ first_batch uuid[]; second_batch uuid[]; expected uuid[]:='{}'; cash_before numeric; ledger_before numeric; k integer;
+BEGIN
+ SELECT * INTO STRICT a FROM airlinerra_game.airlines WHERE id='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1';
+ SELECT configuration_id INTO STRICT model_id FROM airlinerra_game.aircraft_acquisition_offers_v1 WHERE transaction_type='purchase' AND offer_status='published' LIMIT 1;
+ INSERT INTO airlinerra_game.aircraft_acquisition_offers_v1(offer_id,world_id,configuration_id,offer_status,pricing_basis,transaction_type,upfront_price_usd,recurring_monthly_usd,contract_months,delivery_days)
+ VALUES(offer,1,model_id,'draft','AIRLINERRA_NEW_FACTORY_GAME_ESTIMATE_V2','lease',266000,133000,1,7);
+ UPDATE airlinerra_game.test_clock SET t='2027-04-30 12:00+00';
+ -- One expired contract with an unpaid final installment: billing must occur before return.
+ r:=airlinerra_game.order_private_factory_lease_v1(a.owner_player_id,a.id,offer,gen_random_uuid());
+ oid:=(r->>'orderId')::uuid; plane:=(r->>'aircraftInventoryId')::uuid;
+ UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET order_status='delivered_pending_inspection',delivery_due_at='2027-03-31 08:00+00' WHERE order_id=oid;
+ UPDATE airlinerra_game.airline_aircraft_inventory SET fleet_status='in_service' WHERE id=plane;
+ INSERT INTO airlinerra_game.section9_aircraft_delivery_position_v1 VALUES(oid,plane,a.id,1,'2027-03-31','2027-03-31 09:00+00','2027-03-31 09:00+00');
+ INSERT INTO airlinerra_game.section9_aircraft_current_position_v1 VALUES(plane,a.id,1,'grounded','TEST');
+ SELECT cash_usd INTO cash_before FROM airlinerra_game.airlines WHERE id=a.id;
+ r:=airlinerra_game.review_run_factory_lease_cycle_v1();
+ IF r->>'status' IS DISTINCT FROM 'cycle_checked' OR r#>>'{billing,results,0,status}' IS DISTINCT FROM 'paid'
+ OR r#>>'{billing,results,0,orderId}' IS DISTINCT FROM oid::text
+ OR r#>>'{closeout,results,0,status}' IS DISTINCT FROM 'lease_completed'
+ OR r#>>'{closeout,results,0,orderId}' IS DISTINCT FROM oid::text THEN RAISE EXCEPTION 'Overdue installment must precede return: %',r; END IF;
+ IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM cash_before-133000
+ OR (SELECT count(*) FROM airlinerra_game.aircraft_lease_monthly_receipts_v1 WHERE order_id=oid)<>1 THEN RAISE EXCEPTION 'Overdue installment accounting failed'; END IF;
+ RAISE NOTICE 'PASS: overdue final installment paid by private billing before return';
+ -- Eleven deferred aircraft for a worker capped at ten: the eleventh must not starve.
+ FOR k IN 1..11 LOOP
+  r:=airlinerra_game.order_private_factory_lease_v1(a.owner_player_id,a.id,offer,gen_random_uuid());
+  oid:=(r->>'orderId')::uuid; plane:=(r->>'aircraftInventoryId')::uuid;
+  expected:=array_append(expected,oid);
+  UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET order_status='delivered_pending_inspection',delivery_due_at='2027-03-31 08:00+00' WHERE order_id=oid;
+  UPDATE airlinerra_game.airline_aircraft_inventory SET fleet_status='in_service' WHERE id=plane;
+  INSERT INTO airlinerra_game.section9_aircraft_delivery_position_v1 VALUES(oid,plane,a.id,1,'2027-03-31','2027-03-31 09:00+00','2027-03-31 09:00+00');
+  INSERT INTO airlinerra_game.section9_aircraft_current_position_v1 VALUES(plane,a.id,1,'airborne',NULL);
+ END LOOP;
+ SELECT cash_usd INTO cash_before FROM airlinerra_game.airlines WHERE id=a.id;
+ SELECT sum(amount_usd) INTO ledger_before FROM airlinerra_game.airline_ledger WHERE airline_id=a.id;
+ r:=airlinerra_game.review_run_factory_lease_closeout_v1(10);
+ IF r->>'status' IS DISTINCT FROM 'local_closeout_batch_checked' OR jsonb_array_length(r->'results')<>10 OR EXISTS(SELECT 1 FROM jsonb_array_elements(r->'results') x WHERE x->>'status' IS DISTINCT FROM 'await_arrival') THEN RAISE EXCEPTION 'First deferred batch failed: %',r; END IF;
+ SELECT array_agg((x->>'orderId')::uuid) INTO first_batch FROM jsonb_array_elements(r->'results') x;
+ r:=airlinerra_game.review_run_factory_lease_closeout_v1(10);
+ IF r->>'status' IS DISTINCT FROM 'local_closeout_batch_checked' OR jsonb_array_length(r->'results')<>10 OR EXISTS(SELECT 1 FROM jsonb_array_elements(r->'results') x WHERE x->>'status' IS DISTINCT FROM 'await_arrival') THEN RAISE EXCEPTION 'Second deferred batch failed: %',r; END IF;
+ SELECT array_agg((x->>'orderId')::uuid) INTO second_batch FROM jsonb_array_elements(r->'results') x;
+ IF NOT (expected <@ (first_batch||second_batch)) OR NOT ((first_batch||second_batch) <@ expected)
+ OR (SELECT count(*) FROM airlinerra_game.private_factory_lease_retry_v1 WHERE order_id=ANY(expected))<>11 THEN RAISE EXCEPTION 'Deferred contracts starved'; END IF;
+ IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a.id) IS DISTINCT FROM cash_before
+ OR (SELECT sum(amount_usd) FROM airlinerra_game.airline_ledger WHERE airline_id=a.id) IS DISTINCT FROM ledger_before
+ OR (SELECT count(*) FROM airlinerra_game.aircraft_acquisition_orders_v1 WHERE order_id=ANY(expected) AND order_status='delivered_pending_inspection')<>11 THEN RAISE EXCEPTION 'Deferred closeout mutated finances or terminal state'; END IF;
+ RAISE NOTICE 'PASS: all eleven deferred contracts reached in two bounded batches with unchanged finances';
+END $extra$;
+
 ROLLBACK;
