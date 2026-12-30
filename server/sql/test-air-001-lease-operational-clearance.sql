@@ -20,7 +20,7 @@ CREATE TABLE airlinerra_game.section9_aircraft_current_position_v1(aircraft_inve
 CREATE TABLE airlinerra_game.airline_flight_schedule_drafts_v1(aircraft_inventory_id uuid,airline_id uuid,status text);
 CREATE TABLE airlinerra_game.section9_operated_flight_movements_v1(aircraft_inventory_id uuid,airline_id uuid,phase text,flight_occurrence_id text,actual_event_utc timestamptz);
 \ir review-air-001-lease-return-clearance.sql
-CREATE TABLE airlinerra_game.section9_game_maintenance_jobs_v1(id uuid PRIMARY KEY,aircraft_inventory_id uuid,status text NOT NULL);
+CREATE TABLE airlinerra_game.section9_game_maintenance_jobs_v1(job_id uuid PRIMARY KEY,aircraft_inventory_id uuid,status text NOT NULL);
 CREATE TABLE airlinerra_game.section9_maintenance_relocation_trips_v1(aircraft_inventory_id uuid,status text NOT NULL);
 CREATE TABLE airlinerra_game.aircraft_storage_relocation_requests_v1(aircraft_inventory_id uuid,status text NOT NULL);
 CREATE TABLE airlinerra_game.aircraft_storage_sessions_v1(aircraft_inventory_id uuid,storage_ended_utc timestamptz);
@@ -115,7 +115,7 @@ BEGIN
  INSERT INTO airlinerra_game.aircraft_storage_sessions_v1 VALUES(plane,NULL);
  IF airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid)->>'status' IS DISTINCT FROM 'storage_session_open' THEN RAISE EXCEPTION 'Storage bypass'; END IF;
  UPDATE airlinerra_game.aircraft_storage_sessions_v1 SET storage_ended_utc=now();
- INSERT INTO airlinerra_game.cabin_refit_bookings_v1 SELECT id,plane,NULL FROM airlinerra_game.section9_game_maintenance_jobs_v1 WHERE aircraft_inventory_id=plane;
+ INSERT INTO airlinerra_game.cabin_refit_bookings_v1 SELECT job_id,plane,NULL FROM airlinerra_game.section9_game_maintenance_jobs_v1 WHERE aircraft_inventory_id=plane;
  IF airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid)->>'status' IS DISTINCT FROM 'cabin_refit_pending' THEN RAISE EXCEPTION 'Refit bypass'; END IF;
  UPDATE airlinerra_game.cabin_refit_bookings_v1 SET applied_at=now();
  IF airlinerra_game.review_factory_lease_return_clearance_v1(a.id,oid)->>'operationalClearancePassed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'Completed activities blocked return'; END IF;
