@@ -26,6 +26,9 @@ BEGIN
  coalesce(r.paid_months,0) AS paid_months,o.contract_months,
  false AS refund_authorized,false AS return_authorized
  FROM airlinerra_game.aircraft_acquisition_orders_v1 o
+ JOIN airlinerra_game.private_factory_lease_contracts_v1 provenance
+ ON provenance.order_id=o.order_id AND provenance.offer_id=o.offer_id AND provenance.airline_id=o.airline_id
+ AND provenance.player_id=o.player_id AND provenance.aircraft_inventory_id=o.aircraft_inventory_id
  JOIN airlinerra_game.aircraft_acquisition_offers_v1 offer
  ON offer.offer_id=o.offer_id AND offer.world_id=o.world_id
  AND offer.configuration_id=o.configuration_id AND offer.transaction_type=o.transaction_type
