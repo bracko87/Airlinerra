@@ -7,7 +7,7 @@ BEGIN
  PERFORM pg_advisory_xact_lock(583729,10041);
  PERFORM pg_advisory_xact_lock(583729,10027);
  SELECT a.* INTO o FROM airlinerra_game.aircraft_acquisition_orders_v1 a
- JOIN airlinerra_game.private_factory_lease_contracts_v1 c ON c.order_id=a.order_id AND c.airline_id=a.airline_id AND c.aircraft_inventory_id=a.aircraft_inventory_id AND c.offer_id=a.offer_id AND c.player_id=a.player_id
+ JOIN airlinerra_game.private_factory_lease_contracts_v1 lease_provenance ON lease_provenance.order_id=a.order_id AND lease_provenance.airline_id=a.airline_id AND lease_provenance.aircraft_inventory_id=a.aircraft_inventory_id AND lease_provenance.offer_id=a.offer_id AND lease_provenance.player_id=a.player_id
  WHERE a.order_id=p_order AND a.airline_id=p_airline AND a.world_id=1 AND a.transaction_type='lease' AND a.order_status='delivered_pending_inspection';
  IF NOT FOUND THEN RETURN jsonb_build_object('status','contract_unverified','confirmed',false); END IF;
  t:=airlinerra_game.section9_verified_world_instant_v1();
