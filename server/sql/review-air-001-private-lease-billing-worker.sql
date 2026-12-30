@@ -25,6 +25,6 @@ BEGIN
  outcome:=airlinerra_game.post_aircraft_lease_month_v1(candidate.airline_id,candidate.order_id,candidate.next_month);
  results:=results||jsonb_build_array(outcome||jsonb_build_object('orderId',candidate.order_id));
  END LOOP;
- RETURN jsonb_build_object('status','private_lease_batch_checked','results',results);
+ RETURN jsonb_build_object('status','private_lease_batch_checked','gameDate',game_day,'results',results);
 END $fn$;
 REVOKE ALL ON FUNCTION airlinerra_game.run_private_factory_lease_billing_v1(integer) FROM PUBLIC,anon,authenticated,service_role;
