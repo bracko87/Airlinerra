@@ -2875,7 +2875,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    ['Upfront + first monthly rent',money(budget.firstMonthUsd)],
    ['Cash remaining after upfront',money(budget.cashAfterOrderUsd)],
    ['Cash remaining after first rent',money(budget.cashAfterFirstRentUsd)],
-   ['Rent over full term',money(budget.totalRentUsd)]
+   ['Rent over full term',money(budget.totalRentUsd)],
+   ['Total contractual cost',money(budget.upfrontUsd+budget.totalRentUsd)]
   ];
   for(const [label,value] of rows){
    const row=doc.createElement('div');row.className='detail-row';
@@ -2884,7 +2885,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   }
   const note=doc.createElement('p');note.className='hint';
   note.textContent=(budget.affordableFirstMonth?'Current cash covers the shown upfront amount and first rent.':'Current cash does not cover the shown upfront amount plus first rent.')+
-   ' Rent at verified delivery is the proposed rule, not an active contract. Upfront refund terms, future costs, availability and delivery are not guaranteed.';
+   ' Monthly rent starts at verified delivery under the proposed contract. The upfront payment is non-refundable on normal expiry. Preview only; no order or payment is made.';
   details.append(note);
  }
  let factoryOrderBusy=false;
@@ -2956,8 +2957,10 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      );
     }else if(payment==='lease'){
      rows.push(
-      ['Initial payment',amount(price)],
+      ['Initial payment (non-refundable)',amount(price)],
       ['Monthly lease payment',amount(rent)],
+      ['Contract duration',Number.isInteger(Number(offer.contractMonths))&&Number(offer.contractMonths)>0?Number(offer.contractMonths)+' months':'Not available'],
+      ['Total contractual cost',known(price)&&known(rent)&&Number.isInteger(Number(offer.contractMonths))&&Number(offer.contractMonths)>0?amount(Number(price)+Number(rent)*Number(offer.contractMonths)):'Not available'],
       ['Initial budget including first rent',known(price)&&known(rent)?amount(Number(price)+Number(rent)):'Not available'],
       ['Ownership','Lessor'],
       ['Contract status','Preview only']
