@@ -7,7 +7,8 @@ import {createCanonicalGameApi,CANONICAL_GAME_API_PATHS} from '../../server/cano
 import {validateFlightSchedulePayload} from '../../server/flight-schedule-service.mjs';
 import {validCabinRequest} from '../../server/cabin-services-service.mjs';
 import {validatePlayerDraftRequest} from '../../server/player-drafts-service.mjs';
-import {validateFleetAcquisitionRequest} from '../../server/fleet-acquisition-service.mjs';
+import {createHostedAuthVerifier} from '../../server/hosted-auth-verifier.mjs';
+import {createFleetAcquisitionHandler,validateFleetAcquisitionRequest} from '../../server/fleet-acquisition-service.mjs';
 import {parseOfficeRequest,AIRPORT_OFFICE_API_PATH} from '../../server/airport-office-http-handler.mjs';
 import {AIRLINERRA_INVITED_TESTER_PUBLIC_SETTINGS} from '../invited-tester-public-settings.mjs';
 export const REAL_PLAYER_PATHS=CANONICAL_GAME_API_PATHS;
@@ -126,7 +127,7 @@ export function validConnectionUrl(value){
 export function allowedLocalRoutineMaintenanceBooking(pathname,payload){
  return pathname===SCHEDULE_READ_PATH&&payload?.action==='maintenance-provider-book'&&['daily','weekly'].includes(payload.checkCode)&&typeof payload.startUtc==='string'&&validateFlightSchedulePayload(payload);
 }
-export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowRouteCancellation=false}={}){
+export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowRouteCancellation=false,localFleetHandler=null}={}){
  const allowed=new Set([
   '/api/v1/player/overview',
   '/api/v1/player/airports',
@@ -187,6 +188,16 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
    body=JSON.stringify(payload);
   }
   try{
+   // Use the checked-out fleet service only AFTER the existing localhost policy
+   // has validated the request. Never fall back to hosted on a local failure.
+   if(url.pathname===FLEET_READ_PATH&&localFleetHandler){
+    const result=await localFleetHandler(new Request(ORIGIN+FLEET_READ_PATH,{
+     method:'POST',headers:{origin:'https://airlinerra.com','x-airlinerra-route':FLEET_READ_PATH,
+      authorization:token,'content-type':'application/json'},body
+    }));
+    if(!result.ok)console.warn('Airlinerra local fleet backend:',url.pathname,'HTTP',result.status);
+    return result;
+   }
    const edge=url.pathname==='/api/v1/player/airport-profile'?'airlinerra-airport-profile':
      url.pathname==='/api/v1/player/aircraft-library'?'airlinerra-aircraft-library':
      url.pathname==='/api/v1/player/noise-curfew-check'?'airlinerra-noise-curfew-check':
@@ -209,7 +220,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
    return new Response(bytes,{status:response.status,headers:{
     'content-type':'application/json','cache-control':'no-store'
    }});
-  }catch{return error(503,'Unable to load real airport data')}
+  }catch{return error(503,'LOCAL_GAME_API_UNAVAILABLE')}
  };
 }
 export async function makeRealLocalPlayerHandler({
@@ -218,8 +229,24 @@ export async function makeRealLocalPlayerHandler({
 }={}){
  // Read-only Edge proxy is the default, including ordinary npm run preview.
  // Database mode is opt-in and never selected merely because credentials exist.
- if(env.AIRLINERRA_LOCAL_USE_DATABASE!=='1')
-  return createLiveReadOnlyPreviewHandler({fetchImpl,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1',allowRouteCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',allowPrivateFactoryPurchase:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1'});
+ if(env.AIRLINERRA_LOCAL_USE_DATABASE!=='1'){
+  let localFleetHandler=null;
+  if(env.AIRLINERRA_LOCAL_FLEET_BACKEND==='1'){
+   const url=env.AIRLINERRA_LOCAL_DATABASE_URL;
+   if(!validConnectionUrl(url)||new URL(url).search||new URL(url).hash)
+    throw Error('Local fleet backend requires an Airlinerra private database URL without query parameters');
+   const sdk=await loadPg();
+   const Pool=sdk.Pool||sdk.default?.Pool;
+   if(typeof Pool!=='function')throw Error('PostgreSQL driver unavailable');
+   const database=new Pool({connectionString:url,ssl:{rejectUnauthorized:true},
+    max:2,connectionTimeoutMillis:5000,idleTimeoutMillis:10000});
+   const verifyUserToken=createHostedAuthVerifier({
+    publishableKey:AIRLINERRA_INVITED_TESTER_PUBLIC_SETTINGS.publishableKey,fetchImpl
+   });
+   localFleetHandler=createFleetAcquisitionHandler({verifyUserToken,database});
+  }
+  return createLiveReadOnlyPreviewHandler({fetchImpl,localFleetHandler,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1',allowRouteCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',allowPrivateFactoryPurchase:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1'});
+ }
  const url=env.AIRLINERRA_LOCAL_DATABASE_URL;
  if(!validConnectionUrl(url))return async()=>new Response(JSON.stringify({
   error:'Authenticated game-data service needs private PostgreSQL configuration.'

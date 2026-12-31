@@ -3850,7 +3850,13 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     await loadRealFleetMarket();
    }catch(error){
     const reason=String(error?.message||'');
-    feedback.textContent=reason.includes('INSUFFICIENT_AIRLINE_CASH')?
+    feedback.textContent=reason.includes('LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED')?
+      'Cash purchase testing is disabled. Start the official localhost with npm run dev.':
+      reason.includes('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED')?
+      'This test airline has no active purchase authorization. Ask the administrator to check its expiry.':
+      reason.includes('LOCAL_FACTORY_PURCHASE_FORBIDDEN')?
+      'The backend refused purchase access (HTTP 403). Check test-airline authorization with the administrator.':
+      reason.includes('INSUFFICIENT_AIRLINE_CASH')?
       'Not enough airline cash to purchase or lease this aircraft.':
       reason.includes('AIRCRAFT_REGISTRATION_ALREADY_TAKEN')?
       'That aircraft registration is already in use.':

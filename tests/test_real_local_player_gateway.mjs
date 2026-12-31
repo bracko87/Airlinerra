@@ -335,3 +335,66 @@ test('localhost forwards authenticated aircraft calendar reads only to the sched
  assert.equal((await handler(request({action:'cancel',airlineId:id},path))).status,403);
  assert.deepEqual(calls,[payload],'Rejected requests must not reach the Edge service');
 });
+
+test('owner cash purchase remains scoped and uses the selected local backend, not deployed Edge',async()=>{
+ const airlineId='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1';
+ const payload={action:'acquire-auto',airlineId,offerId:id,requestId:id};
+ let local=0,remote=0;
+ const options={localFleetHandler:async req=>{
+  local++;
+  assert.equal(req.headers.get('origin'),'https://airlinerra.com');
+  assert.equal(req.headers.get('x-airlinerra-route'),'/api/v1/player/fleet-acquisition');
+  assert.deepEqual(await req.json(),payload);
+  return Response.json({registration:'TEST-001'});
+ },fetchImpl:async()=>{remote++;throw Error('must not fall back')}};
+ const route='/api/v1/player/fleet-acquisition';
+ const disabled=createLiveReadOnlyPreviewHandler(options);
+ assert.equal((await disabled(request(payload,route))).status,403);
+ const enabled=createLiveReadOnlyPreviewHandler({...options,allowPrivateFactoryPurchase:true});
+ assert.equal((await enabled(request({...payload,airlineId:id},route))).status,403);
+ assert.equal((await enabled(request({...payload,priceUsd:0},route))).status,403);
+ assert.equal((await enabled(request(payload,route,token,'https://evil.example'))).status,403);
+ assert.equal((await enabled(request(payload,route))).status,200);
+ assert.equal(local,1);assert.equal(remote,0);
+ const failure=createLiveReadOnlyPreviewHandler({...options,allowPrivateFactoryPurchase:true,
+  localFleetHandler:async()=>{throw Error('local database unavailable')}});
+ assert.equal((await failure(request(payload,route))).status,503);
+ assert.equal(remote,0);
+});
+test('local source fleet uses real service and fresh confirmed hosted Auth before SQL',async()=>{
+ const airlineId='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1';
+ const payload={action:'acquire-auto',airlineId,offerId:id,requestId:id};
+ const route='/api/v1/player/fleet-acquisition';
+ let auth=0,sql=0;
+ const env={AIRLINERRA_LOCAL_FLEET_BACKEND:'1',AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE:'1',AIRLINERRA_LOCAL_DATABASE_URL:connection};
+ const handler=await makeRealLocalPlayerHandler({env,loadPg:async()=>({Pool:class{
+  constructor(options){assert.equal(options.ssl.rejectUnauthorized,true);}
+  async connect(){return {query:async(statement,args)=>{
+   sql++;assert.match(statement,/order_new_factory_aircraft_auto_v3/);
+   assert.deepEqual(args,[id,airlineId,id,id]);
+   throw Object.assign(Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED'),{code:'42501'});
+  },release(){}};}
+ }}),fetchImpl:async(url)=>{
+  auth++;assert.equal(url,'https://'+REF+'.supabase.co/auth/v1/user');
+  return Response.json({id,email_confirmed_at:'2026-01-01T00:00:00Z',is_anonymous:false});
+ }});
+ const response=await handler(request(payload,route));
+ assert.equal(response.status,403);
+ assert.equal((await response.json()).reason,'PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
+ assert.equal(auth,1);assert.equal(sql,1);
+ await assert.rejects(makeRealLocalPlayerHandler({env:{...env,AIRLINERRA_LOCAL_DATABASE_URL:''}}),/private database URL/);
+});
+test('local purchase client preserves actionable authorization and cash errors',async()=>{
+ const {createLocalOwnerFleetReaders}=await import('../website/local-owner-fleet-reader.mjs');
+ const airlineId='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1';
+ for(const [status,body,expected] of [
+  [403,{error:'LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED'},'LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED'],
+  [403,{reason:'PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED'},'PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED'],
+  [403,{error:'Airline not owned by verified player'},'LOCAL_FACTORY_PURCHASE_FORBIDDEN'],
+  [409,{reason:'INSUFFICIENT_AIRLINE_CASH'},'FLEET_CONFLICT_INSUFFICIENT_AIRLINE_CASH']
+ ]){
+  const {fleetClient}=createLocalOwnerFleetReaders({origin:base,auth:{getAccessToken:async()=>token},
+   fetchImpl:async()=>Response.json(body,{status})});
+  await assert.rejects(fleetClient.acquireAutomatic({airlineId,offerId:id,requestId:id}),new RegExp(expected));
+ }
+});

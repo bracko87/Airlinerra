@@ -1001,6 +1001,8 @@ export function createFleetAcquisitionHandler({verifyUserToken,database}={}){
    return respond(200,result.rows[0].result);
   }catch(err){
    const code=typeof err?.code==='string'?err.code:'';
+   if(code==='42501'&&err?.message==='PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED')
+    return respond(403,{reason:'PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED'});
    if(code==='42501')return respond(403,{error:'Airline not owned by verified player'});
    if(code==='22023')return respond(400,{error:'Invalid aircraft registration or request'});
    if(code==='23505')return respond(409,{reason:'AIRCRAFT_REGISTRATION_ALREADY_TAKEN'});

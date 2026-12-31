@@ -18,6 +18,19 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
    body:JSON.stringify(body),mode:'same-origin',credentials:'omit',
    cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'
   });
+  if(path===FLEET_PATH&&['acquire-auto','acquire-bulk'].includes(body?.action)){
+   if(response.status===403){
+    const denial=await response.json().catch(()=>null);
+    if(denial?.error==='LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED')throw Error('LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED');
+    if(denial?.reason==='PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
+    throw Error('LOCAL_FACTORY_PURCHASE_FORBIDDEN');
+   }
+   if(response.status===409){
+    const conflict=await response.json().catch(()=>null);
+    const reason=typeof conflict?.reason==='string'&&/^[A-Z][A-Z0-9_]{2,100}$/.test(conflict.reason)?conflict.reason:'ORDER_UNAVAILABLE';
+    throw Error('FLEET_CONFLICT_'+reason);
+   }
+  }
   if(response.status===403&&body?.action==='maintenance-provider-book'){
    const denial=await response.json().catch(()=>null);
    if(denial?.error==='LOCAL_MAINTENANCE_BOOKINGS_DISABLED')throw Error('LOCAL_MAINTENANCE_BOOKINGS_DISABLED');

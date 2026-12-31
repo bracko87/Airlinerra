@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { execFileSync } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,14 +11,35 @@ const port = Number(process.env.PORT || (process.argv.includes('--built') ? 5188
 const isBuilt=process.argv.includes('--built');
 const localApiEnabled=isBuilt&&port===5188;
 const useLocalDb=process.argv.includes('--local-db');
+const ownerDev=process.argv.includes('--owner-dev');
+if(ownerDev&&(!localApiEnabled||useLocalDb))throw Error('Owner development requires the built site on localhost:5188');
+const env={...process.env,AIRLINERRA_LOCAL_USE_DATABASE:useLocalDb?'1':'0'};
+if(ownerDev){
+  env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE=env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE??'1';
+  env.AIRLINERRA_LOCAL_FLEET_BACKEND=env.AIRLINERRA_LOCAL_FLEET_BACKEND??(env.AIRLINERRA_LOCAL_DATABASE_URL?'1':'0');
+}
+let revision='unknown',branch='unknown',dirty=null;
+try{
+ const git=(...args)=>execFileSync('git',args,{cwd:sourceRoot,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+ revision=git('rev-parse','--short','HEAD');branch=git('branch','--show-current')||'detached';
+ dirty=Boolean(git('status','--porcelain','--untracked-files=no'));
+}catch{}
+const status={revision,branch,dirty,build:isBuilt?'built':'source',fleetBackend:useLocalDb?'legacy-canonical':env.AIRLINERRA_LOCAL_FLEET_BACKEND==='1'?'local-source':'hosted-edge',
+ otherApiBackend:useLocalDb?'legacy-canonical':'hosted-edge',
+ testCashPurchase:localApiEnabled&&!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1',
+ routeCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',
+ routineMaintenance:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1'};
 const realPlayerHandler=localApiEnabled
-  ?await makeRealLocalPlayerHandler({env:{
-    ...process.env,AIRLINERRA_LOCAL_USE_DATABASE:useLocalDb?'1':'0'
-  }}):null;
+  ?await makeRealLocalPlayerHandler({env}):null;
 const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.ico':'image/x-icon'};
 createServer(async (req, res) => {
   try {
     let pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname);
+    if(pathname==='/__airlinerra/dev'){
+      if(!localApiEnabled||req.headers.host!=='localhost:5188'||req.method!=='GET'){res.writeHead(403).end('Local-only status');return;}
+      res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+      res.end(JSON.stringify(status,null,2));return;
+    }
     if (pathname === '/') pathname = '/index.html';
     if (pathname === '/health') pathname = '/health.html';
     if(LOCAL_PLAYER_API_PATHS.includes(pathname)){
@@ -51,10 +73,20 @@ createServer(async (req, res) => {
     const body = await readFile(filename);
     res.writeHead(200, { 'Content-Type': types[path.extname(filename)] || 'application/octet-stream', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(body);
-  } catch { res.writeHead(404).end('Not found'); }
+  } catch {
+    if((req.url||'').startsWith('/api/')){
+      console.warn('Airlinerra local API request could not be completed');
+      res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({error:'LOCAL_GAME_API_UNAVAILABLE'}));
+    }else res.writeHead(404).end('Not found');
+  }
 }).listen(port, '127.0.0.1', () => {
   console.log(`Airlinerra ${isBuilt?'built-site preview':'source development'} server: http://localhost:${port}`);
-  if(localApiEnabled)console.log(useLocalDb
-    ?'API mode: explicit private PostgreSQL development adapter'
-    :(process.env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1'?'API mode: live owner-verified daily/weekly maintenance confirmations ENABLED; other operational mutations remain restricted.':'API mode: authenticated Supabase reads and planning-draft saves only. Maintenance confirmations require explicit opt-in.'));
+  if(localApiEnabled){
+    console.log('Revision:',revision,'branch:',branch,'tracked changes:',dirty===null?'unknown':dirty?'YES':'none');
+    console.log('Fleet backend:',status.fleetBackend,'| Other API:',status.otherApiBackend);
+    console.log('Test airline cash purchase:',status.testCashPurchase?'ENABLED (owner authorization still required)':'disabled');
+    console.log('Route cancellation:',status.routeCancellation?'enabled':'disabled','| Routine maintenance:',status.routineMaintenance?'enabled':'disabled');
+    console.log('Development status: http://localhost:5188/__airlinerra/dev');
+    if(ownerDev&&status.fleetBackend==='hosted-edge')console.log('Fleet requests use deployed Supabase code; set private AIRLINERRA_LOCAL_DATABASE_URL to test checked-out fleet server code.');
+  }
 });

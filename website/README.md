@@ -10,15 +10,32 @@ to install or second game to operate.
 From your Airlinerra GitHub clone:
 
 ```cmd
-git pull origin main
+git switch main
+git pull --ff-only
 cd website
+npm ci
 npm run dev
 ```
 
 - Open **http://localhost:5188/** for the homepage.
 - Open **http://localhost:5188/account.html?screen=sign-in** to sign in.
-- `npm run dev`, `npm start` and `npm run preview` all run the **same**
-  `npm run build && node dev-scripts/dev.mjs --built` pipeline.
+- `npm run dev` (or `npm start`) builds the same website and enables scoped
+  cash-purchase testing for the existing authorized test airline only.
+  `npm run preview` remains the restricted preview without this default opt-in.
+- Check **http://localhost:5188/__airlinerra/dev** for the running Git revision,
+  branch, fleet backend, other API backend and test permissions.
+- Without database credentials the fleet backend is the deployed Supabase Edge
+  function, not the current GitHub server source. To test checked-out fleet
+  backend code directly, set the private server-only
+  `AIRLINERRA_LOCAL_DATABASE_URL` using the existing Airlinerra Supabase
+  PostgreSQL connection URI (without query parameters) in the local process environment before starting.
+  Never commit credentials or put them in browser code. The same localhost
+  request allowlist and hosted Auth verification remain in force. Other API
+  services remain on hosted Edge until separately migrated and tested.
+  The local fleet backend does not automatically install SQL migrations.
+  Do not point mutation tests at shared live data outside the authorized test airline.
+- The owner test authorization still expires on the database; a 403 is not
+  automatically a network error. No public game access or leasing is enabled.
 - `npm run build` alone creates the static deployment output in
   **repository-root `dist/`** without starting a server.
 - Keep CMD open while testing. Press **Ctrl+C** to stop. Restart `npm run dev`
