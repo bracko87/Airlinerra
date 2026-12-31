@@ -14,7 +14,8 @@
     "dev:auth:local": "node dev-scripts/dev-local-auth.mjs",
     "preview": "npm run build && node dev-scripts/dev.mjs --built",
     "preview:setup": "npm run build && node dev-scripts/dev.mjs --built --edge-readonly",
-    "dev:source": "node dev-scripts/dev.mjs"
+    "dev:source": "node dev-scripts/dev.mjs",
+    "dev:backend": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File dev-scripts/start-local-fleet-backend.ps1"
   },
   "dependencies": {
     "pg": "8.23.1"

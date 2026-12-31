@@ -28,7 +28,7 @@ npm run dev
   function, not the current GitHub server source. To test checked-out fleet
   backend code directly, set the private server-only
   `AIRLINERRA_LOCAL_DATABASE_URL` using the existing Airlinerra Supabase
-  PostgreSQL connection URI (without query parameters) in the local process environment before starting.
+  PostgreSQL connection URI (without query parameters) in the local process environment before starting. On Windows, `npm run dev:backend` starts the same build and securely prompts for the existing database password if the URI is not already set. It stores no password in the repo or on disk. Use that command for source-backed fleet testing.
   Never commit credentials or put them in browser code. The same localhost
   request allowlist and hosted Auth verification remain in force. Other API
   services remain on hosted Edge until separately migrated and tested.

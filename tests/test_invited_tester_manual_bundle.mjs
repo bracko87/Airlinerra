@@ -87,6 +87,7 @@ test('build remains distinct from automatic Netlify deployment and local UI need
   // the disabled raw-source account mockup on port 5187.
   assert.equal(commands.dev,'npm run build && node dev-scripts/dev.mjs --built --owner-dev');
   assert.equal(commands.start,'npm run dev');
+  assert.match(commands['dev:backend'],/start-local-fleet-backend\.ps1/);
   assert.equal(commands['dev:source'],'node dev-scripts/dev.mjs');
   assert.match(netlify,/publish = "\.\.\/dist"/);
   assert.match(dev,/process\.argv\.includes\('--built'\)/);
