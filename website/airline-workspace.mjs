@@ -3471,6 +3471,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
  $('factory-lease-quantity')?.addEventListener('input',()=>renderFactoryLeaseBudget(currentFactoryOffer()));
  for(const id of ['maker','family','model','configuration','payment']){
   $('new-'+id)?.addEventListener('change',()=>{
+   const feedback=$('market-feedback');
+   if(feedback?.classList.contains('aircraft-order-success')){feedback.classList.remove('aircraft-order-success');feedback.textContent='';}
    if(id==='payment')newAircraftChoice.payment=$('new-payment').value;
    else {
     newAircraftChoice[id]=$('new-'+id).value;
@@ -3847,6 +3849,12 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     const aircraft=quantity===1?[result]:result?.aircraft;
     if(!Array.isArray(aircraft)||aircraft.length!==quantity||aircraft.some(a=>!a?.aircraftInventoryId||!a.registration))throw Error('Invalid acquisition response');
     feedback.classList.add('aircraft-order-success');feedback.textContent='Aircraft '+aircraft.map(a=>a.registration).join(', ')+(result.replayed?' already ordered.':' purchased successfully.')+' Upfront cost '+currency(result.paidUpfrontUsd)+'. Stored until delivery and inspection; no flight activated.';
+    const successMessage=feedback.textContent;
+    setTimeout(()=>{
+     if(feedback.classList.contains('aircraft-order-success')&&feedback.textContent===successMessage){
+      feedback.classList.remove('aircraft-order-success');feedback.textContent='';
+     }
+    },10000);
     await loadRealFleetMarket();
    }catch(error){
     const reason=String(error?.message||'');
