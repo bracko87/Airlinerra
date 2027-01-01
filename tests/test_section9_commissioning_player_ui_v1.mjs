@@ -35,11 +35,14 @@ test('authenticated flight client sends commissioning status and request with ow
  }
 });
 
-test('aircraft details renders game-data checks separately from physical condition',async()=>{
+test('redesigned profile separates condition records from the retired starter commissioning panel',async()=>{
  const ui=await read('website/airline-workspace.mjs');
- assert.match(ui,/id="fleet-starter-commissioning"/);
- assert.match(ui,/id="fleet-commissioning-status"/);
- assert.match(ui,/id="fleet-commissioning-request"/);
+ // The compact profile redesign deliberately removed these old controls.
+ // Do not reintroduce a stale starter-only inspection action for new aircraft.
+ assert.doesNotMatch(ui,/id="fleet-starter-commissioning"|id="fleet-commissioning-status"|id="fleet-commissioning-request"/);
+ assert.match(ui,/id="fleet-maintenance-preview"/);
+ assert.match(ui,/id="fleet-reliability-condition"/);
+ assert.match(ui,/r\.dispatchEffectsEnabled!==false/);
  assert.match(ui,/async function loadCommissioningStatus\(aircraftId\)/);
  assert.match(ui,/scheduler\.commissioningStatus\(/);
  assert.match(ui,/scheduler\.commissioningRequest|data\.scheduler\.commissioningRequest/);

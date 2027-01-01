@@ -63,13 +63,18 @@ test('infrastructure, employees, marketing, statistics have informative non-oper
   'marketing-reputation','marketing-campaigns','marketing-research','statistics','statistics-airlines','statistics-airports','statistics-aircraft']){
   const section=html.split('data-player-view="'+part+'"')[1]?.split('</section>')[0];
   assert.ok(section,'Missing '+part);
-  assert.match(section,/planning-page-grid/);
-  assert.match(section,/planning-state/);
+  if(part.startsWith('employees-')){
+   assert.match(section,/Shared personnel catalogue/);
+   assert.match(section,part==='employees-payroll'?/data-view-link="salary-management"/:/data-view-link="staff"/);
+  }else{
+   assert.match(section,/planning-page-grid/);
+   assert.match(section,/planning-state/);
+  }
   assert.doesNotMatch(section,/<button|<form|<input/);
  }
  assert.match(html,/50\/100 for a newly created company/);
- assert.match(html,/salary increases and decreases/);
- assert.match(html,/Total flight hours|total flight hours/i);
+ assert.match(html,/Plan monthly salary adjustments/);
+ assert.match(html,/Real utilization and operating cost once records exist/);
 });
 
 test('aircraft image is fully contained and internal release warning removed',async()=>{

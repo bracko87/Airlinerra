@@ -96,18 +96,19 @@ test('authenticated player client submits maintenance booking and cancellation w
  assert.equal(payloads[1].checkCode,'daily');
  assert.equal(payloads[2].checkCode,undefined);
 });
-test('aircraft details UI has six small maintenance buttons and no fake clearance',async()=>{
+test('aircraft details UI has six maintenance checks, verified provider quotes and no fake clearance',async()=>{
  const ui=await read('website/airline-workspace.mjs');
- assert.match(ui,/id="fleet-game-maintenance-jobs"/);
- for(const code of ['daily','weekly','a','b','c','d'])
-  assert.match(ui,new RegExp('data-game-maint-check="'+code+'"'));
- assert.match(ui,/async function loadGameMaintenanceJobs\(aircraftId\)/);
+ assert.match(ui,/id="fleet-maintenance-preview"/);
+ assert.match(ui,/if\(rows\.length!==6\)/);
+ assert.match(ui,/for\(const code of \['daily','weekly'\]\)/);
+ assert.match(ui,/rows\.filter\(c=>\['a','b','c','d'\]\.includes\(c\.checkCode\)\)/);
  assert.match(ui,/scheduler\.maintenanceJobStatus\(/);
- assert.match(ui,/scheduler\?\.maintenanceJobBook/);
- assert.match(ui,/scheduler\?\.maintenanceJobCancel/);
- assert.match(ui,/Aircraft reserved\. The/);
- assert.match(ui,/Game fee posted/);
- assert.match(ui,/has NOT received operational clearance|NOT received operational clearance/);
+ assert.match(ui,/scheduler\.maintenanceProviderQuotes\(/);
+ assert.match(ui,/Number\(q\.priceUsd\)>0&&Number\(q\.durationMinutes\)>0/);
+ assert.match(ui,/scheduler\.maintenanceProviderBook\(booking\)/);
+ assert.match(ui,/result\.ledgerPosted!==false/);
+ assert.match(ui,/Missing maintenance records do not indicate completion/);
+ assert.match(ui,/has NOT received operational clearance/);
 });
 test('exact 1:1 flight window checks full UTC maintenance overlap plus overnight due dates',async()=>{
  const sql=await read('supabase/migrations/20261113102706_section9_hour_level_maintenance_flight_window_gate.sql');
@@ -152,5 +153,7 @@ test('financial game maintenance never releases service free or charges twice',a
  assert.match(ui,/quotedGameServicePricesUsd/);
  assert.match(ui,/chargedAtServiceCompletion!==true/);
  assert.match(ui,/Aircraft remains grounded until payment/);
- assert.match(ui,/provisional game fee/i);
+ assert.match(ui,/Base prices are provisional; final prices depend on aircraft age and provider/);
+ const {nextScheduledMaintenanceLabel}=await import('../website/airline-workspace.mjs');
+ assert.equal(nextScheduledMaintenanceLabel('c',[{checkCode:'c',status:'payment_required',gameStartUtc:'2026-12-01T10:00:00Z'}]).status,'Awaiting payment');
 });

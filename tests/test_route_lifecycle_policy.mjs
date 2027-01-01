@@ -90,8 +90,10 @@ test('local route cancellation requires confirmation and blocks protected server
  assert.match(ops,/id="operations-route-cancel-open"/);
  assert.match(ops,/id="operations-route-cancel-confirm-button"/);
  assert.match(ops,/id="operations-route-cancel-dismiss"/);
- assert.match(ops,/if\(route\.serverScheduleId\)/);
- assert.match(ops,/server\.scheduler\.planDelete/);
+ assert.match(ops,/if\(route\.serverScheduleId&&route\.serverScheduleStatus==='active'&&route\.operationallyVerified===true\)/);
+ assert.match(ops,/!selection\.canConfirm\|\|!cancelQuote\|\|!cancelRequestId/);
+ assert.match(ops,/response\?\.confirmed!==true\|\|response\.scheduleId!==selection\.scheduleId/);
+ assert.match(ops,/selection\.scheduler\.planDelete/);
  assert.match(ops,/if\(!await persist\('routes','route'\)\)/);
  assert.match(ops,/airlinerra:route-draft-cancelled/);
  assert.match(schedule,/airlinerra:route-draft-cancelled/);

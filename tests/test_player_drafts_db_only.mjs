@@ -20,6 +20,15 @@ const request=(body,origin='https://airlinerra.com')=>new Request(
 });
 const body=(kind='workplan')=>({action:'save',airlineId,kind,
  state:{ticketPrice:{cabin:'economy',price:45},staff:[]},expectedVersion:0});
+// Fleet groups are UI preferences, never authoritative fleet ownership or game records.
+function withoutFleetGroupPreference(source){
+ const group=source.match(/function saveFleetGroups\(\)\{[\s\S]*?\n \}/)?.[0];
+ assert.ok(group,'fleet group preference must have a dedicated save function');
+ assert.match(source,/const fleetGroupKey=\(\)=>data\.connected&&data\.airline\?\.id\?'airlinerra:fleet-groups:v1:'\+identity\+':'\+data\.airline\.id:null/);
+ assert.match(group,/storage\.setItem\(key,JSON\.stringify\(fleetGroups\)\)/);
+ assert.equal([...group.matchAll(/\.setItem\s*\(/g)].length,1);
+ return source.replace(group,'');
+}
 test('owner workspace requests are size limited and never accept operational commands',()=>{
  assert.equal(validatePlayerDraftRequest(body()),true);
  assert.equal(validatePlayerDraftRequest({action:'read',airlineId,kind:'workplan'}),true);
@@ -189,7 +198,7 @@ test('main game screens contain no new browser-only persistence',async()=>{
  ]);
  for(const [name,source] of [['routes',routes],['workspace',workspace],['operations',operations],
   ['offices',offices],['cabin',cabin]])
-  assert.doesNotMatch(source,/\b(?:localStorage|sessionStorage)\s*\.\s*setItem\s*\(|(?:storage|session|store)\?*\s*\.\s*setItem\s*\(/,
+  assert.doesNotMatch(name==='workspace'?withoutFleetGroupPreference(source):source,/\b(?:localStorage|sessionStorage)\s*\.\s*setItem\s*\(|(?:storage|session|store)\?*\s*\.\s*setItem\s*\(/,
    name+' must not save game state in browser storage');
  assert.match(routes,/No route or flight was saved/);
  assert.match(workspace,/playerDraftStore\.update|database\.update/);

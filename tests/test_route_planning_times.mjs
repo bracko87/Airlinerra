@@ -64,7 +64,9 @@ test('the route form shows a short confirmation and drops repeated fake slot che
   get('route-planner.mjs'),get('section9-route-details.mjs'),
   get('airline-operations-center.mjs'),get('dev-scripts/invited-overlay.mjs')
  ]);
- assert.match(form,/const text='Route '\+flightNumber\+' created\.'/);
+ assert.match(form,/result\?\.routeCreated!==true\|\|result\?\.status!=='active'\|\|result\.activated!==true/);
+ assert.match(form,/result\.bookingEnabled!==true\|\|result\.ledgerPosted!==false/);
+ assert.match(form,/confirmation\.textContent='Route '\+flightNumber\+' successfully created\. Active and open for bookings\.'/);
  assert.doesNotMatch(form,/saved in your AIRLINE DATABASE as a planning route/);
  assert.match(form,/planningClockEstimate\(schedule,modelMinutes,target\)/);
  assert.doesNotMatch(form,/weekRow\('Slot availability'/);

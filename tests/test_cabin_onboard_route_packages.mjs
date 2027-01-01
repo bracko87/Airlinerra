@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {CABIN_MODE_OPTIONS,CABIN_SERVICE_CATALOG,createBasicCabinPackage,cleanCabinState,
  cleanCabinPackage,cabinPackageEstimate,forecastCabinServiceFlight} from '../website/cabin-services-manager.mjs';
+import {simulateCabinOnboardPurchases} from '../server/cabin-onboard-demand-engine.mjs';
 import {validateFlightDraftOptions,routePlannerMarkup} from '../website/route-planner.mjs';
 import {validateFlightSchedulePayload,SCHEDULE_SQL} from '../server/flight-schedule-service.mjs';
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
@@ -42,39 +43,41 @@ test('only three options; old online and hybrid are migrated without promising h
  assert.equal(normalized.items.snack.stockPer100,100);
  assert.equal(cleanCabinState({version:1,packages:[old],assignments:{economy:'pkg-1'}}).packages.length,2);
 });
-test('one clear unit cost: free hot meals are budgeted in full, not diluted by 55% take-up',()=>{
+test('included meals use the existing 70% consumption forecast and never charge passengers',()=>{
  const pkg=custom();pkg.items.hotmeal.mode='included';
  const hot=CABIN_SERVICE_CATALOG.find(x=>x.id==='hotmeal');
  assert.equal(hot.costCents,950);
  const forecast=forecastCabinServiceFlight(pkg,{passengers:100,durationMinutes:300,reputationScore:50});
  const meal=forecast.rows.find(x=>x.id==='hotmeal');
- assert.equal(meal.loadedUnits,100);
+ assert.equal(meal.expectedIncludedUnits,70);
+ assert.equal(meal.costUnits,70);
  assert.equal(meal.expectedSales,0);
- assert.equal(money(meal),95000);
+ assert.equal(money(meal),66500);
  assert.equal(meal.passengerPriceCents,0);
- assert.equal(forecast.totalCostCents>=95000,true);
+ assert.equal(forecast.totalCostCents>=66500,true);
 });
-test('paid hot meals: physical stocked items cost money even when nobody buys',()=>{
+test('paid hot meals: costs and revenue follow actual forecast consumption, not legacy stock',()=>{
  const pkg=custom();
  pkg.items.hotmeal={mode:'onboard',freeQty:0,stockPer100:10,
   onlineCents:2000,onboardCents:2000};
  const hour=forecastCabinServiceFlight(pkg,{passengers:100,durationMinutes:60,reputationScore:50});
  const fiveHours=forecastCabinServiceFlight(pkg,{passengers:100,durationMinutes:300,reputationScore:50});
  const a=hour.rows.find(x=>x.id==='hotmeal'),b=fiveHours.rows.find(x=>x.id==='hotmeal');
- assert.equal(a.loadedUnits,10);
- assert.equal(a.airlineCostCents,9500);
+ assert.equal(a.costUnits,0);
+ assert.equal(a.airlineCostCents,0);
  assert.equal(a.expectedSales,0);
  assert.equal(a.onboardRevenueCents,0);
  assert.ok(b.expectedSales>0);
- assert.ok(b.expectedSales<=b.loadedUnits);
- assert.equal(b.airlineCostCents,9500);
+ assert.ok(b.expectedSales<=65);
+ assert.equal(b.costUnits,b.expectedSales);
+ assert.equal(b.airlineCostCents,b.expectedSales*950);
  assert.equal(b.onboardRevenueCents,b.expectedSales*2000);
  assert.equal(hour.attractiveness,25); // no bonus for no demand
  assert.ok(fiveHours.attractiveness<=27);
  assert.equal(fiveHours.forecastOnly,true);
  assert.equal(fiveHours.ledgerPosted,false);
 });
-test('reputation, route duration, onboard price and loaded stock all affect forecast',()=>{
+test('reputation, route duration and onboard price determine demand; legacy stock does not',()=>{
  const pkg=custom();
  pkg.items.snack={mode:'onboard',freeQty:0,stockPer100:40,
   onlineCents:550,onboardCents:550};
@@ -88,8 +91,8 @@ test('reputation, route duration, onboard price and loaded stock all affect fore
  const cheap=f(50,300,550,40),expensive=f(50,300,2000,40);
  assert.ok(expensive.expectedSales<cheap.expectedSales);
  const understocked=f(50,300,550,2);
- assert.ok(understocked.expectedSales<=2);
- assert.equal(understocked.airlineCostCents,450); // pay for 2 loaded snacks
+ assert.equal(understocked.expectedSales,cheap.expectedSales);
+ assert.equal(understocked.airlineCostCents,understocked.expectedSales*225);
 });
 test('paid availability yields at most two rating points, free products cost more but score higher',()=>{
  const paid=custom(),free=custom();
@@ -106,16 +109,30 @@ test('paid availability yields at most two rating points, free products cost mor
  assert.ok(allFree.attractiveness>option.attractiveness);
  assert.ok(allFree.totalCostCents>option.totalCostCents);
  const empty=custom();empty.items.hotmeal={mode:'onboard',stockPer100:0,onboardCents:2000};
- assert.equal(forecastCabinServiceFlight(empty).paidBonus,0);
+ assert.equal(forecastCabinServiceFlight(empty).paidBonus,forecastCabinServiceFlight({...empty,items:{...empty.items,hotmeal:{...empty.items.hotmeal,stockPer100:100}}}).paidBonus);
 });
 test('digital services incur use cost without fictitious physical stocking',()=>{
  const pkg=custom();
  pkg.items.wifi={mode:'onboard',stockPer100:0,onboardCents:800,onlineCents:800};
  const out=forecastCabinServiceFlight(pkg,{passengers:100,durationMinutes:300,reputationScore:50});
  const wifi=out.rows.find(x=>x.id==='wifi');
- assert.equal(wifi.loadedUnits,0);
+ assert.equal(wifi.costUnits,wifi.expectedSales);
  assert.ok(wifi.expectedSales>0);
  assert.equal(wifi.airlineCostCents,wifi.expectedSales*225);
+});
+test('deterministic onboard realization bills only consumed units and never writes a ledger',()=>{
+ const pkg=custom();pkg.items.hotmeal.mode='included';pkg.items.snack.mode='onboard';
+ const options={flightEventKey:'local-flight-001',passengers:100,durationMinutes:300,reputationScore:50};
+ const result=simulateCabinOnboardPurchases(pkg,options);
+ assert.deepEqual(result,simulateCabinOnboardPurchases(pkg,options));
+ assert.equal(result.transactionPosted,false);assert.equal(result.inventoryWritten,false);
+ for(const row of result.rows){
+  assert.equal(row.airlineCostCents,row.consumedUnits*row.unitCostCents);
+  assert.equal(row.onboardRevenueCents,row.actualSales*row.passengerPriceCents);
+  if(row.mode==='included')assert.ok(row.consumedUnits>=60&&row.consumedUnits<=80);
+  if(row.mode==='onboard')assert.ok(row.actualSales<=65);
+ }
+ assert.equal(result.netCostCents,result.totalCostCents-result.onboardRevenueCents);
 });
 test('route plan stores selected package and has separate projected duration, not real settlement',async()=>{
  const ui=routePlannerMarkup(),source=await read('website/route-planner.mjs');

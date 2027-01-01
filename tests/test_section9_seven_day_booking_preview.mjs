@@ -118,7 +118,7 @@ test('private booking storage is strictly non-saleable and produces no upfront m
  assert.doesNotMatch(sql,/GRANT\s+(?:ALL|INSERT|UPDATE)/i);
 });
 
-test('saved planning route links only its matching server timetable and never enables tickets',async()=>{
+test('saved plan links only matching timetable; only operationally verified routes read live bookings',async()=>{
  const sql=SCHEDULE_SQL.planList;
  assert.match(sql,/s\.id::text AS "serverScheduleId"/);
  assert.match(sql,/s\.status AS "serverScheduleStatus"/);
@@ -139,9 +139,11 @@ test('saved planning route links only its matching server timetable and never en
  assert.match(operations,/serverScheduleId:typeof plan\.serverScheduleId/);
  assert.match(operations,/plan\.serverScheduleStatus==='active'/);
  assert.match(operations,/plan\.serverScheduleOperationallyVerified===true/);
- assert.match(operations,/Active schedule · bookings closed/);
+ assert.match(operations,/route\.operationallyVerified\?'Active'/);
  assert.match(details,/route\.serverScheduleId\?/);
- assert.match(details,/Active schedule · flight movements not yet confirmed/);
+ assert.match(details,/if\(route\.operationallyVerified&&route\.serverScheduleId&&server\.connected/);
+ assert.match(details,/reply\?\.status!=='operating_booking_window'\|\|reply\.scheduleId!==route\.serverScheduleId/);
+ assert.match(details,/Tickets are not on sale/);
  assert.match(details,/Booking is not yet enabled/);
 });
 
@@ -153,7 +155,7 @@ test('My Routes uses authenticated records to explain the first operational bloc
  assert.equal(empty.stage,'needs-route');
  assert.match(empty.text,/1 in-service aircraft, 0 planning routes, 0 registered schedules/);
  assert.match(empty.text,/create a route and save it to the airline database/);
- assert.match(empty.text,/Ticket sales remain disabled/);
+ assert.match(empty.text,/Inactive plans do not accept passenger bookings/);
 
  const planned=summarizeSection9FlightReadiness({
   ...basic,plans:[{planId:'plan-1',status:'planning'}]});
@@ -178,8 +180,7 @@ test('My Routes uses authenticated records to explain the first operational bloc
 
  const ui=await readFile(new URL('../website/airline-operations-center.mjs',
   import.meta.url),'utf8');
- assert.match(ui,/id="operations-flight-readiness"/);
- assert.match(ui,/summarizeSection9FlightReadiness\(reply\)\.text/);
+ assert.match(ui,/route\.operationallyVerified===true&&route\.serverScheduleStatus==='active'/);
 });
 
 
@@ -219,8 +220,8 @@ test('unsaved custom cabin package is diagnosed without creating the PA400 plann
  assert.match(SCHEDULE_SQL.savedCabinPackage,/item->>'id'=\$3::text/);
  assert.doesNotMatch(SCHEDULE_SQL.savedCabinPackage,/\b(?:INSERT|UPDATE|DELETE|TRUNCATE)\b/i);
  const planner=await readFile(new URL('../website/route-planner.mjs',import.meta.url),'utf8');
- assert.match(planner,/reason\.includes\('CABIN_PACKAGE_NOT_SAVED'\)/);
- assert.match(planner,/save the selected cabin package in Flight Services first/);
+ assert.match(planner,/blocked_cabin_package_not_saved:'This cabin package is no longer saved/);
+ assert.match(planner,/Route '\+flightNumber\+' not created/);
 });
 
 test('existing custom package does not hide a separate route eligibility rejection',async()=>{

@@ -54,3 +54,32 @@ A full browser test against the user's Windows localhost and complete local
 reference/player database, the remaining aircraft certificate data, crew-cost
 settlement, and full multi-leg execution with a certified eligible airframe
 are not claimed complete. Hosted database and Netlify unchanged.
+
+## Broader non-deploying CI follow-up
+
+The first main push triggered 20 workflows (14 passed, 6 unrelated suites failed
+on older assertions not exercised by the preceding nine workflow runs). All
+four previously failing acquisition/account-related workflows and the full
+invitation-only static build passed. The follow-up changes only regression
+assertions and documentation, not operational rules or a deployed service:
+
+- Cabin forecasts now test the existing consumption-only 70% included model,
+  paid demand and cost equality, and deterministic simulated receipt behavior.
+  The old stock-based full-budget assumptions were intentionally superseded.
+- Active commercial route creation/cancellation and live booking reads retain
+  strict server confirmation; tests now distinguish those from inactive plans.
+- Shared employee catalogue navigation and salary/statistics placeholders are
+  checked in their existing layouts, rather than older grid markup.
+- The current aircraft profile deliberately removed the legacy starter and
+  six-button maintenance panels (the profile regression explicitly requires
+  their absence). Retain that design; test the actual six-row maintenance
+  cycle, provider quote, routine booking, payment-required display, and
+  existing guarded starter API. New delivery inspection UI is not established
+  by this test.
+- Browser persistence guards allow only the pre-existing scoped fleet grouping
+  preference and the precise pending crew confirmation idempotency request;
+  all other game-state writes remain forbidden. Neither exception authorizes
+  a game transaction or changes server data.
+
+141 targeted Node tests passed with these updates, including acquisition,
+lease, credit, used-market, owner gateway, route and maintenance checks.
