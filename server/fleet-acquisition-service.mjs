@@ -211,7 +211,7 @@ export const FLEET_SQL=Object.freeze({
   "to_jsonb(l)->>'origin_airport_key' AS \"originAirportKey\", "+
   "(SELECT a.airport_code FROM airlinerra_game.approved_game_airports a WHERE a.world_id=l.world_id AND a.airport_key=to_jsonb(l)->>'origin_airport_key' LIMIT 1) AS \"originAirportCode\", "+
   "((l.offering_type='purchase' OR (l.offering_type='lease' AND EXISTS(SELECT 1 FROM airlinerra_game.aircraft_market_control_v1 m WHERE m.world_id=l.world_id AND m.lease_enabled) AND l.lease_months BETWEEN 1 AND 240 AND l.fixed_lease_deposit_usd>=100)) AND l.source_inventory_id IS NULL AND l.source_kind='fictional_game_generated_used_airframe' "+
-  "AND l.cabin_snapshot IS NULL AND to_jsonb(l)->>'origin_airport_key' IS NOT NULL AND c.model_catalog_status='service_verified' "+
+  "AND (l.cabin_snapshot IS NULL OR (l.cabin_origin='model_default' AND jsonb_typeof(l.cabin_snapshot)='object')) AND to_jsonb(l)->>'origin_airport_key' IS NOT NULL AND c.model_catalog_status='service_verified' "+
   "AND c.civilian_service_status='active' AND c.configuration_review_status='verified' "+
   "AND NOT EXISTS(SELECT 1 FROM airlinerra.aircraft_expansion_group3 gg WHERE gg.configuration_id=l.configuration_id)) AS \"bidEligible\", "+
   "seller.display_name AS \"sellerName\",seller.is_fictional AS \"sellerFictional\", "+
@@ -278,7 +278,7 @@ export const FLEET_SQL=Object.freeze({
   "to_jsonb(l)->>'origin_airport_key' AS \"originAirportKey\", "+
   "(SELECT a.airport_code FROM airlinerra_game.approved_game_airports a WHERE a.world_id=l.world_id AND a.airport_key=to_jsonb(l)->>'origin_airport_key' LIMIT 1) AS \"originAirportCode\", "+
   "((l.offering_type='purchase' OR (l.offering_type='lease' AND EXISTS(SELECT 1 FROM airlinerra_game.aircraft_market_control_v1 m WHERE m.world_id=l.world_id AND m.lease_enabled) AND l.lease_months BETWEEN 1 AND 240 AND l.fixed_lease_deposit_usd>=100)) AND l.source_inventory_id IS NULL AND l.source_kind='fictional_game_generated_used_airframe' "+
-  "AND l.cabin_snapshot IS NULL AND to_jsonb(l)->>'origin_airport_key' IS NOT NULL AND c.model_catalog_status='service_verified' "+
+  "AND (l.cabin_snapshot IS NULL OR (l.cabin_origin='model_default' AND jsonb_typeof(l.cabin_snapshot)='object')) AND to_jsonb(l)->>'origin_airport_key' IS NOT NULL AND c.model_catalog_status='service_verified' "+
   "AND c.civilian_service_status='active' AND c.configuration_review_status='verified' "+
   "AND NOT EXISTS(SELECT 1 FROM airlinerra.aircraft_expansion_group3 gg WHERE gg.configuration_id=l.configuration_id)) AS \"bidEligible\", "+
   "seller.display_name AS \"sellerName\",seller.is_fictional AS \"sellerFictional\", "+

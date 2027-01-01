@@ -33,6 +33,12 @@ BEGIN
  INSERT INTO airlinerra_game.aircraft_acquisition_delivery_intents_v1(order_id,world_id,airline_id,aircraft_inventory_id,
  origin_airport_key,destination_airport_key,available_for_transfer_at)
  VALUES(o.order_id,o.world_id,o.airline_id,o.aircraft_inventory_id,origin,o.delivery_home_airport_key,NEW.delivery_due_at);
+ -- Create the maintenance identity required by the verified ferry departure.
+ -- Do not assert age, condition, hours, cycles or physical position before
+ -- handover; verified flight tracking starts at actual departure.
+ INSERT INTO airlinerra_game.aircraft_maintenance_state_v1(aircraft_inventory_id,airline_id)
+ VALUES(o.aircraft_inventory_id,o.airline_id)
+ ON CONFLICT(aircraft_inventory_id) DO NOTHING;
  RETURN NEW;
 END $fn$;
 REVOKE ALL ON FUNCTION airlinerra_game.create_factory_delivery_transfer_intent_v1() FROM PUBLIC,anon,authenticated,service_role;

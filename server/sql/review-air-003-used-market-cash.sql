@@ -146,7 +146,7 @@ BEGIN
   THEN RAISE EXCEPTION USING ERRCODE='P0001',MESSAGE='INVALID_USED_LEASE_TERMS';END IF;
  END IF;
  IF lot.source_inventory_id IS NOT NULL OR lot.source_kind IS DISTINCT FROM 'fictional_game_generated_used_airframe'
-  OR lot.cabin_snapshot IS NOT NULL OR lot.origin_airport_key IS NULL THEN
+  OR (lot.cabin_snapshot IS NOT NULL AND (lot.cabin_origin IS DISTINCT FROM 'model_default' OR jsonb_typeof(lot.cabin_snapshot) IS DISTINCT FROM 'object')) OR lot.origin_airport_key IS NULL THEN
   RAISE EXCEPTION USING ERRCODE='P0001',MESSAGE='USED_AIRCRAFT_OFFER_NOT_AVAILABLE';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM airlinerra.aircraft_catalog_configuration_inventory c
@@ -273,7 +273,7 @@ BEGIN
     AND EXISTS(SELECT 1 FROM airlinerra_game.aircraft_market_control_v1 WHERE world_id=1 AND lease_enabled)
     AND lease_months BETWEEN 1 AND 240 AND fixed_lease_deposit_usd>=0))
    AND source_inventory_id IS NULL
-   AND source_kind='fictional_game_generated_used_airframe' AND cabin_snapshot IS NULL AND origin_airport_key IS NOT NULL
+   AND source_kind='fictional_game_generated_used_airframe' AND (cabin_snapshot IS NULL OR (cabin_origin='model_default' AND jsonb_typeof(cabin_snapshot)='object')) AND origin_airport_key IS NOT NULL
    AND EXISTS(SELECT 1 FROM airlinerra.aircraft_catalog_configuration_inventory c
     WHERE c.configuration_id=used_aircraft_auction_lots_v1.configuration_id
       AND c.model_catalog_status='service_verified' AND c.civilian_service_status='active'

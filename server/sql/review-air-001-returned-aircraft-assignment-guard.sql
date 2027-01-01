@@ -1,6 +1,6 @@
 -- Local review only. Preserve historical rows; block new assignments.
 DO $$ BEGIN
- IF current_database()<>'airlinerra_air001_test' OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR inet_server_port()<>55432 THEN RAISE EXCEPTION 'LOCAL_TEST_DATABASE_REQUIRED'; END IF;
+ IF current_user<>'postgres' OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR NOT (current_database()='airlinerra_world1_local' OR (current_database()='airlinerra_air001_test' AND inet_server_port()=55432)) THEN RAISE EXCEPTION 'LOCAL_TEST_DATABASE_REQUIRED'; END IF;
 END $$;
 CREATE OR REPLACE FUNCTION airlinerra_game.guard_returned_aircraft_assignment_v1()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
