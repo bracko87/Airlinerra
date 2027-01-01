@@ -4,7 +4,7 @@
  * credentials in the server environment; never expose either to the browser.
  */
 import {createCanonicalGameApi,CANONICAL_GAME_API_PATHS} from '../../server/canonical-game-api.mjs';
-import {validateFlightSchedulePayload} from '../../server/flight-schedule-service.mjs';
+import {validateFlightSchedulePayload,createFlightScheduleHandler} from '../../server/flight-schedule-service.mjs';
 import {validCabinRequest} from '../../server/cabin-services-service.mjs';
 import {validatePlayerDraftRequest} from '../../server/player-drafts-service.mjs';
 import {createLocalFactoryCreditHandler} from '../../server/private-factory-credit-service.mjs';
@@ -132,7 +132,7 @@ export function validConnectionUrl(value){
 export function allowedLocalRoutineMaintenanceBooking(pathname,payload){
  return pathname===SCHEDULE_READ_PATH&&payload?.action==='maintenance-provider-book'&&['daily','weekly'].includes(payload.checkCode)&&typeof payload.startUtc==='string'&&validateFlightSchedulePayload(payload);
 }
-export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowPrivateFactoryLease=false,allowPrivateFactoryCredit=false,allowRouteCancellation=false,localFleetHandler=null,localLeaseHandler=null,localCreditHandler=null,localWorld1Handler=null}={}){
+export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowPrivateFactoryLease=false,allowPrivateFactoryCredit=false,allowRouteCancellation=false,localFleetHandler=null,localLeaseHandler=null,localCreditHandler=null,localWorld1Handler=null,localScheduleHandler=null}={}){
  const allowed=new Set([
   '/api/v1/player/overview',
   '/api/v1/player/airports',
@@ -229,6 +229,10 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
     if(!result.ok)console.warn('Airlinerra local fleet backend:',url.pathname,'HTTP',result.status);
     return result;
    }
+   if(localWorld1Handler&&url.pathname===SCHEDULE_READ_PATH&&localScheduleHandler){
+    const action=JSON.parse(body).action;
+    if(['aircraft-calendar','aircraft-history','aircraft-reliability'].includes(action))return localScheduleHandler(new Request(url,{method:'POST',headers:{origin:'https://airlinerra.com','x-airlinerra-route':SCHEDULE_READ_PATH,authorization:token,'content-type':'application/json'},body}));
+   }
    if(localWorld1Handler){
     // No requests fall back to hosted Edge in isolated World 1 mode.
     if(url.pathname===FLEET_READ_PATH)return error(503,'LOCAL_FLEET_BACKEND_REQUIRED');
@@ -310,6 +314,7 @@ export async function makeRealLocalPlayerHandler({
    localFleetHandler:createFleetAcquisitionHandler({verifyUserToken,database,generalLocal:true}),
    localLeaseHandler:createPrivateFactoryLeaseHandler({verifyUserToken,database,enabled:true,generalLocal:true}),
    localCreditHandler:createLocalFactoryCreditHandler({verifyUserToken,database,enabled:true,generalLocal:true}),
+   localScheduleHandler:createFlightScheduleHandler({verifyUserToken,database,localWorld1ReadOnly:true}),
    localWorld1Handler:createCanonicalGameApi({enabled:true,origin:ORIGIN,verifyUserToken,database,localWorld1:true})});
  }
  // Read-only Edge proxy is the default, including ordinary npm run preview.

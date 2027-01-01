@@ -76,7 +76,7 @@ export function renderPassengerReputation(doc,airline){
  const meter=$('dashboard-reputation-meter');
  if(meter){meter.hidden=!valid;if(valid)meter.value=p.reputation;}
 }
-export function renderAirlineDashboard(doc,{airline=null,worlds=[],ledgerEntries=null}={}){
+export function renderAirlineDashboard(doc,{airline=null,worlds=[],ledgerEntries=null,operationalStats=null}={}){
  renderPassengerReputation(doc,airline);
  const $=id=>doc.getElementById(id);
  if($('dashboard-finance-cash'))
@@ -89,6 +89,17 @@ export function renderAirlineDashboard(doc,{airline=null,worlds=[],ledgerEntries
   'dashboard-finance-revenue','dashboard-finance-expenses','dashboard-finance-net']){
   const element=$(id);if(element)element.textContent='Not available';
  }
+ const stat=(value,suffix='')=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))&&Number(value)>=0?new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(Number(value))+suffix:'Not available';
+ const put=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+ const stats=operationalStats;
+ put('dashboard-aircraft-count',stats?stat(stats.aircraftCount):'-');
+ put('dashboard-aircraft-note',stats?'Current fleet':'Fleet not connected');
+ put('dashboard-route-count',stats?stat(stats.activeRoutes):'-');
+ put('dashboard-route-note',stats?'Verified active routes':'Operations unavailable');
+ if(stats){
+  for(const [id,value,suffix] of [['dashboard-passengers',stats.passengersTransported,''],['dashboard-cargo',stats.cargoTonnes,' t'],['dashboard-served-airports',stats.airportsServed,''],['dashboard-active-routes',stats.activeRoutes,''],['dashboard-completed-flights',stats.completedFlights,'']])put(id,stat(value,suffix));
+ }
+ put('dashboard-traffic-note',stats?'Verified completed movements and posted commercial traffic. Transfer flights carry no passengers or cargo.':'Passenger, cargo and network statistics are awaiting verified records.');
  const count=$('dashboard-flights-count');
  if(count)count.textContent='Not connected';
  const body=$('dashboard-flights-body');

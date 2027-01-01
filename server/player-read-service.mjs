@@ -30,6 +30,22 @@ export const PLAYER_READ_SQL=Object.freeze({
  airports:"select a.airport_key,a.airport_name,a.airport_code,"+PARENT_ISO+" as country_iso,a.municipality,c.latitude_deg::text as latitude_deg,c.longitude_deg::text as longitude_deg,a.source_group from airlinerra_game.airport_location_eligibility_v1 a left join lateral (select latitude_deg,longitude_deg from airlinerra_game.airport_sections1_8_combined_catalog_v1 c where c.world_id=1 and c.airport_key=a.airport_key limit 1) c on true where a.world_id=1 and ($1::text='' or "+PARENT_ISO+"=$1::text) and "+PARENT_ISO+" in ("+MEMBER_CODES+") and ($2::text='' or strpos(lower(coalesce(a.airport_name,'')),lower($2::text))>0 or strpos(lower(coalesce(a.airport_code,'')),lower($2::text))>0 or strpos(lower(coalesce(a.municipality,'')),lower($2::text))>0) order by a.airport_name nulls last,a.airport_key limit 51 offset $3::integer"
 });
 export const LOCAL_WORLD1_AIRLINES_SQL=PLAYER_READ_SQL.airlines.replace(HOSTED_PREMIUM_SQL,'false');
+export const LOCAL_DASHBOARD_SQL=`WITH completed AS (
+ SELECT m.flight_occurrence_id,m.origin_airport_key,m.destination_airport_key,m.schedule_id,m.engine_event_id
+ FROM airlinerra_game.section9_operated_flight_movements_v1 m
+ JOIN airlinerra_game.section9_arrived_aircraft_usage_receipts_v1 u ON u.arrived_engine_event_id=m.engine_event_id AND u.airline_id=m.airline_id AND u.physical_flight_id=m.flight_occurrence_id
+ WHERE m.airline_id=$1::uuid AND m.phase='arrived'
+), traffic AS (
+ SELECT count(*)::int AS completed_count,
+ count(*) FILTER(WHERE c.schedule_id IS NOT NULL AND (f.physical_flight_id IS NULL OR f.passenger_count IS NULL)) AS passenger_unknown,
+ count(*) FILTER(WHERE c.schedule_id IS NOT NULL AND (f.physical_flight_id IS NULL OR f.cargo_tonnes IS NULL)) AS cargo_unknown,
+ coalesce(sum(f.passenger_count),0)::text AS passengers,coalesce(sum(f.cargo_tonnes),0)::text AS cargo
+ FROM completed c LEFT JOIN airlinerra_game.section9_route_posted_flight_financials_v1 f ON f.physical_flight_id=c.flight_occurrence_id AND f.airline_id=$1::uuid AND f.arrived_event_id=c.engine_event_id AND f.schedule_id=c.schedule_id AND f.record_status='posted_complete'
+)
+SELECT (SELECT count(*)::int FROM airlinerra_game.airline_aircraft_inventory WHERE airline_id=$1::uuid AND fleet_status<>'returned_to_lessor') AS "aircraftCount",
+ (SELECT count(DISTINCT (origin_airport_key,destination_airport_key))::int FROM airlinerra_game.airline_flight_schedule_drafts_v1 WHERE airline_id=$1::uuid AND status='active' AND operationally_verified) AS "activeRoutes",
+ (SELECT count(*)::int FROM (SELECT origin_airport_key AS airport FROM completed WHERE schedule_id IS NOT NULL UNION SELECT destination_airport_key FROM completed WHERE schedule_id IS NOT NULL) served) AS "airportsServed",
+ completed_count AS "completedFlights", CASE WHEN passenger_unknown=0 THEN passengers ELSE NULL END AS "passengersTransported", CASE WHEN cargo_unknown=0 THEN cargo ELSE NULL END AS "cargoTonnes" FROM traffic`;
 const ORIGIN='https://airlinerra.com';
 const BEARER=/^Bearer ([A-Za-z0-9._~-]{16,8192})$/u;
 const GOOD_STATES=new Set(['planned','registration_open','active','closed']);
@@ -175,7 +191,12 @@ export function createPlayerReadHandler({enabled=false,verifyUserToken,database,
            return {kind:row.entry_kind,amountUsd:String(row.amount_usd),recordedAt:date.toISOString()};
          });
        }
-       return respond(200,{worlds,countries,airlines,ledgerEntries,financialSummary,
+       let operationalStats=null;
+       if(localWorld1&&airlines.length){
+         try{operationalStats=(await client.query(LOCAL_DASHBOARD_SQL,[airlines[0].id])).rows[0]||null;}
+         catch(error){console.warn('Airlinerra local dashboard statistics unavailable',/^[A-Z0-9]{5}$/.test(error?.code||'')?error.code:'NONE');}
+       }
+       return respond(200,{worlds,countries,airlines,ledgerEntries,financialSummary,...(localWorld1?{operationalStats}:{}),
          airportsTotal:countries.reduce((n,c)=>n+c.airportCount,0),gameplayAvailable:false});
      }
      if(url.pathname===HOLDING_STATUS_PATH){

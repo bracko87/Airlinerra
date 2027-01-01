@@ -3635,3 +3635,22 @@ body:has(#new-maker) #player-data-status{display:none!important;}
 #workspace-aircraft-market .used-aircraft-metrics .used-metric-good{color:#147548}
 #workspace-aircraft-market .used-aircraft-metrics .used-metric-warning{color:#c94c00}
 #workspace-aircraft-market .used-aircraft-metrics .used-metric-critical{color:#bc3030}
+
+/* Compact fleet controls and aircraft-specific action menu. */
+#workspace-fleet .fleet-filter-bar input,#workspace-fleet .fleet-filter-bar select,#workspace-fleet .fleet-group-bar input,#workspace-fleet .fleet-group-bar select,
+#workspace-fleet .fleet-filter-bar button,#workspace-fleet .fleet-group-bar button,#workspace-fleet .fleet-pagination button{min-height:30px;height:32px;padding:5px 9px;font-size:12px}
+#workspace-fleet .fleet-clickable-row{cursor:pointer}
+#workspace-fleet .fleet-clickable-row:hover{background:var(--panel-alt,#f1f5fa)}
+#workspace-fleet .fleet-identity-link{display:block;text-align:left;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer;overflow:hidden}
+#workspace-fleet .fleet-row-menu{position:relative;cursor:default}
+#workspace-fleet .fleet-row-menu summary{cursor:pointer;list-style:none}
+#workspace-fleet .fleet-row-menu summary::-webkit-details-marker{display:none}
+#workspace-fleet .fleet-row-menu>summary{display:flex;align-items:center;justify-content:center;min-width:32px;height:30px;padding:3px 8px;font-size:18px;border:1px solid #cbd6e1;border-radius:6px}
+#workspace-fleet .fleet-row-menu-panel{position:relative;z-index:2;min-width:120px;padding:5px;border:1px solid #cbd6e1;border-radius:6px;background:var(--surface,#fff);color:var(--navy);box-shadow:0 3px 12px #0001}
+#workspace-fleet .fleet-row-menu-panel button,#workspace-fleet .fleet-row-menu-panel details>summary{display:block;width:100%;padding:6px;text-align:left;font-size:12px;background:transparent;border:0;color:inherit;cursor:pointer}
+#workspace-fleet .fleet-row-menu-panel select{width:100%;min-width:0}
+#workspace-fleet .fleet-row-menu-panel{margin-left:-72px}
+.fleet-transfer-panel{padding:18px;border:1px solid #cbd6e1;border-radius:12px;margin:18px 0}
+.fleet-transfer-panel .workspace-actions{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.fleet-transfer-panel .workspace-actions label{display:flex;flex-direction:column;gap:5px}
+.fleet-transfer-panel .workspace-actions button,.fleet-transfer-panel .workspace-actions input,.fleet-transfer-panel .workspace-actions select{min-height:32px;padding:6px 10px;font-size:12px}

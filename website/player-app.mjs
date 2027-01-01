@@ -694,7 +694,7 @@ async function loadPlayerReadData({local=false}={}){
   if(hasRealAirline&&safePlayerView(window.location.hash)==='onboarding')navigateTo('onboarding');
   // Airline identity and cash must not disappear if an unrelated airport
   // directory widget or planning panel fails to render.
-  renderAirlineDashboard(doc,{airline:first||null,worlds:data.worlds,ledgerEntries:data.ledgerEntries});
+  renderAirlineDashboard(doc,{airline:first||null,worlds:data.worlds,ledgerEntries:data.ledgerEntries,operationalStats:data.operationalStats});
   try{drawRealWorlds(data.worlds);fillCountries(data.countries);}
   catch{console.warn('Airlinerra secondary directory failed to display');}
   try{

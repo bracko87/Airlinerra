@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PLAYER_READ_SQL,LOCAL_WORLD1_AIRLINES_SQL,createPlayerReadHandler} from '../server/player-read-service.mjs';
+import {PLAYER_READ_SQL,LOCAL_WORLD1_AIRLINES_SQL,LOCAL_DASHBOARD_SQL,createPlayerReadHandler} from '../server/player-read-service.mjs';
 import {makeRealLocalPlayerHandler} from '../website/dev-scripts/real-player-read-gateway.mjs';
 import {WORLD1_LOCAL_PROOF_SQL} from '../server/local-world1-acquisition-proof.mjs';
 
@@ -23,6 +23,7 @@ function database(local){
    assert.deepEqual(args,[player]);
    return {rows:[{id:airline,world_id:1,name:'Panonian',cash_usd:'492024688',test_aircraft:[],complimentary_premium:!local}]};
   }
+  if(sql===LOCAL_DASHBOARD_SQL){assert.deepEqual(args,[airline]);return {rows:[{aircraftCount:17,activeRoutes:1,airportsServed:2,completedFlights:2,passengersTransported:'77',cargoTonnes:'0'}]};}
   if(sql===PLAYER_READ_SQL.ledger){assert.deepEqual(args,[airline]);return {rows:[]};}
   throw Error('Unexpected SQL');
  },release(){}})};
@@ -39,7 +40,7 @@ test('isolated World 1 gateway loads owner airline with UUID-only auth snapshot'
  });
  const response=await handler(request());assert.equal(response.status,200);
  const result=await response.json();assert.equal(result.airlines[0].name,'Panonian');assert.equal(result.airlines[0].cashUsd,'492024688');
- assert.equal(result.airlines[0].premiumUnlimited,undefined);
+ assert.equal(result.airlines[0].premiumUnlimited,undefined);assert.equal(result.operationalStats.aircraftCount,17);
  assert.ok(db.calls.includes(LOCAL_WORLD1_AIRLINES_SQL));assert.ok(!db.calls.includes(PLAYER_READ_SQL.airlines));
 });
 test('existing hosted-style query preserves verified premium entitlement and owner scope',async()=>{

@@ -770,7 +770,41 @@ FROM owned o CROSS JOIN clock`,
     AND a.owner_player_id=$3::uuid AND s.status='draft'
    RETURNING s.id::text AS id`
 });
-export function createFlightScheduleHandler({verifyUserToken,database}={}){
+export const LOCAL_TRANSFER_CALENDAR_SQL=`WITH items AS (
+ SELECT i.order_id,i.aircraft_inventory_id,i.world_id,i.hybrid_confirmed_at,i.hybrid_review,i.hybrid_planning_deadline_at,
+ i.status AS intent_status,l.id,l.leg_number,l.origin_airport_key,l.destination_airport_key,l.minutes,l.status,l.departure_utc,l.arrival_utc,l.cost_usd
+ FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1 i
+ JOIN airlinerra_game.airlines a ON a.id=i.airline_id AND a.owner_player_id=$2::uuid
+ JOIN airlinerra_game.acquisition_ferry_legs_v1 l ON l.order_id=i.order_id
+ WHERE i.airline_id=$1::uuid AND i.world_id=1 AND i.status='ferry_reserved' AND l.status='pending'
+ UNION ALL
+ SELECT i.order_id,i.aircraft_inventory_id,i.world_id,i.hybrid_confirmed_at,i.hybrid_review,i.hybrid_planning_deadline_at,i.status,
+ NULL::uuid,leg.n::integer,leg.q->>'origin',leg.q->>'destination',(leg.q->'phases'->>'totalMinutes')::int,'planning',NULL::timestamptz,NULL::timestamptz,(leg.q->>'directOperatingCostUsd')::numeric
+ FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1 i
+ JOIN airlinerra_game.airlines a ON a.id=i.airline_id AND a.owner_player_id=$2::uuid
+ CROSS JOIN LATERAL jsonb_array_elements(CASE i.hybrid_review->'quote'->>'status'
+ WHEN 'direct_transfer_quote' THEN jsonb_build_array(i.hybrid_review->'quote')
+ WHEN 'multileg_transfer_quote' THEN i.hybrid_review->'quote'->'legs' ELSE '[]'::jsonb END) WITH ORDINALITY leg(q,n)
+ WHERE i.airline_id=$1::uuid AND i.world_id=1 AND i.status='quoted' AND i.hybrid_review->>'status' IN ('ready','waiting_for_operating_window')
+), timed AS (
+ SELECT *,coalesce(departure_utc,CASE WHEN leg_number=1 THEN (hybrid_review->>'earliestDepartureAt')::timestamptz END) AS proposed_departure FROM items
+)
+SELECT coalesce(t.id::text,t.order_id::text||':planned:'||t.leg_number) AS id,t.aircraft_inventory_id::text AS "aircraftInventoryId",
+ 'transfer' AS kind,'Aircraft transfer · leg '||t.leg_number AS label,
+ t.proposed_departure AS "startUtc",coalesce(t.arrival_utc,t.proposed_departure+make_interval(mins=>t.minutes)) AS "arrivalUtc",
+ coalesce(t.arrival_utc,t.proposed_departure+make_interval(mins=>t.minutes)) AS "endUtc",0 AS "turnaroundMinutes",
+ CASE WHEN t.departure_utc IS NOT NULL THEN 'scheduled' WHEN t.intent_status='ferry_reserved' THEN 'reserved — time estimated' WHEN t.hybrid_confirmed_at IS NOT NULL THEN 'manually confirmed — estimate' ELSE 'automatic plan — estimate' END AS status,
+ coalesce(a.airport_code,t.origin_airport_key) AS "fromCode",coalesce(b.airport_code,t.destination_airport_key) AS "toCode",t.minutes AS "airborneMinutes",t.cost_usd AS "costUsd"
+ FROM timed t LEFT JOIN airlinerra_game.approved_game_airports a ON a.world_id=t.world_id AND a.airport_key=t.origin_airport_key
+ LEFT JOIN airlinerra_game.approved_game_airports b ON b.world_id=t.world_id AND b.airport_key=t.destination_airport_key
+ ORDER BY "startUtc" NULLS LAST,id`;
+export const LOCAL_AIRCRAFT_HISTORY_SQL=SCHEDULE_SQL.aircraftHistory
+ .replace('s.flight_number AS "flightNumber",','s.flight_number AS "flightNumber",CASE WHEN l.id IS NOT NULL THEN \'Aircraft transfer\' ELSE NULL END AS "movementLabel",')
+ .replace('f.passenger_count AS passengers,f.cargo_tonnes::text AS "cargoTonnes",','CASE WHEN l.id IS NOT NULL THEN 0 ELSE f.passenger_count END AS passengers,CASE WHEN l.id IS NOT NULL THEN \'0\' ELSE f.cargo_tonnes::text END AS "cargoTonnes",')
+ .replace('(f.ticket_income_usd+f.cargo_income_usd+f.other_income_usd)::text AS "incomeUsd",','CASE WHEN l.id IS NOT NULL THEN \'0\' ELSE (f.ticket_income_usd+f.cargo_income_usd+f.other_income_usd)::text END AS "incomeUsd",')
+ .replace('(f.airport_navigation_cost_usd+f.fuel_cost_usd+f.crew_cost_usd+f.maintenance_cost_usd+f.ownership_cost_usd+f.other_cost_usd)::text AS "costUsd",','coalesce((-e.amount_usd)::text,(f.airport_navigation_cost_usd+f.fuel_cost_usd+f.crew_cost_usd+f.maintenance_cost_usd+f.ownership_cost_usd+f.other_cost_usd)::text) AS "costUsd",')
+ .replace('WHERE p.actual_event_utc<m.actual_event_utc','LEFT JOIN airlinerra_game.acquisition_ferry_legs_v1 l ON l.id=m.acquisition_ferry_leg_id AND l.status=\'arrived\' AND l.physical_flight_id=u.physical_flight_id LEFT JOIN airlinerra_game.airline_ledger e ON e.id=l.expense_ledger_id AND e.airline_id=i.airline_id AND e.entry_kind=\'EXPENSE\' WHERE p.actual_event_utc<m.actual_event_utc');
+export function createFlightScheduleHandler({verifyUserToken,database,localWorld1ReadOnly=false}={}){
  if(typeof verifyUserToken!=='function'||typeof database?.connect!=='function')
   throw Error('Verified private flight schedule dependencies required');
  return async function handleFlightSchedule(request){
@@ -790,6 +824,7 @@ export function createFlightScheduleHandler({verifyUserToken,database}={}){
    body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
   }catch{return respond(400,{error:'Invalid JSON body'});}
   if(!validateFlightSchedulePayload(body))return respond(400,{error:'Invalid schedule request'});
+  if(localWorld1ReadOnly&&!['aircraft-calendar','aircraft-history','aircraft-reliability'].includes(body.action))return respond(403,{error:'LOCAL_SCHEDULE_READ_ONLY'});
   const auth=await verifyUserToken(token);
   const userId=auth?.user?.id;
   if(auth?.error||!uuid(userId))return respond(401,{error:'Verified session required'});
@@ -805,7 +840,7 @@ export function createFlightScheduleHandler({verifyUserToken,database}={}){
     return respond(200,r);
    }
    if(body.action==='aircraft-history'){
-    const q=await client.query(SCHEDULE_SQL.aircraftHistory,[userId,body.airlineId,body.aircraftInventoryId]);
+    const q=await client.query(localWorld1ReadOnly?LOCAL_AIRCRAFT_HISTORY_SQL:SCHEDULE_SQL.aircraftHistory,[userId,body.airlineId,body.aircraftInventoryId]);
     if(q.rowCount!==1)return respond(403,{error:'Aircraft not owned by this account'});
     const r=q.rows?.[0];
     if(r?.aircraftInventoryId!==body.aircraftInventoryId||!Array.isArray(r.flights)||r.flights.length>10||
@@ -867,7 +902,8 @@ export function createFlightScheduleHandler({verifyUserToken,database}={}){
     const owner=await client.query(SCHEDULE_SQL.owner,[body.airlineId,userId]);
     if(owner.rowCount!==1)return respond(403,{error:'Airline not owned by this account'});
     const [fleet,events]=await Promise.all([client.query(SCHEDULE_SQL.fleet,[body.airlineId]),client.query(SCHEDULE_SQL.aircraftCalendar,[body.airlineId,userId])]);
-    return respond(200,{status:'verified_aircraft_calendar',readOnly:true,calendarCoverage:'includes_previous_utc_day',fleet:fleet.rows,events:events.rows});
+    const transfers=localWorld1ReadOnly?(await client.query(LOCAL_TRANSFER_CALENDAR_SQL,[body.airlineId,userId])).rows:[];
+    return respond(200,{status:'verified_aircraft_calendar',readOnly:true,calendarCoverage:'includes_previous_utc_day',fleet:fleet.rows,events:[...events.rows,...transfers],...(localWorld1ReadOnly?{localWorld1:true}:{})});
    }
    if(body.action==='list'){
     const owner=await client.query(SCHEDULE_SQL.owner,[body.airlineId,userId]);
