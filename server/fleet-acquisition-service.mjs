@@ -16,6 +16,12 @@ const uuid=value=>typeof value==='string'&&UUID.test(value);
 export function validateFleetAcquisitionRequest(body){
  if(!body||typeof body!=='object'||Array.isArray(body)||
     typeof body.action!=='string'||!uuid(body.airlineId))return false;
+ if(['transfer-destinations','transfer-select','transfer-confirm'].includes(body.action)){
+  const search=body.action==='transfer-destinations',field=search?'search':'destinationAirportKey';
+  return Object.keys(body).length===4&&Object.keys(body).every(k=>['action','airlineId','orderId',field].includes(k))&&uuid(body.orderId)&&
+   (search?typeof body.search==='string'&&body.search.trim().length>=2&&body.search.length<=60&&!/[\u0000-\u001f\u007f]/u.test(body.search):
+   typeof body.destinationAirportKey==='string'&&/^[A-Za-z0-9:_-]{1,100}$/u.test(body.destinationAirportKey));
+ }
  if(['crew-capacity','management-responsibilities'].includes(body.action))return Object.keys(body).length===2;
  if(body.action==='management-responsibilities-save'){
   const keys=['pilots','cabin','station','ground','maintenance','customer','administrative'];
@@ -627,6 +633,11 @@ export const LOCAL_ACQUISITION_TRANSFER_SQL=`SELECT i.aircraft_inventory_id::tex
  dest.airport_code AS "destinationAirportCode",i.available_for_transfer_at AS "availableForTransferAt",
  i.quote->>'directOperatingCostUsd' AS "estimatedDirectCostUsd",
  i.quote->>'crewCostUsd' AS "estimatedCrewCostUsd",
+ i.order_id::text AS "orderId",to_jsonb(i)->>'hybrid_planning_starts_at' AS "planningStartsAt",
+ to_jsonb(i)->>'hybrid_planning_deadline_at' AS "planningDeadlineAt",to_jsonb(i)->>'hybrid_confirmed_at' AS "confirmedAt",
+ to_jsonb(i)->'hybrid_review' AS "planningReview",
+ CASE WHEN EXISTS(SELECT 1 FROM airlinerra_game.acquisition_ferry_legs_v1 l WHERE l.order_id=i.order_id AND l.status='departed') THEN 'in_transfer' ELSE i.status END AS "transferPhase",
+
  coalesce((SELECT sum(-e.amount_usd) FROM airlinerra_game.acquisition_ferry_legs_v1 l
  JOIN airlinerra_game.airline_ledger e ON e.id=l.expense_ledger_id AND e.airline_id=i.airline_id AND e.entry_kind='EXPENSE'
  WHERE l.order_id=i.order_id AND l.status IN ('departed','arrived')),0)::text AS "paidDirectCostUsd"
@@ -722,24 +733,51 @@ export function createFleetAcquisitionHandler({verifyUserToken,database,generalL
     if(value?.airlineId!==body.airlineId||value?.status!=='crew_recruitment_settings')return respond(503,{error:'Crew settings unavailable'});
     return respond(200,value);
    }
+   if(['transfer-destinations','transfer-select','transfer-confirm'].includes(body.action)){
+    if(!generalLocal)return respond(403,{error:'LOCAL_HYBRID_TRANSFER_REQUIRED'});
+    const owner=await client.query(FLEET_SQL.owner,[body.airlineId,playerId]);
+    if(owner.rowCount!==1)return respond(403,{error:'Airline not owned by this account'});
+    if(body.action==='transfer-destinations'){
+     const order=await client.query("SELECT 1 FROM airlinerra_game.aircraft_acquisition_orders_v1 WHERE order_id=$1::uuid AND airline_id=$2::uuid AND player_id=$3::uuid",[body.orderId,body.airlineId,playerId]);
+     if(order.rowCount!==1)return respond(403,{error:'Aircraft order not owned'});
+     const matches=await client.query(`SELECT airport_key AS "airportKey",airport_code AS code,airport_name AS name,country_iso AS country
+      FROM airlinerra_game.approved_game_airports WHERE world_id=1
+      AND (strpos(lower(coalesce(airport_code,'')),lower($1))>0 OR strpos(lower(coalesce(airport_name,'')),lower($1))>0 OR strpos(lower(coalesce(municipality,'')),lower($1))>0)
+      ORDER BY (lower(coalesce(airport_code,''))=lower($1)) DESC,airport_code,airport_key LIMIT 30`,[body.search.trim()]);
+     return respond(200,{airports:matches.rows});
+    }
+    const result=await client.query("SELECT airlinerra_game.hybrid_transfer_action_v1($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text) AS result",[playerId,body.airlineId,body.orderId,body.action==='transfer-select'?'select':'confirm',body.destinationAirportKey]);
+    return respond(200,result.rows[0].result);
+   }
    if(body.action==='list'){
     const owner=await client.query(FLEET_SQL.owner,[body.airlineId,playerId]);
     if(owner.rowCount!==1)return respond(403,{error:'Airline not owned by this account'});
     const [offers,fleet]=await Promise.all([
      client.query(FLEET_SQL.offers),client.query(FLEET_SQL.fleet,[body.airlineId])
     ]);
-    let fleetRows=fleet.rows;
+    let fleetRows=fleet.rows;let transferNotices=[];
     if(generalLocal){
      const installed=await client.query("SELECT to_regclass('airlinerra_game.aircraft_acquisition_delivery_intents_v1') IS NOT NULL AND to_regclass('airlinerra_game.acquisition_ferry_legs_v1') IS NOT NULL AS ready");
      if(installed.rows?.[0]?.ready===true){
       const transfers=await client.query(LOCAL_ACQUISITION_TRANSFER_SQL,[body.airlineId]);
       const byId=new Map(transfers.rows.map(({id,...transfer})=>[id,transfer]));
       fleetRows=fleetRows.map(row=>byId.has(row.id)?{...row,acquisitionTransfer:byId.get(row.id)}:row);
+      if(transfers.rows.some(row=>row.planningStartsAt)){
+       const notices=await client.query(`SELECT n.kind,n.reason,n.created_at AS "createdAt",i.aircraft_inventory_id::text AS "aircraftId",
+        o.registration,d.airport_code AS "destinationCode"
+        FROM airlinerra_game.acquisition_transfer_notices_v1 n
+        JOIN airlinerra_game.aircraft_acquisition_delivery_intents_v1 i ON i.order_id=n.order_id
+        JOIN airlinerra_game.aircraft_acquisition_orders_v1 o ON o.order_id=n.order_id
+        LEFT JOIN airlinerra_game.approved_game_airports d ON d.world_id=i.world_id AND d.airport_key=n.destination_airport_key
+        WHERE i.world_id=1 AND i.airline_id=$1::uuid ORDER BY n.created_at DESC,n.order_id,n.event_key LIMIT 50`,[body.airlineId]);
+       transferNotices=notices.rows;
+      }
+
      }
     }
     return respond(200,{airlineId:body.airlineId,cashUsd:owner.rows[0].cashUsd,
      offers:offers.rows,fleet:fleetRows,liveFlightActivation:false,
-     ...(generalLocal?{generalAcquisitionAvailable:(await client.query(FLEET_SQL.marketState)).rows?.[0]?.marketOpen===true}:{})});
+     ...(generalLocal?{transferNotices,generalAcquisitionAvailable:(await client.query(FLEET_SQL.marketState)).rows?.[0]?.marketOpen===true}:{})});
    }
    if(body.action==='list-used'){
     const owner=await client.query(FLEET_SQL.owner,[body.airlineId,playerId]);

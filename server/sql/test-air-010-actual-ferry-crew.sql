@@ -43,7 +43,7 @@ INSERT INTO airlinerra_game.world_memberships(world_id,player_id,state) VALUES(1
 INSERT INTO airlinerra_game.airlines(id,world_id,owner_player_id,name,home_airport_key,cash_usd) VALUES('00000000-0000-4000-8000-000000000009',1,'00000000-0000-4000-8000-000000000008','AIR010 local regression','OURAIRPORTS:4610',1000000000);
 INSERT INTO airlinerra_game.airline_ledger(airline_id,entry_kind,amount_usd) VALUES('00000000-0000-4000-8000-000000000009','ADJUSTMENT',1000000000);
 DO $test$
-DECLARE p uuid:='00000000-0000-4000-8000-000000000008'; a uuid:='00000000-0000-4000-8000-000000000009'; offer uuid; oid uuid; fid uuid; r jsonb; q jsonb; cycle jsonb; l record; b numeric; total numeric:=0; legs int:=0;
+DECLARE p uuid:='00000000-0000-4000-8000-000000000008'; a uuid:='00000000-0000-4000-8000-000000000009'; offer uuid; oid uuid; fid uuid; r jsonb; q jsonb; cycle jsonb; l record; b numeric; total numeric:=0; legs int:=0; old_night boolean; old_window text; hybrid boolean:=to_regprocedure('airlinerra_game.hybrid_transfer_action_v1(uuid,uuid,uuid,text,text)') IS NOT NULL;
 BEGIN
  IF (airlinerra_game.quote_acquisition_ferry_crew_v1(25,360)->>'crewCostUsd')::numeric<>3600
  OR (airlinerra_game.quote_acquisition_ferry_crew_v1(25,361)->>'crewCostUsd')::numeric<>7220
@@ -68,6 +68,42 @@ BEGIN
  OR (q->>'directOperatingCostUsd')::numeric IS DISTINCT FROM ((q->>'fuelCostUsd')::numeric+(q->>'airportFeesUsd')::numeric+(q->>'crewCostUsd')::numeric)
  THEN RAISE EXCEPTION 'Direct crew amount mismatch: %',q; END IF;
  RAISE NOTICE 'QUOTE % total %, crew %',q->>'status',q->>'directOperatingCostUsd',q->>'crewCostUsd';
+ IF hybrid THEN
+  IF NOT EXISTS(SELECT 1 FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1 WHERE order_id=oid AND hybrid_planning_starts_at>=available_for_transfer_at AND hybrid_planning_deadline_at=hybrid_planning_starts_at+interval '24 hours') THEN RAISE EXCEPTION 'Planning window missing';END IF;
+  UPDATE airlinerra_game.aircraft_acquisition_delivery_intents_v1 SET hybrid_planning_starts_at=clock_timestamp()-interval '23 hours',hybrid_planning_deadline_at=clock_timestamp()+interval '1 hour' WHERE order_id=oid;
+  r:=airlinerra_game.reserve_acquisition_ferry_v1(oid);
+  IF r->>'status'<>'transfer_planning_period' THEN RAISE EXCEPTION 'Premature reservation %',r;END IF;
+  PERFORM airlinerra_game.hybrid_transfer_refresh_v1(10);
+  PERFORM airlinerra_game.hybrid_transfer_refresh_v1(10);
+  IF (SELECT count(*) FROM airlinerra_game.acquisition_transfer_notices_v1 WHERE order_id=oid AND kind IN ('available','reminder'))<>2 THEN RAISE EXCEPTION 'Notice missing or duplicated';END IF;
+  BEGIN PERFORM airlinerra_game.hybrid_transfer_action_v1(gen_random_uuid(),a,oid,'select','OURAIRPORTS:4070');
+   RAISE EXCEPTION 'Wrong owner accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  r:=airlinerra_game.hybrid_transfer_action_v1(p,a,oid,'select','OURAIRPORTS:4070');
+  IF r->>'status'<>'ready' OR (r->'quote'->>'directOperatingCostUsd')::numeric<>0 THEN RAISE EXCEPTION 'Manual source selection failed %',r;END IF;
+  IF (SELECT delivery_home_airport_key FROM airlinerra_game.aircraft_acquisition_orders_v1 WHERE order_id=oid)<>'OURAIRPORTS:4070' OR
+   (SELECT home_airport_key FROM airlinerra_game.airlines WHERE id=a)<>'OURAIRPORTS:4610' THEN RAISE EXCEPTION 'Destination changed hub';END IF;
+  r:=airlinerra_game.hybrid_transfer_action_v1(p,a,oid,'select','OURAIRPORTS:4610');
+  IF r->>'status' NOT IN ('ready','waiting_for_operating_window') THEN RAISE EXCEPTION 'Manual restore destination failed %',r;END IF;
+  r:=airlinerra_game.hybrid_transfer_action_v1(p,a,oid,'confirm','OURAIRPORTS:4070');
+  IF r->>'status'<>'destination_changed' THEN RAISE EXCEPTION 'Stale confirmation accepted %',r;END IF;
+  SELECT nighttime_ban,simplified_nighttime_window INTO STRICT old_night,old_window
+   FROM airlinerra_game.section5_airport_simplified_game_rules_v1 WHERE world_id=1 AND airport_key='OURAIRPORTS:4070';
+  UPDATE airlinerra_game.section5_airport_simplified_game_rules_v1 SET nighttime_ban=true,simplified_nighttime_window='08:00-10:00'
+   WHERE world_id=1 AND airport_key='OURAIRPORTS:4070';
+  r:=airlinerra_game.hybrid_transfer_action_v1(p,a,oid,'confirm','OURAIRPORTS:4610');
+  IF r->>'confirmed' IS DISTINCT FROM 'true' OR r->>'status' IS DISTINCT FROM 'waiting_for_operating_window'
+   THEN RAISE EXCEPTION 'Curfew not deferred %',r;END IF;
+  r:=airlinerra_game.reserve_acquisition_ferry_v1(oid);
+  IF r->>'status' IS DISTINCT FROM 'waiting_for_operating_window' OR EXISTS(SELECT 1 FROM airlinerra_game.acquisition_ferry_legs_v1 WHERE order_id=oid)
+   OR NOT EXISTS(SELECT 1 FROM airlinerra_game.acquisition_transfer_notices_v1 WHERE order_id=oid AND kind='operating_window')
+   THEN RAISE EXCEPTION 'Curfew bypassed %',r;END IF;
+  UPDATE airlinerra_game.section5_airport_simplified_game_rules_v1 SET nighttime_ban=old_night,simplified_nighttime_window=old_window
+   WHERE world_id=1 AND airport_key='OURAIRPORTS:4070';
+  RAISE NOTICE 'PASS: actual airport curfew delays confirmed transfer and notifies without reserving';
+  IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a)<>b THEN RAISE EXCEPTION 'Planning debited cash';END IF;
+  RAISE NOTICE 'PASS: full 24-hour window, early reservation denied, available/reminder idempotent, owner check, manual destination and confirmation, no debit';
+ END IF;
+
  cycle:=airlinerra_game.run_local_world1_acquisition_cycle_v1();
  RAISE NOTICE 'AUTOMATIC RESERVATION CYCLE %',cycle;
  IF cycle->>'status' IS DISTINCT FROM 'cycle_checked' OR EXISTS(SELECT 1 FROM jsonb_each(cycle->'results') t WHERE t.value->>'status'='stage_failed') THEN RAISE EXCEPTION 'Automatic cycle failed: %',cycle;END IF;
@@ -114,6 +150,12 @@ BEGIN
   (SELECT count(*) FROM airlinerra_game.aircraft_delivery_inspections_v1 WHERE order_id=oid AND aircraft_inventory_id=fid)<>1
  THEN RAISE EXCEPTION 'Final delivery cost/inspection mismatch'; END IF;
  RAISE NOTICE 'PASS: actual schema % ferry legs, total %, signed movements, exact cash and ledger, fuel custody, maintenance hours/cycles and final destination',legs,total;
+ IF hybrid THEN
+  IF (SELECT count(*) FROM airlinerra_game.acquisition_transfer_notices_v1 WHERE order_id=oid AND kind IN ('scheduled','departed','arrived'))<>3 THEN RAISE EXCEPTION 'Native transition notices missing';END IF;
+  r:=airlinerra_game.hybrid_transfer_action_v1(p,a,oid,'select','OURAIRPORTS:4070');
+  IF r->>'status'<>'transfer_locked' THEN RAISE EXCEPTION 'Delivered destination mutable';END IF;
+ END IF;
+
 
  -- Matched reference now permits both actual legs; still verify missing certification blocks departure.
  SELECT offer_id INTO STRICT offer FROM airlinerra_game.aircraft_acquisition_offers_v1 WHERE configuration_id=28 AND transaction_type='purchase';
@@ -123,7 +165,25 @@ BEGIN
  UPDATE airlinerra_game.aircraft_acquisition_delivery_intents_v1 SET available_for_transfer_at=(SELECT t FROM pg_temp.air010_clock),status='quoted' WHERE order_id=oid;
  q:=airlinerra_game.quote_acquisition_transfer_route_v1(28,1::smallint,'OURAIRPORTS:4070','OURAIRPORTS:4610');
  IF q->>'status' IS DISTINCT FROM 'multileg_transfer_quote' OR jsonb_array_length(q->'legs')<>2 THEN RAISE EXCEPTION 'ATR multileg route not available'; END IF;
- r:=airlinerra_game.reserve_acquisition_ferry_v1(oid);
+ IF hybrid THEN
+  UPDATE airlinerra_game.aircraft_acquisition_delivery_intents_v1 SET hybrid_planning_starts_at=clock_timestamp()-interval '25 hours',hybrid_planning_deadline_at=clock_timestamp()-interval '1 hour' WHERE order_id=oid;
+  UPDATE airlinerra_game.section5_icao_aircraft_certification_v2 SET noise_certificate_status='MANUFACTURER_MODEL_REPORTED' WHERE configuration_id=28;
+  r:=airlinerra_game.reserve_acquisition_ferry_v1(oid);
+  IF r->>'status'<>'blocked' OR EXISTS(SELECT 1 FROM airlinerra_game.acquisition_ferry_legs_v1 WHERE order_id=oid)
+   OR NOT EXISTS(SELECT 1 FROM airlinerra_game.acquisition_transfer_notices_v1 WHERE order_id=oid AND kind='blocked')
+   OR (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a)<>b THEN RAISE EXCEPTION 'Unsafe expiry reservation %',r;END IF;
+  UPDATE airlinerra_game.section5_icao_aircraft_certification_v2 SET noise_certificate_status='CERTIFICATE_CONFIGURATION_MATCHED' WHERE configuration_id=28;
+  r:=airlinerra_game.hybrid_transfer_action_v1(p,a,oid,'select','OURAIRPORTS:4070');
+  IF r->>'status'<>'ready' THEN RAISE EXCEPTION 'Late destination edit denied %',r;END IF;
+  r:=airlinerra_game.hybrid_transfer_action_v1(p,a,oid,'select','OURAIRPORTS:4610');
+  IF r->>'status' NOT IN ('ready','waiting_for_operating_window') THEN RAISE EXCEPTION 'Late destination restore failed %',r;END IF;
+  RAISE NOTICE 'PASS: expired unsafe transfer held and notified, late destination editable, no premature debit';
+ END IF;
+
+ IF hybrid THEN
+  cycle:=airlinerra_game.run_local_world1_acquisition_cycle_v1();
+  SELECT value INTO r FROM jsonb_array_elements(cycle#>'{results,ferry,execution,results}') WHERE value->>'orderId'=oid::text;
+ ELSE r:=airlinerra_game.reserve_acquisition_ferry_v1(oid);END IF;
  IF r->>'status' IS DISTINCT FROM 'ferry_reserved' THEN RAISE EXCEPTION 'ATR reservation failed: %',r; END IF;
  SELECT * INTO STRICT l FROM airlinerra_game.acquisition_ferry_legs_v1 WHERE order_id=oid AND leg_number=1;
  UPDATE airlinerra_game.section5_icao_aircraft_certification_v2 SET noise_certificate_status='MANUFACTURER_MODEL_REPORTED' WHERE configuration_id=28;

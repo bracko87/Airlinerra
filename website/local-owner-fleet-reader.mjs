@@ -118,6 +118,10 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
    return result;
   },
   list:airlineId=>read(FLEET_PATH,{action:'list',airlineId}),
+  transferDestinations:({airlineId,orderId,search})=>read(FLEET_PATH,{action:'transfer-destinations',airlineId,orderId,search}),
+  selectTransferDestination:({airlineId,orderId,destinationAirportKey})=>read(FLEET_PATH,{action:'transfer-select',airlineId,orderId,destinationAirportKey}),
+  confirmTransfer:({airlineId,orderId,destinationAirportKey})=>read(FLEET_PATH,{action:'transfer-confirm',airlineId,orderId,destinationAirportKey}),
+
   listUsed:({airlineId,page=0,filterMode='all',search='',manufacturer='',family='',model='',configuration=''})=>
    read(FLEET_PATH,{action:'list-used',airlineId,page,filterMode,search,manufacturer,family,model,configuration}),
   // Same owner-verified individual-airframe detail as the production client.

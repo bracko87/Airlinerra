@@ -85,6 +85,8 @@ try {
     $complete = $true
     Write-Host 'World 1 market open in the local copy. Hosted database unchanged.'
   }
+  # Idempotent upgrade for both existing and freshly restored local games.
+  Run $psql ($local + @('-d',$db,'-q','-f',(Join-Path $root 'server\sql\review-air-011-hybrid-transfer.sql')))
   $env:AIRLINERRA_LOCAL_WORLD1_DATABASE_URL = 'postgresql://postgres:' + [uri]::EscapeDataString($localPassword) + '@127.0.0.1:' + $LocalPort + '/' + $db
   $env:AIRLINERRA_LOCAL_WORLD1_CYCLE = '1'
   $env:AIRLINERRA_LOCAL_WORLD1_POPULATED = '1'

@@ -99,3 +99,29 @@ test('populated local lifecycle invokes its own real-time clock wrapper only aft
   assert.equal(calls.includes('SELECT airlinerra_game.run_populated_local_world1_cycle_v1() AS result'),local);
  }
 });
+
+test('hybrid plan actions require isolated local mode, exact payload and verified ownership',async()=>{
+ const {validateFleetAcquisitionRequest,createFleetAcquisitionHandler,FLEET_SQL}=await import('../server/fleet-acquisition-service.mjs');
+ const body={action:'transfer-confirm',airlineId:a,orderId:o,destinationAirportKey:'OURAIRPORTS:4610'};
+ assert.equal(validateFleetAcquisitionRequest(body),true);
+ assert.equal(validateFleetAcquisitionRequest({...body,cash:0}),false);
+ assert.equal(validateFleetAcquisitionRequest({...body,destinationAirportKey:'bad key'}),false);
+ assert.equal(validateFleetAcquisitionRequest({action:'transfer-destinations',airlineId:a,orderId:o,search:'BEG'}),true);
+ let forwarded=0;
+ const localFleetHandler=async()=>{forwarded++;return Response.json({status:'ready'});};
+ for(const local of [false,true]){
+  const gateway=createLiveReadOnlyPreviewHandler({localFleetHandler,localWorld1Handler:local?async()=>Response.json({}):null,fetchImpl:()=>{throw Error('Hosted write forbidden');}});
+  assert.equal((await gateway(req(fleet,body))).status,local?200:403);
+  let mutated=false;
+  const database={connect:async()=>({query:async(sql,args)=>{
+   if(sql===WORLD1_LOCAL_PROOF_SQL)return {rows:[{local:true}]};
+   if(sql===FLEET_SQL.owner)return {rowCount:1};
+   if(sql.includes('hybrid_transfer_action_v1')){mutated=true;assert.deepEqual(args,[p,a,o,'confirm','OURAIRPORTS:4610']);return {rows:[{result:{confirmed:true}}]};}
+   throw Error('Unexpected SQL '+sql);
+  },release(){}})};
+  const handler=createFleetAcquisitionHandler({verifyUserToken,database,generalLocal:local});
+  assert.equal((await handler(req(fleet,body,true))).status,local?200:403);
+  assert.equal(mutated,local);
+ }
+ assert.equal(forwarded,1);
+});

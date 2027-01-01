@@ -38,3 +38,14 @@ test('assigned delivery origin and cost are displayed without inventing a verifi
  assert.equal(acquisitionHandoverLabel({...aircraft,deliveryStatus:'delivered_pending_inspection'}),null);
  assert.equal(acquisitionTransferSummary({}),'');
 });
+
+test('hybrid inventory status follows real planning deadline, blocked state and actual transitions',async()=>{
+ const {acquisitionTransferState,acquisitionTransferNotice}=await import('../website/fleet-inventory-status.mjs');
+ const a={deliveryStatus:'awaiting_delivery',acquisitionTransfer:{status:'quoted',planningStartsAt:'2027-01-01T10:00:00Z',planningDeadlineAt:'2027-01-02T10:00:00Z'}};
+ assert.equal(acquisitionTransferState(a,Date.parse('2027-01-01T09:00:00Z')),'Awaiting collection');
+ assert.equal(acquisitionTransferState(a,Date.parse('2027-01-01T12:00:00Z')),'Transfer planning');
+ assert.equal(acquisitionTransferState(a,Date.parse('2027-01-02T12:00:00Z')),'Awaiting transfer');
+ assert.equal(acquisitionTransferState({...a,acquisitionTransfer:{...a.acquisitionTransfer,planningReview:{status:'blocked'}}}),'Transfer blocked');
+ assert.equal(acquisitionTransferState({...a,acquisitionTransfer:{...a.acquisitionTransfer,status:'ferry_reserved',transferPhase:'in_transfer'}}),'In transfer');
+ assert.match(acquisitionTransferNotice({registration:'YU-AAA',kind:'blocked',reason:'runway_unavailable'}),/Runway is unsuitable/);
+});

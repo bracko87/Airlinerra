@@ -201,11 +201,13 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
    }
    // No special airline or artificial limit: only exact bid payloads pass.
    // The server independently verifies world release, player ownership and escrow.
+   const transferAction=url.pathname===FLEET_READ_PATH&&['transfer-destinations','transfer-select','transfer-confirm'].includes(payload?.action);
+   if(transferAction&&(!localWorld1Handler||!localFleetHandler||!validateFleetAcquisitionRequest(payload)))return error(403,'LOCAL_HYBRID_TRANSFER_REQUIRED');
    const usedBid=url.pathname===FLEET_READ_PATH&&payload?.action==='bid-used'&&validateFleetAcquisitionRequest(payload);
    const privatePurchase=url.pathname===FLEET_READ_PATH&&['acquire-auto','acquire-bulk'].includes(payload?.action)&&(localWorld1Handler||payload.airlineId==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')&&validateFleetAcquisitionRequest(payload);
    if(privatePurchase&&!allowPrivateFactoryPurchase)return error(403,'LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED');
    if(routineBooking&&!allowRoutineMaintenanceBookings)return error(403,'LOCAL_MAINTENANCE_BOOKINGS_DISABLED');
-   if(!(usedBid||privateLease||validCancellation||privatePurchase&&allowPrivateFactoryPurchase||routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
+   if(!(transferAction||usedBid||privateLease||validCancellation||privatePurchase&&allowPrivateFactoryPurchase||routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
      url.pathname===AIRPORT_OFFICE_API_PATH?validLocalAirportOfficeRequest(payload):
      allowedLocalOwnerRead(url.pathname,payload))))
     return error(403,'Local preview only allows verified reads and pre-operational planning drafts');
