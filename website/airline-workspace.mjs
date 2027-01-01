@@ -3919,6 +3919,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
     const aircraft=quantity===1?[result]:result?.aircraft;
     if(!Array.isArray(aircraft)||aircraft.length!==quantity||aircraft.some(a=>!a?.aircraftInventoryId||!a.registration))throw Error('Invalid acquisition response');
     if(credit)creditAvailabilityAirline=null;
+    if(lease)leaseAvailabilityAirline=null;
     feedback.classList.add('aircraft-order-success');feedback.textContent='Aircraft '+aircraft.map(a=>a.registration).join(', ')+(result.replayed?' already ordered.':lease?' leased successfully.':credit?' purchased on credit successfully.':' purchased successfully.')+' Upfront cost '+currency(result.paidUpfrontUsd)+'. Stored until delivery and inspection; no flight activated.';
     const successMessage=feedback.textContent;
     setTimeout(()=>{
@@ -3927,6 +3928,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
      }
     },10000);
     await loadRealFleetMarket();
+    if(lease)await refreshPrivateFactoryLeaseAvailability();
     doc.dispatchEvent(new CustomEvent('airlinerra:factory-order-confirmed'));
    }catch(error){
     const reason=String(error?.message||'');

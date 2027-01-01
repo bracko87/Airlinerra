@@ -25,7 +25,7 @@ try{
  dirty=Boolean(git('status','--porcelain','--untracked-files=no'));
 }catch{}
 const status={revision,branch,dirty,build:isBuilt?'built':'source',fleetBackend:useLocalDb?'legacy-canonical':env.AIRLINERRA_LOCAL_FLEET_BACKEND==='1'?'local-source':'hosted-edge',
- leaseBackend:env.AIRLINERRA_LOCAL_LEASE_BACKEND==='1'&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'?'local-source':'hosted-edge',
+ leaseBackend:env.AIRLINERRA_LOCAL_LEASE_BACKEND==='1'&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'?'local-source':'hosted-edge (owner-verified pilot)',
  otherApiBackend:useLocalDb?'legacy-canonical':'hosted-edge',
  testCashPurchase:localApiEnabled&&!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1',
  testPrivateLease:localApiEnabled&&!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1',

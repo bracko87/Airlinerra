@@ -224,18 +224,49 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
      url.pathname===SCHEDULE_READ_PATH?'airlinerra-flight-schedule-drafts':
      url.pathname===CABIN_SETTINGS_PATH?'airlinerra-cabin-services':
      url.pathname===WORKSPACE_DRAFTS_PATH?'airlinerra-player-workspace-drafts':'airlinerra-game';
-   const response=await fetchImpl(AUTH_URL+'/functions/v1/'+edge,{
+   const postEdge=(name,payload)=>fetchImpl(AUTH_URL+'/functions/v1/'+name,{
     method:'POST',headers:{
      apikey:AIRLINERRA_INVITED_TESTER_PUBLIC_SETTINGS.publishableKey,
      authorization:token,'x-airlinerra-route':url.pathname,
      origin:'https://airlinerra.com','content-type':'application/json'
-    },body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)
+    },body:payload,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)
    });
+   const response=await postEdge(edge,body);
    if(!response.ok)console.warn('Airlinerra shared game API:',url.pathname,'HTTP',response.status);
    const type=response.headers.get('content-type')||'';
    if(!type.includes('application/json'))return error(503,'Invalid game response');
    const bytes=await response.arrayBuffer();
    if(bytes.byteLength>2000000)return error(503,'Game response too large');
+   // The existing hosted lease endpoint authenticates the owner and expiry,
+   // but its availability query still uses the former one-contract cap.
+   // Only the confirmed Panonian pilot may preview its second slot. Verify the
+   // exact held first aircraft against a fresh owner-scoped hosted fleet read.
+   // Never override a denial/error, never infer from a partial list, and never
+   // retry a write: the hosted order function rechecks the authoritative DB cap.
+   if(privateLease&&response.status===200&&JSON.parse(body).action==='lease-availability'){
+    const access=JSON.parse(new TextDecoder().decode(bytes));
+    const airlineId=JSON.parse(body).airlineId;
+    if(access.airlineId===airlineId&&access.available===false){
+     const fleetResponse=await postEdge('airlinerra-fleet-acquisition',JSON.stringify({action:'list',airlineId}));
+     if(fleetResponse.status===200&&(fleetResponse.headers.get('content-type')||'').includes('application/json')){
+      const fleetBytes=await fleetResponse.arrayBuffer();
+      if(fleetBytes.byteLength<=2000000){
+       const snapshot=JSON.parse(new TextDecoder().decode(fleetBytes));
+       const records=snapshot.fleet;
+       if(snapshot.airlineId===airlineId&&Array.isArray(records)&&records.length<250&&
+          records.every(a=>a&&AIRLINE_ID.test(a.id||'')&&['owned','leased'].includes(a.ownershipType))&&
+          new Set(records.map(a=>a.id)).size===records.length){
+        const leased=records.filter(a=>a.ownershipType==='leased'||a.acquisitionType==='lease');
+        if(leased.length===1&&leased[0].id==='d0f38c5a-2b36-4754-b278-7c2b3b57b1c9'&&
+           leased[0].ownershipType==='leased'&&leased[0].acquisitionType==='lease'&&
+           leased[0].fleetStatus==='stored'&&leased[0].deliveryStatus==='awaiting_delivery'){
+         return Response.json({airlineId,available:true},{headers:{'cache-control':'no-store'}});
+        }
+       }
+      }
+     }
+    }
+   }
    return new Response(bytes,{status:response.status,headers:{
     'content-type':'application/json','cache-control':'no-store'
    }});

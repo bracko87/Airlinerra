@@ -88,3 +88,37 @@ test('lease-only startup creates a protected local handler without moving fleet 
  assert.equal(queries.length,2);
  assert.ok(urls[0].endsWith('/auth/v1/user'));assert.ok(urls[1].endsWith('/airlinerra-fleet-acquisition'));assert.ok(urls[2].endsWith('/airlinerra-fleet-acquisition'));assert.ok(urls[3].endsWith('/airlinerra-private-factory-credit'));
 });
+
+test('hosted second-lease preview requires live authorization and the exact held first aircraft; writes stay hosted',async()=>{
+ const first={id:'d0f38c5a-2b36-4754-b278-7c2b3b57b1c9',ownershipType:'leased',acquisitionType:'lease',fleetStatus:'stored',deliveryStatus:'awaiting_delivery'};
+ const second={...first,id:'11111111-2222-4333-8444-555555555555'};
+ let status=200,available=false,fleetStatus=200,records=[first],accessAirline=airlineId,fleetAirline=airlineId;
+ const calls=[];
+ const proxy=createLiveReadOnlyPreviewHandler({allowPrivateFactoryPurchase:true,allowPrivateFactoryLease:true,allowPrivateFactoryCredit:true,fetchImpl:async(url,init)=>{
+  const payload=JSON.parse(init.body);calls.push({url,payload,authorization:init.headers.authorization});
+  if(payload.action==='lease-availability')return Response.json({airlineId:accessAirline,available},{status});
+  if(payload.action==='list')return Response.json({airlineId:fleetAirline,fleet:records},{status:fleetStatus});
+  if(payload.action==='acquire-lease')return records.length===2?Response.json({reason:'PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED'},{status:403}):Response.json(receipt);
+  return Response.json({ok:true});
+ }});
+ const call=(body,path='/api/v1/player/fleet-acquisition')=>proxy(new Request('http://localhost:5188'+path,{method:'POST',headers:{origin:'http://localhost:5188',authorization:'Bearer verified-token-123456789','content-type':'application/json'},body:JSON.stringify(body)}));
+ const check=async()=>await (await call({action:'lease-availability',airlineId})).json();
+ assert.equal((await check()).available,true);
+ assert.equal(calls.length,2);assert.ok(calls[0].url.endsWith('/airlinerra-private-factory-lease'));assert.ok(calls[1].url.endsWith('/airlinerra-fleet-acquisition'));
+ assert.ok(calls.every(c=>c.authorization==='Bearer verified-token-123456789'));
+ assert.deepEqual(await (await call(order)).json(),receipt);
+ assert.equal(calls.length,3);assert.ok(calls[2].url.endsWith('/airlinerra-private-factory-lease'));
+ records=[first,second];assert.equal((await check()).available,false);assert.equal((await call(order)).status,403);
+ records=[];assert.equal((await check()).available,false);
+ records=[{...first,fleetStatus:'in_service'}];assert.equal((await check()).available,false);
+ records=[{...first,id:second.id}];assert.equal((await check()).available,false);
+ records=Array(250).fill(first);assert.equal((await check()).available,false);
+ records=[first];fleetAirline=playerId;assert.equal((await check()).available,false);
+ fleetAirline=airlineId;fleetStatus=503;assert.equal((await check()).available,false);
+ fleetStatus=200;accessAirline=playerId;assert.equal((await check()).available,false);
+ accessAirline=airlineId;status=403;const before=calls.length;assert.equal((await call({action:'lease-availability',airlineId})).status,403);assert.equal(calls.length,before+1);
+ status=503;assert.equal((await call({action:'lease-availability',airlineId})).status,503);
+ status=200;available=true;assert.equal((await check()).available,true);
+ const last=calls.length;await call({...order,action:'acquire-auto'});await call({action:'credit-availability',airlineId},'/api/v1/player/factory-credit');
+ assert.equal(calls.length,last+2);assert.ok(calls[last].url.endsWith('/airlinerra-fleet-acquisition'));assert.ok(calls[last+1].url.endsWith('/airlinerra-private-factory-credit'));
+});

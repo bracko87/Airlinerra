@@ -13,20 +13,25 @@ New installations use the updated original pilot installer.
 
 No hosted Edge Function or Netlify deployment is needed for local review.
 The hosted lease availability endpoint still checks the original limit until a
-separate future release. Start the regular built website in lease-only backend
-mode; all other APIs, including cash, credit and fleet reads, remain on the
-existing hosted endpoints.
+separate future release. Localhost confirms the owner's current authorization
+with that endpoint, then checks the exact first held lease using a fresh
+owner-scoped fleet read. The hosted order endpoint executes the authoritative
+two-contract database guard; this preview is not permission to bypass it.
+
+Use the normal built website and existing HTTPS APIs for all transactions.
+A direct PostgreSQL connection is not required for this pilot. In particular,
+do not use dev:backend for the ordinary lease review.
 
 Windows CMD (from website directory):
 
 ```cmd
-set "AIRLINERRA_LOCAL_LEASE_BACKEND=1"
+set "AIRLINERRA_LOCAL_FLEET_BACKEND=0"
+set "AIRLINERRA_LOCAL_LEASE_BACKEND=0"
 set "AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE=1"
 set "AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE=1"
 set "AIRLINERRA_LOCAL_PRIVATE_FACTORY_CREDIT=1"
-npm run dev:backend
+npm run dev
 ```
 
-The existing secure password prompt keeps credentials in the local server process.
-Expected console: Fleet backend hosted-edge, Private lease gateway local-source.
+The existing test authorization still expires at its original time.
 The private test airline may create a second lease and must be blocked after that.
