@@ -83,3 +83,13 @@ assertions and documentation, not operational rules or a deployed service:
 
 141 targeted Node tests passed with these updates, including acquisition,
 lease, credit, used-market, owner gateway, route and maintenance checks.
+
+Final native scheduler regression: A350 order reservation, departure and
+arrival now execute through `run_local_world1_acquisition_cycle_v1`, not
+only through direct leg calls. All seven stages completed without a stage
+exception, including on arrival while new ferry departures were paused.
+Exact direct cost, cash, ledger, fuel receipts, grounded arrival, usage and
+replay assertions passed again. Other billing stages had no due payments in
+this specific ferry fixture; this is not evidence that every lease/credit
+lifecycle has run in the full signed-in game. The ATR restriction failure
+also remains verified.

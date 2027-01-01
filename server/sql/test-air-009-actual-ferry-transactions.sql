@@ -43,7 +43,7 @@ INSERT INTO airlinerra_game.world_memberships(world_id,player_id,state) VALUES(1
 INSERT INTO airlinerra_game.airlines(id,world_id,owner_player_id,name,home_airport_key,cash_usd) VALUES('00000000-0000-4000-8000-000000000009',1,'00000000-0000-4000-8000-000000000008','AIR009 local regression','OURAIRPORTS:4610',1000000000);
 INSERT INTO airlinerra_game.airline_ledger(airline_id,entry_kind,amount_usd) VALUES('00000000-0000-4000-8000-000000000009','ADJUSTMENT',1000000000);
 DO $test$
-DECLARE p uuid:='00000000-0000-4000-8000-000000000008'; a uuid:='00000000-0000-4000-8000-000000000009'; offer uuid; oid uuid; fid uuid; r jsonb; q jsonb; l record; b numeric; total numeric:=0; legs int:=0;
+DECLARE p uuid:='00000000-0000-4000-8000-000000000008'; a uuid:='00000000-0000-4000-8000-000000000009'; offer uuid; oid uuid; fid uuid; r jsonb; q jsonb; cycle jsonb; l record; b numeric; total numeric:=0; legs int:=0;
 BEGIN
  SELECT offer_id INTO STRICT offer FROM airlinerra_game.aircraft_acquisition_offers_v1 WHERE configuration_id=25 AND transaction_type='purchase';
  r:=airlinerra_game.order_new_factory_aircraft_auto_v3(p,a,offer,gen_random_uuid());
@@ -54,9 +54,12 @@ BEGIN
  q:=airlinerra_game.quote_acquisition_transfer_route_v1(25,1::smallint,'OURAIRPORTS:4070','OURAIRPORTS:4610');
  IF q->>'status' IS DISTINCT FROM 'direct_transfer_quote' THEN RAISE EXCEPTION 'A350 reference route not available: %',q; END IF;
  RAISE NOTICE 'QUOTE % total %',q->>'status',q->>'directOperatingCostUsd';
- r:=airlinerra_game.reserve_acquisition_ferry_v1(oid);
+ cycle:=airlinerra_game.run_local_world1_acquisition_cycle_v1();
+ RAISE NOTICE 'AUTOMATIC RESERVATION CYCLE %',cycle;
+ IF cycle->>'status' IS DISTINCT FROM 'cycle_checked' OR EXISTS(SELECT 1 FROM jsonb_each(cycle->'results') t WHERE t.value->>'status'='stage_failed') THEN RAISE EXCEPTION 'Automatic cycle failed: %',cycle;END IF;
+ SELECT value INTO r FROM jsonb_array_elements(cycle#>'{results,ferry,execution,results}') WHERE value->>'orderId'=oid::text;
  RAISE NOTICE 'RESERVE %',r;
- IF r->>'status'<>'ferry_reserved' THEN RAISE EXCEPTION 'reserve failed %',r; END IF;
+ IF r->>'status' IS DISTINCT FROM 'ferry_reserved' THEN RAISE EXCEPTION 'reserve failed %',r; END IF;
  IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a)<>b THEN RAISE EXCEPTION 'Reservation charged prematurely'; END IF;
  r:=airlinerra_game.reserve_acquisition_ferry_v1(oid);
  IF r->>'status' IS DISTINCT FROM 'already_reserved' THEN RAISE EXCEPTION 'Reservation replay failed: %',r; END IF;
@@ -65,17 +68,24 @@ BEGIN
   r:=airlinerra_game.advance_acquisition_ferry_leg_v1(l.id);
   IF r->>'status' IS DISTINCT FROM 'ferry_not_released' THEN RAISE EXCEPTION 'Disabled departure gate failed: %',r; END IF;
   UPDATE airlinerra_game.acquisition_ferry_release_v1 SET enabled=true WHERE world_id=1;
-  r:=airlinerra_game.advance_acquisition_ferry_leg_v1(l.id);
-  RAISE NOTICE 'DEPART %: %',l.leg_number,r;
-  IF r->>'status'<>'ferry_departed' THEN RAISE EXCEPTION 'departure failed %',r;END IF;
+  cycle:=airlinerra_game.run_local_world1_acquisition_cycle_v1();
+  IF cycle->>'status' IS DISTINCT FROM 'cycle_checked' OR EXISTS(SELECT 1 FROM jsonb_each(cycle->'results') t WHERE t.value->>'status'='stage_failed') THEN RAISE EXCEPTION 'Automatic departure cycle failed: %',cycle;END IF;
+  SELECT value INTO r FROM jsonb_array_elements(cycle#>'{results,ferry,execution,results}') WHERE value->>'legId'=l.id::text;
+  RAISE NOTICE 'AUTOMATIC DEPART %: %',l.leg_number,r;
+  IF r->>'status' IS DISTINCT FROM 'ferry_departed' THEN RAISE EXCEPTION 'departure failed %',r;END IF;
   total:=total+l.cost_usd; legs:=legs+1;
   IF (SELECT cash_usd FROM airlinerra_game.airlines WHERE id=a)<>b-total THEN RAISE EXCEPTION 'departure debit mismatch';END IF;
   r:=airlinerra_game.advance_acquisition_ferry_leg_v1(l.id);
   IF r->>'status'<>'ferry_in_flight' THEN RAISE EXCEPTION 'premature arrival %',r;END IF;
   UPDATE pg_temp.air009_clock SET t=(SELECT arrival_utc FROM airlinerra_game.acquisition_ferry_legs_v1 WHERE id=l.id);
-  r:=airlinerra_game.advance_acquisition_ferry_leg_v1(l.id);
-  RAISE NOTICE 'ARRIVE %: %',l.leg_number,r;
-  IF r->>'status'<>'ferry_arrived' THEN RAISE EXCEPTION 'arrival failed %',r;END IF;
+  -- Arrival recovery must continue even with new departures paused.
+  UPDATE airlinerra_game.acquisition_ferry_release_v1 SET enabled=false WHERE world_id=1;
+  cycle:=airlinerra_game.run_local_world1_acquisition_cycle_v1();
+  IF cycle->>'status' IS DISTINCT FROM 'cycle_checked' OR EXISTS(SELECT 1 FROM jsonb_each(cycle->'results') t WHERE t.value->>'status'='stage_failed') THEN RAISE EXCEPTION 'Automatic arrival cycle failed: %',cycle;END IF;
+  SELECT value INTO r FROM jsonb_array_elements(cycle#>'{results,ferry,execution,results}') WHERE value->>'legId'=l.id::text;
+  UPDATE airlinerra_game.acquisition_ferry_release_v1 SET enabled=true WHERE world_id=1;
+  RAISE NOTICE 'AUTOMATIC ARRIVE %: %',l.leg_number,r;
+  IF r->>'status' IS DISTINCT FROM 'ferry_arrived' THEN RAISE EXCEPTION 'arrival failed %',r;END IF;
   r:=airlinerra_game.advance_acquisition_ferry_leg_v1(l.id);
   IF r->>'status'<>'already_arrived' THEN RAISE EXCEPTION 'arrival replay %',r; END IF;
   UPDATE pg_temp.air009_clock SET t=t+interval '45 minutes';
