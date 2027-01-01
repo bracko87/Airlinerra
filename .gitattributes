@@ -1,0 +1,2 @@
+# SQL function-body patch anchors use canonical LF on every platform.
+*.sql text eol=lf

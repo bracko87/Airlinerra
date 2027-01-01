@@ -75,12 +75,17 @@ BEGIN
  PERFORM airlinerra_game.assert_world1_acquisition_owner_v1(p_player_id,p_airline_id);
 END $fn$;
 -- Abort the entire transaction on definition drift rather than weakening a
--- different function. All other acquisition rules remain byte-for-byte intact.
+-- different function. Normalize CRLF only; all unrelated SQL remains unchanged.
 CREATE FUNCTION pg_temp.air007_replace_once(p_function regprocedure,p_old text,p_new text)
  RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
 DECLARE src text;
 BEGIN
  src:=pg_get_functiondef(p_function);
+ -- Windows checkout/restore may use CRLF whereas PostgreSQL's saved body
+ -- uses LF (or vice versa). Ignore only the CRLF encoding difference.
+ src:=replace(src,chr(13)||chr(10),chr(10));
+ p_old:=replace(p_old,chr(13)||chr(10),chr(10));
+ p_new:=replace(p_new,chr(13)||chr(10),chr(10));
  IF length(src)-length(replace(src,p_old,''))<>length(p_old) THEN
   RAISE EXCEPTION 'AIR007 function definition drift: %',p_function;
  END IF;

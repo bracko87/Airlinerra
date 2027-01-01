@@ -44,3 +44,15 @@ local restore containing cash, lease and credit orders was upgraded twice:
 orders, company cash and the original planning deadlines remained identical.
 Native localhost UI acceptance requires the user's signed-in browser; no
 hosted writes are performed.
+
+### Windows installer compatibility
+
+SQL files are checked out with LF and the launcher stages UTF-8/LF copies
+before executing them, even if an existing Windows checkout uses CRLF.
+AIR007 normalizes only CRLF before its exact function-anchor checks; real
+definition drift still fails closed. A PostgreSQL 17 rehearsal using current
+hosted acquisition definitions with injected CRLF passed the populated
+AIR010/AIR011 installation, cash/lease/credit and used market rollback
+transactions. The exact Windows launcher still needs the owner's localhost
+acceptance run. A failed initial install removes only the newly created
+incomplete local database, so the next attempt needs a fresh read-only export.

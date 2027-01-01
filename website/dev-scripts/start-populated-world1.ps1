@@ -16,6 +16,7 @@ $remote = @('-h',$hosted,'-p','5432','-U',$hostedUser,'-d','postgres','-w')
 $created = $false
 $complete = $false
 $tmp = $null
+$sqlStage = $null
 $original = @{}
 foreach ($name in @('PGPASSWORD','PGOPTIONS','PGSSLMODE','PGCLIENTENCODING','AIRLINERRA_LOCAL_WORLD1_DATABASE_URL','AIRLINERRA_LOCAL_WORLD1_CYCLE','AIRLINERRA_LOCAL_WORLD1_POPULATED','PORT')) {
   $original[$name] = [Environment]::GetEnvironmentVariable($name,'Process')
@@ -40,6 +41,16 @@ try {
   foreach ($exe in @($psql,$dump,$restore)) { if (!(Test-Path $exe)) { throw "PostgreSQL 17 tools not found: $exe" } }
   & (Join-Path $bin 'pg_isready.exe') -h 127.0.0.1 -p $LocalPort
   if ($LASTEXITCODE -ne 0) { throw "Local PostgreSQL is not listening on port $LocalPort. Start the existing PostgreSQL service first." }
+  # Copy SQL scripts as UTF-8/LF, independently of Windows Git autocrlf.
+  # Keep the relative include structure and leave the working copy untouched.
+  $sqlStage = Join-Path $env:LOCALAPPDATA ('Airlinerra\sql-' + [Guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $sqlStage -Force | Out-Null
+  $sqlSource = Join-Path $root 'server\sql'
+  $utf8 = [System.Text.UTF8Encoding]::new($false)
+  foreach ($file in @(Get-ChildItem -LiteralPath $sqlSource -Filter '*.sql' -File)) {
+    $text = [IO.File]::ReadAllText($file.FullName)
+    [IO.File]::WriteAllText((Join-Path $sqlStage $file.Name),$text.Replace("`r`n","`n"),$utf8)
+  }
   $localPassword = Secret 'Local PostgreSQL postgres password'
   LocalMode
   $target = [string](& $psql @local -d postgres -Atc "SELECT count(*) FROM pg_database WHERE datname='$db'")
@@ -74,19 +85,19 @@ try {
     Write-Host 'Creating isolated local database and restoring the snapshot.'
     Run $psql ($local + @('-d','postgres','-c',"CREATE DATABASE $db"))
     $created = $true
-    Run $psql ($local + @('-d',$db,'-q','-f',(Join-Path $root 'server\sql\bootstrap-air-010-local-world1.sql')))
+    Run $psql ($local + @('-d',$db,'-q','-f',(Join-Path $sqlStage 'bootstrap-air-010-local-world1.sql')))
     # psql client-side copy, never server-side file access.
     $idPath = $ids.Replace('\','/').Replace("'","''")
     $worldPath = $worlds.Replace('\','/').Replace("'","''")
     Run $psql ($local + @('-d',$db,'-q','-c',"\copy auth.users(id) FROM '$idPath' WITH CSV"))
     Run $psql ($local + @('-d',$db,'-q','-c',"\copy public.airlinerra_game_worlds(id,name,state,registered_at,opens_at) FROM '$worldPath' WITH CSV"))
     Run $restore @('-h','127.0.0.1','-p',"$LocalPort",'-U','postgres','-w','-d',$db,'--no-owner','--no-privileges','--exit-on-error','--single-transaction',$archive)
-    Run $psql ($local + @('-d',$db,'-q','-f',(Join-Path $root 'server\sql\install-air-010-local-world1.sql')))
+    Run $psql ($local + @('-d',$db,'-q','-f',(Join-Path $sqlStage 'install-air-010-local-world1.sql')))
     $complete = $true
     Write-Host 'World 1 market open in the local copy. Hosted database unchanged.'
   }
   # Idempotent upgrade for both existing and freshly restored local games.
-  Run $psql ($local + @('-d',$db,'-q','-f',(Join-Path $root 'server\sql\review-air-011-hybrid-transfer.sql')))
+  Run $psql ($local + @('-d',$db,'-q','-f',(Join-Path $sqlStage 'review-air-011-hybrid-transfer.sql')))
   $env:AIRLINERRA_LOCAL_WORLD1_DATABASE_URL = 'postgresql://postgres:' + [uri]::EscapeDataString($localPassword) + '@127.0.0.1:' + $LocalPort + '/' + $db
   $env:AIRLINERRA_LOCAL_WORLD1_CYCLE = '1'
   $env:AIRLINERRA_LOCAL_WORLD1_POPULATED = '1'
@@ -107,6 +118,7 @@ try {
   throw
 } finally {
   if ($tmp -and (Test-Path -LiteralPath $tmp)) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+  if ($sqlStage -and (Test-Path -LiteralPath $sqlStage)) { Remove-Item -LiteralPath $sqlStage -Recurse -Force }
   foreach ($name in $original.Keys) { [Environment]::SetEnvironmentVariable($name,$original[$name],'Process') }
   $localPassword = $null
   $hostedPassword = $null
