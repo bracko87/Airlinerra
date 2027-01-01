@@ -16,6 +16,7 @@ const REF='hwllkabgzaynalahvkpz';
 const ORIGIN='http://localhost:5188';
 const AUTH_URL='https://'+REF+'.supabase.co';
 const AIRLINE_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CREDIT_PATH='/api/v1/player/factory-credit';
 const FLEET_READ_PATH='/api/v1/player/fleet-acquisition';
 const SCHEDULE_READ_PATH='/api/v1/player/flight-schedule-drafts';
 const CABIN_SETTINGS_PATH='/api/v1/player/cabin-services';
@@ -25,7 +26,7 @@ const GROUP2_LOCATION_PATH='/api/v1/player/group2-location-plans';
 // it tries the static dist/ directory. Canonical game API paths alone do not
 // contain the two dedicated Edge APIs.
 export const LOCAL_PLAYER_API_PATHS=Object.freeze([
- ...CANONICAL_GAME_API_PATHS,FLEET_READ_PATH,SCHEDULE_READ_PATH,CABIN_SETTINGS_PATH,
+ ...CANONICAL_GAME_API_PATHS,CREDIT_PATH,FLEET_READ_PATH,SCHEDULE_READ_PATH,CABIN_SETTINGS_PATH,
  WORKSPACE_DRAFTS_PATH
 ]);
 /** The local gateway never forwards payment, schedule reservation,
@@ -127,7 +128,7 @@ export function validConnectionUrl(value){
 export function allowedLocalRoutineMaintenanceBooking(pathname,payload){
  return pathname===SCHEDULE_READ_PATH&&payload?.action==='maintenance-provider-book'&&['daily','weekly'].includes(payload.checkCode)&&typeof payload.startUtc==='string'&&validateFlightSchedulePayload(payload);
 }
-export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowPrivateFactoryLease=false,allowRouteCancellation=false,localFleetHandler=null}={}){
+export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowPrivateFactoryLease=false,allowPrivateFactoryCredit=false,allowRouteCancellation=false,localFleetHandler=null}={}){
  const allowed=new Set([
   '/api/v1/player/overview',
   '/api/v1/player/airports',
@@ -140,6 +141,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
   '/api/v1/player/licenses',
   '/api/v1/player/holding-status',
   FLEET_READ_PATH,
+  CREDIT_PATH,
   SCHEDULE_READ_PATH,
   CABIN_SETTINGS_PATH,
   WORKSPACE_DRAFTS_PATH,
@@ -169,6 +171,12 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
    if(new TextEncoder().encode(body).length>(url.pathname===WORKSPACE_DRAFTS_PATH?32768:url.pathname===CABIN_SETTINGS_PATH?16384:2048))
     return error(413,'Request too large');
   }catch{return error(400,'Invalid body')}
+  if(url.pathname===CREDIT_PATH){
+   if(!allowPrivateFactoryCredit)return error(403,'LOCAL_PRIVATE_FACTORY_CREDIT_DISABLED');
+   let x;try{x=JSON.parse(body)}catch{return error(400,'Invalid credit request');}
+   if(!x||typeof x!=='object'||Array.isArray(x)||x.airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'||!['credit-availability','acquire-credit'].includes(x.action))return error(403,'Private credit only');
+   // The dedicated hosted endpoint validates exact keys, UUIDs, terms and owner.
+  }
   let privateLease=false;
   if([FLEET_READ_PATH,SCHEDULE_READ_PATH,CABIN_SETTINGS_PATH,WORKSPACE_DRAFTS_PATH,GROUP2_LOCATION_PATH,
    AIRPORT_OFFICE_API_PATH].includes(url.pathname)){
@@ -207,7 +215,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
     if(!result.ok)console.warn('Airlinerra local fleet backend:',url.pathname,'HTTP',result.status);
     return result;
    }
-   const edge=privateLease?'airlinerra-private-factory-lease':url.pathname==='/api/v1/player/airport-profile'?'airlinerra-airport-profile':
+   const edge=url.pathname===CREDIT_PATH?'airlinerra-private-factory-credit':privateLease?'airlinerra-private-factory-lease':url.pathname==='/api/v1/player/airport-profile'?'airlinerra-airport-profile':
      url.pathname==='/api/v1/player/aircraft-library'?'airlinerra-aircraft-library':
      url.pathname==='/api/v1/player/noise-curfew-check'?'airlinerra-noise-curfew-check':
      url.pathname===FLEET_READ_PATH?'airlinerra-fleet-acquisition':
@@ -254,7 +262,7 @@ export async function makeRealLocalPlayerHandler({
    });
    localFleetHandler=createFleetAcquisitionHandler({verifyUserToken,database});
   }
-  return createLiveReadOnlyPreviewHandler({fetchImpl,localFleetHandler,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1',allowRouteCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',allowPrivateFactoryPurchase:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1',allowPrivateFactoryLease:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'});
+  return createLiveReadOnlyPreviewHandler({fetchImpl,localFleetHandler,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1',allowRouteCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',allowPrivateFactoryPurchase:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1',allowPrivateFactoryLease:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1',allowPrivateFactoryCredit:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_CREDIT==='1'});
  }
  const url=env.AIRLINERRA_LOCAL_DATABASE_URL;
  if(!validConnectionUrl(url))return async()=>new Response(JSON.stringify({

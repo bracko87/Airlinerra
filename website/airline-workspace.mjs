@@ -2903,8 +2903,16 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
  }
  let factoryOrderBusy=false;
  function cashOrderQuantity(){const n=Number($('new-cash-quantity')?.value);return Number.isInteger(n)&&n>=1&&n<=10?n:null;}
+ let creditAvailabilityAirline=null,creditAvailabilityPending=false;
+ async function refreshPrivateFactoryCreditAvailability(){
+  const airlineId=data.airline?.id,client=data.fleetClient;
+  if(!privateFactoryPurchaseAvailable()||typeof client?.creditAvailability!=='function'||creditAvailabilityPending)return;
+  creditAvailabilityPending=true;creditAvailabilityAirline=null;
+  try{if(await client.creditAvailability(airlineId)&&data.airline?.id===airlineId&&data.fleetClient===client)creditAvailabilityAirline=airlineId;}
+  finally{creditAvailabilityPending=false;updateNewOrderAvailability();}
+ }
  function privateFactoryCreditAvailable(){
-  return privateFactoryPurchaseAvailable()&&marketSnapshot?.creditAvailable===true&&typeof data.fleetClient?.acquireCredit==='function';
+  return privateFactoryPurchaseAvailable()&&(marketSnapshot?.creditAvailable===true||creditAvailabilityAirline===data.airline?.id)&&typeof data.fleetClient?.acquireCredit==='function';
  }
  function factoryOrderAllowed(offer){
   if(factoryOrderBusy||!offer||cabinConfigurationManager?.getFactoryPlan()?.standard===false)return false;
@@ -3028,7 +3036,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
      ['Order status',enabled?'Available': 'Preview only']
     ]);
     add(quote,'p',payment==='credit'?
-     (privateFactoryCreditAvailable()?'Private local test. First installment is due one month after verified delivery. Early repayment is available after activation.':'Preview only. First installment is due one month after verified delivery. No credit order, reservation or payment is created.'):
+     (privateFactoryCreditAvailable()?'Private acquisition test. Delivery and repayments remain on hold until verified release.':'Preview only. First installment is due one month after verified delivery. No credit order, reservation or payment is created.'):
      payment==='lease'?(privateFactoryLeaseAvailable()?'Private lease test available. Review the lease budget before confirming.':'Lease terms are indicative. Review the existing lease budget below.'):
      isReleasedFactoryOffer(offer)?'Approved cash purchase offer.':'Catalog preview only; this configuration cannot be ordered yet.',
      'aircraft-offer-notice');
@@ -3319,6 +3327,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    if(!result||!Array.isArray(result.fleet)||!Array.isArray(result.offers)||
      result.airlineId!==airlineId)throw Error('Invalid fleet list');
    renderRealFleetMarket(result);
+   if(newAircraftChoice.payment==='credit')void refreshPrivateFactoryCreditAvailability();
    if(typeof client.cabinOverview==='function')void Promise.resolve().then(()=>client.cabinOverview(airlineId)).then(cabins=>{
     if(version!==marketFetchVersion||data.airline?.id!==airlineId||cabins?.airlineId!==airlineId||!Array.isArray(cabins.aircraft))return;
     const byId=new Map(cabins.aircraft.map(a=>[a.aircraftInventoryId,a]));
@@ -3534,7 +3543,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
   $('new-'+id)?.addEventListener('change',()=>{
    const feedback=$('market-feedback');
    if(feedback?.classList.contains('aircraft-order-success')){feedback.classList.remove('aircraft-order-success');feedback.textContent='';}
-   if(id==='payment'){newAircraftChoice.payment=$('new-payment').value;if(newAircraftChoice.payment==='lease'){leaseAvailabilityAirline=null;void refreshPrivateFactoryLeaseAvailability();}}
+   if(id==='payment'){newAircraftChoice.payment=$('new-payment').value;if(newAircraftChoice.payment==='lease'){leaseAvailabilityAirline=null;void refreshPrivateFactoryLeaseAvailability();}if(newAircraftChoice.payment==='credit'){void refreshPrivateFactoryCreditAvailability();}}
    else {
     newAircraftChoice[id]=$('new-'+id).value;
     const steps=['maker','family','model','configuration'];
@@ -3909,6 +3918,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
     const result=credit?await data.fleetClient.acquireCredit({airlineId:data.airline.id,offerId:offer.offerId,months:creditQuote.months,expectedPriceCents:creditQuote.priceCents}):lease?await data.fleetClient.acquireLease({airlineId:data.airline.id,offerId:offer.offerId}):quantity===1?await data.fleetClient.acquireAutomatic({airlineId:data.airline.id,offerId:offer.offerId}):await data.fleetClient.acquireBulk({airlineId:data.airline.id,offerId:offer.offerId,quantity});
     const aircraft=quantity===1?[result]:result?.aircraft;
     if(!Array.isArray(aircraft)||aircraft.length!==quantity||aircraft.some(a=>!a?.aircraftInventoryId||!a.registration))throw Error('Invalid acquisition response');
+    if(credit)creditAvailabilityAirline=null;
     feedback.classList.add('aircraft-order-success');feedback.textContent='Aircraft '+aircraft.map(a=>a.registration).join(', ')+(result.replayed?' already ordered.':lease?' leased successfully.':credit?' purchased on credit successfully.':' purchased successfully.')+' Upfront cost '+currency(result.paidUpfrontUsd)+'. Stored until delivery and inspection; no flight activated.';
     const successMessage=feedback.textContent;
     setTimeout(()=>{

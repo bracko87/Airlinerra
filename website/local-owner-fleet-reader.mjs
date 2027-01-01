@@ -58,6 +58,10 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
  }
  const pendingAutomaticOrders=new Map();
  const fleetClient=Object.freeze({
+  creditAvailability:async airlineId=>{
+   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')return false;
+   try{const r=await read(CREDIT_PATH,{action:'credit-availability',airlineId});return r?.available===true&&r.airlineId===airlineId;}catch{return false;}
+  },
   acquireCredit:async({airlineId,offerId,months,expectedPriceCents})=>{
    const key='credit|'+airlineId+'|'+offerId+'|'+months+'|'+expectedPriceCents;
    const requestId=pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
