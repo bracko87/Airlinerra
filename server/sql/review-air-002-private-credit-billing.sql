@@ -45,6 +45,13 @@ BEGIN
  SELECT * INTO loan FROM airlinerra_game.private_factory_credit_contracts_v1 c WHERE c.order_id=p_order AND c.airline_id=p_airline FOR UPDATE;
  IF NOT FOUND OR company.owner_player_id IS DISTINCT FROM loan.player_id OR company.world_id<>1 THEN RETURN jsonb_build_object('status','contract_not_found','ledgerPosted',false); END IF;
  IF p_month>loan.months THEN RETURN jsonb_build_object('status','contract_term_complete','ledgerPosted',false); END IF;
+ -- An early payoff permanently ends new monthly charges. Preserve original
+ -- monthly receipt replays (no debit) even after the payoff.
+ IF loan.status='paid_off_early' THEN
+  SELECT * INTO prior FROM airlinerra_game.private_factory_credit_payment_receipts_v1 x WHERE x.order_id=p_order AND x.month_number=p_month;
+  IF FOUND THEN RETURN jsonb_build_object('status','already_paid','month',p_month,'paymentCents',prior.payment_cents,'balanceCents',prior.balance_cents,'principalLedgerId',prior.principal_ledger_id,'interestLedgerId',prior.interest_ledger_id,'ledgerPosted',false); END IF;
+  RETURN jsonb_build_object('status','contract_term_complete','ledgerPosted',false);
+ END IF;
 
  -- Verify the entire bounded receipt history before replay or another charge.
  SELECT count(*)::integer,coalesce(sum(x.principal_cents),0),coalesce(sum(x.interest_cents),0)

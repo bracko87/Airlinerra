@@ -25,7 +25,7 @@ CREATE TABLE airlinerra_game.private_factory_credit_contracts_v1 (
  monthly_payment_cents bigint NOT NULL CHECK(monthly_payment_cents>0),
  total_interest_cents bigint NOT NULL CHECK(total_interest_cents>=0),
  schedule jsonb NOT NULL CHECK(jsonb_typeof(schedule)='array' AND jsonb_array_length(schedule)=months),
- status text NOT NULL DEFAULT 'awaiting_delivery' CHECK(status IN('awaiting_delivery','active','arrears','paid_off')),
+ status text NOT NULL DEFAULT 'awaiting_delivery' CHECK(status IN('awaiting_delivery','active','arrears','paid_off','paid_off_early')),
  delivery_game_date date,
  first_due_at timestamptz,
  next_due_at timestamptz,
@@ -37,7 +37,8 @@ CREATE TABLE airlinerra_game.private_factory_credit_contracts_v1 (
  CHECK(down_payment_cents+principal_cents=price_cents),
  CHECK((status='awaiting_delivery' AND outstanding_cents=principal_cents AND paid_months=0 AND paid_interest_cents=0 AND delivery_game_date IS NULL AND first_due_at IS NULL AND next_due_at IS NULL)
  OR (status IN('active','arrears') AND outstanding_cents>0 AND paid_months<months AND delivery_game_date IS NOT NULL AND first_due_at IS NOT NULL AND next_due_at IS NOT NULL)
- OR (status='paid_off' AND outstanding_cents=0 AND paid_months=months AND paid_interest_cents=total_interest_cents AND delivery_game_date IS NOT NULL AND first_due_at IS NOT NULL AND next_due_at IS NULL))
+ OR (status='paid_off' AND outstanding_cents=0 AND paid_months=months AND paid_interest_cents=total_interest_cents AND delivery_game_date IS NOT NULL AND first_due_at IS NOT NULL AND next_due_at IS NULL)
+ OR (status='paid_off_early' AND outstanding_cents=0 AND paid_months<months AND delivery_game_date IS NOT NULL AND first_due_at IS NOT NULL AND next_due_at IS NULL))
 );
 ALTER TABLE airlinerra_game.private_factory_credit_contracts_v1 ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON airlinerra_game.private_factory_credit_contracts_v1 FROM PUBLIC,anon,authenticated,service_role;

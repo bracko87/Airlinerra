@@ -51,6 +51,7 @@ test('AIR-002 native database integration',{skip:!uri},async t=>{
     CREATE FUNCTION airlinerra_game.section9_verified_world_instant_v1() RETURNS timestamptz LANGUAGE sql AS $$SELECT t FROM airlinerra_game.credit_test_clock$$;
     CREATE TABLE airlinerra_game.section9_aircraft_delivery_position_v1(acquisition_order_id uuid,aircraft_inventory_id uuid PRIMARY KEY,airline_id uuid,world_id smallint,anchored_game_date date,recorded_at timestamptz,inspection_reviewed_at timestamptz);`);
    await c.query(await read('review-air-002-private-credit-billing.sql'));
+   await c.query(await read('review-air-002-private-credit-payoff.sql'));
 
    // Reinstate the relevant actual-schema checks, omitted in the lightweight AIR-001 bootstrap.
    await c.query(`ALTER TABLE airlinerra_game.aircraft_acquisition_orders_v1 ADD CHECK(transaction_type IN('purchase','lease')), ADD CHECK(paid_upfront_usd>=100), ADD CHECK(recurring_monthly_usd>=0), ADD UNIQUE(aircraft_inventory_id);
@@ -275,6 +276,41 @@ test('AIR-002 native database integration',{skip:!uri},async t=>{
     assert.equal((await cycle()).results[0].status,'private_credit_billing_failed');assert.deepEqual(await snapshot(c),before);
     assert.equal((await contract(r.orderId)).paid_months,1);
     await clock(null);await fails(c,()=>cycle(),/UNVERIFIED_GAME_CLOCK/);
+   }finally{await c.query('ROLLBACK');}
+  });
+  const payoffQuote=async (id,player=P)=>(await c.query('SELECT airlinerra_game.quote_private_factory_credit_payoff_v1($1,$2,$3) r',[player,A,id])).rows[0].r;
+  const settle=async (id,quote,req=randomUUID(),client=c)=>(await client.query('SELECT airlinerra_game.settle_private_factory_credit_v1($1,$2,$3,$4,$5,$6) r',[P,A,id,req,quote.paymentCents,quote.paidMonths])).rows[0].r;
+  await t.test('early payoff after delivery before first installment waives all future interest',async()=>{
+   await c.query('BEGIN');
+   try{
+    const r=await sql(c);assert.equal((await payoffQuote(r.orderId)).status,'delivery_not_verified');
+    await anchor(r);await cycle();const before=await snapshot(c);const q=await payoffQuote(r.orderId);
+    assert.equal(q.status,'quoted');assert.equal(q.interestCents,0);assert.equal(q.paymentCents,priceCents-down*100);assert.ok(q.interestSavedCents>0);
+    await fails(c,()=>payoffQuote(r.orderId,randomUUID()),/PRIVATE_FACTORY_CREDIT_NOT_AUTHORIZED/);
+    const req=randomUUID();const result=await settle(r.orderId,q,req);assert.equal(result.status,'settled');
+    const after=await snapshot(c);assert.equal(Math.round((Number(before.cash)-Number(after.cash))*100),q.paymentCents);assert.equal(Number(after.cash),Number(after.total));assert.equal(after.ledger,before.ledger+1);
+    assert.equal((await contract(r.orderId)).status,'paid_off_early');assert.equal((await contract(r.orderId)).outstanding_cents,'0');
+    assert.equal((await settle(r.orderId,q,req)).replayed,true);assert.equal((await settle(r.orderId,q)).status,'already_settled');
+    await clock('2028-01-31 12:00+00');assert.equal((await cycle()).results.length,0);assert.equal((await post(r.orderId,1)).status,'contract_term_complete');assert.deepEqual(await snapshot(c),after);
+   }finally{await c.query('ROLLBACK');}
+  });
+  await t.test('payoff after arrears charges only unpaid due interest and rejects changed quote or insufficient cash',async()=>{
+   await c.query('BEGIN');
+   try{
+    const r=await sql(c,P,O,randomUUID(),12);await anchor(r);await cycle();
+    const old=await payoffQuote(r.orderId);await clock('2027-04-01 12:00+00');
+    assert.equal((await settle(r.orderId,old)).status,'quote_changed');
+    await cycle();const q=await payoffQuote(r.orderId);const qPlan=factoryCreditQuote({transactionType:'purchase',upfrontPriceUsd:(priceCents/100).toFixed(2)},0,12);
+    assert.equal(q.paidMonths,1);assert.equal(q.principalCents,qPlan.schedule[0].balanceCents);assert.equal(q.interestCents,qPlan.schedule[1].interestCents);
+    const before=await snapshot(c);const cash=Number(before.cash);
+    await c.query('UPDATE airlinerra_game.airlines SET cash_usd=0 WHERE id=$1',[A]);await c.query("INSERT INTO airlinerra_game.airline_ledger(airline_id,entry_kind,amount_usd) VALUES($1,'ADJUSTMENT',$2)",[A,-cash]);
+    const low=await snapshot(c);assert.equal((await settle(r.orderId,q)).status,'insufficient_cash');assert.deepEqual(await snapshot(c),low);
+    await c.query('UPDATE airlinerra_game.airlines SET cash_usd=$1 WHERE id=$2',[cash,A]);await c.query("INSERT INTO airlinerra_game.airline_ledger(airline_id,entry_kind,amount_usd) VALUES($1,'ADJUSTMENT',$2)",[A,cash]);
+    const funded=await snapshot(c);await c.query("ALTER TABLE airlinerra_game.private_factory_credit_payoff_receipts_v1 ADD CONSTRAINT fixture_payoff_failure CHECK(false) NOT VALID");
+    await fails(c,()=>settle(r.orderId,q),/check constraint/);assert.deepEqual(await snapshot(c),funded);
+    await c.query("ALTER TABLE airlinerra_game.private_factory_credit_payoff_receipts_v1 DROP CONSTRAINT fixture_payoff_failure");
+    assert.equal((await settle(r.orderId,q)).status,'settled');assert.equal((await post(r.orderId,1)).status,'already_paid');assert.equal((await post(r.orderId,2)).status,'contract_term_complete');
+    const paid=await snapshot(c);assert.equal(Math.round((Number(funded.cash)-Number(paid.cash))*100),q.paymentCents);assert.equal(Number(paid.cash),Number(paid.total));
    }finally{await c.query('ROLLBACK');}
   });
   await t.test('local service validates request and passes server-derived identity; concurrent retry commits once',async()=>{
