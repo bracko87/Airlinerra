@@ -1376,10 +1376,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     doc,host:configurationHost,factoryHost:$('factory-cabin-customizer'),
     onDirectoryUpdate:()=>{renderMroDirectory();const disclosure=$('fleet-maintenance-preview')?.querySelector('.fleet-maintenance-airport-disclosure');if(disclosure)renderMaintenanceAirportNetwork(disclosure,maintenanceLast?.maintenanceSites||[]);},
     onFactoryLayoutChange:()=>{
-     const buy=$('market-acquire'),offer=currentFactoryOffer();
-     if(buy)buy.disabled=!(privateFactoryPurchaseAvailable()&&newAircraftChoice.payment==='cash'&&
-      isReleasedFactoryOffer(offer)&&cabinConfigurationManager?.getFactoryPlan()?.standard===true&&
-      typeof data.fleetClient?.acquireAutomatic==='function');
+     const buy=$('market-acquire');
+     if(buy)buy.disabled=!factoryOrderAllowed(currentFactoryOffer());
     }
    });
   }catch{console.warn('Cabin configuration editor unavailable')}
@@ -2818,6 +2816,18 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    data.airline?.id==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'&&
    typeof data.fleetClient?.acquireAutomatic==='function';
  }
+ let leaseAvailabilityAirline=null,leaseAvailabilityPending=false;
+ function privateFactoryLeaseAvailable(){
+  return privateFactoryPurchaseAvailable()&&leaseAvailabilityAirline===data.airline?.id&&typeof data.fleetClient?.acquireLease==='function';
+ }
+ async function refreshPrivateFactoryLeaseAvailability(){
+  const airlineId=data.airline?.id, client=data.fleetClient;
+  if(!privateFactoryPurchaseAvailable()||typeof client?.leaseAvailability!=='function'||leaseAvailabilityPending)return;
+  leaseAvailabilityPending=true;
+  leaseAvailabilityAirline=null;
+  try{if(await client.leaseAvailability(airlineId)&&data.airline?.id===airlineId&&data.fleetClient===client)leaseAvailabilityAirline=airlineId;}
+  finally{leaseAvailabilityPending=false;if(newAircraftChoice.payment==='lease')updateNewOrderAvailability();}
+ }
  const newAircraftChoice={maker:'',family:'',model:'',configuration:'',payment:'cash'};
  const isReleasedFactoryOffer=offer=>offer?.offerStatus==='published'&&
   offer.transactionType==='purchase'&&offer.configurationReviewStatus==='verified';
@@ -2884,29 +2894,40 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const amount=doc.createElement('strong');amount.textContent=value;row.append(name,amount);details.append(row);
   }
   const note=doc.createElement('p');note.className='hint';
+  const leaseHint=section.querySelector('p.hint');
+  if(leaseHint)leaseHint.textContent=privateFactoryLeaseAvailable()?'Private one-aircraft test. Confirm to place an actual game order.':'Planning only. No reservation, order or payment is created.';
   note.textContent=(budget.affordableFirstMonth?'Current cash covers the shown upfront amount and first rent.':'Current cash does not cover the shown upfront amount plus first rent.')+
-   ' Monthly rent starts at verified delivery under the proposed contract. The upfront payment is non-refundable on normal expiry. Preview only; no order or payment is made.';
+   ' Monthly rent starts at verified delivery under the proposed contract. The upfront payment is non-refundable on normal expiry.'+(privateFactoryLeaseAvailable()?' Confirming creates a real game order.':' Preview only; no order or payment is made.');
   details.append(note);
  }
  let factoryOrderBusy=false;
  function cashOrderQuantity(){const n=Number($('new-cash-quantity')?.value);return Number.isInteger(n)&&n>=1&&n<=10?n:null;}
+ function factoryOrderAllowed(offer){
+  if(factoryOrderBusy||!offer||cabinConfigurationManager?.getFactoryPlan()?.standard===false)return false;
+  if(newAircraftChoice.payment==='lease'){
+   const budget=factoryLeaseBudget(offer,marketSnapshot?.cashUsd,Number($('factory-lease-quantity')?.value));
+   return privateFactoryLeaseAvailable()&&offer.offerStatus==='draft'&&offer.configurationReviewStatus==='verified'&&budget?.quantity===1&&budget.affordableUpfront;
+  }
+  const quantity=cashOrderQuantity(),bulkAvailable=typeof data.fleetClient?.acquireBulk==='function';
+  return quantity!==null&&(quantity===1||bulkAvailable)&&marketSnapshot?.cashUsd!=null&&Number(marketSnapshot.cashUsd)>=Number(offer.upfrontPriceUsd)*quantity&&privateFactoryPurchaseAvailable()&&newAircraftChoice.payment==='cash'&&isReleasedFactoryOffer(offer);
+ }
  function updateNewOrderAvailability(){
   const offers=Array.isArray(marketSnapshot?.offers)?marketSnapshot.offers:[];
   const approved=offers.filter(isReleasedFactoryOffer);
   const offer=currentFactoryOffer();
   cabinConfigurationManager?.setFactoryAircraft(offer);
-  const factoryPlan=cabinConfigurationManager?.getFactoryPlan();
   const payment=newAircraftChoice.payment;
   const quantityField=$('new-cash-quantity');
   const bulkAvailable=privateFactoryPurchaseAvailable()&&typeof data.fleetClient?.acquireBulk==='function';
   if(quantityField)quantityField.disabled=!bulkAvailable||payment!=='cash'||factoryOrderBusy;
-  const quantity=cashOrderQuantity();
-  const total=Number(offer?.upfrontPriceUsd)*quantity;
-  const enabled=!factoryOrderBusy&&quantity!==null&&(quantity===1||bulkAvailable)&&marketSnapshot?.cashUsd!=null&&Number(marketSnapshot.cashUsd)>=total&&privateFactoryPurchaseAvailable()&&payment==='cash'&&isReleasedFactoryOffer(offer)&&
-   (!factoryPlan||factoryPlan.standard===true)&&typeof data.fleetClient?.acquireAutomatic==='function';
+  const leaseQuantity=$('factory-lease-quantity');
+  if(leaseQuantity){leaseQuantity.max=privateFactoryLeaseAvailable()?'1':'10';leaseQuantity.disabled=privateFactoryLeaseAvailable()||factoryOrderBusy;if(privateFactoryLeaseAvailable())leaseQuantity.value='1';}
+  const enabled=factoryOrderAllowed(offer);
+  const leaseOption=$('new-payment')?.querySelector('option[value="lease"]');
+  if(leaseOption)leaseOption.textContent=privateFactoryLeaseAvailable()?'Lease (private test)':'Lease (not yet active)';
   const select=$('market-offer-select'),buy=$('market-acquire'),quote=$('new-aircraft-quote');
   if(select)select.value=offer?.offerId||'';
-  if(buy){buy.disabled=!enabled;buy.textContent=payment==='lease'?'Lease order not available':payment==='credit'?'Credit order not available':'Confirm cash order';}
+  if(buy){buy.disabled=!enabled;buy.textContent=payment==='lease'?(privateFactoryLeaseAvailable()?'Confirm lease order':leaseAvailabilityPending?'Checking lease access…':'Lease order not available'):payment==='credit'?'Credit order not available':'Confirm cash order';}
   renderFactoryLeaseBudget(offer);
   const viewCabin=$('new-aircraft-view-cabin');
   if(viewCabin){viewCabin.disabled=!offer||offer.useType==='cargo'||!data.fleetClient?.cabinOverview;
@@ -2984,7 +3005,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     ]);
     add(quote,'p',payment==='credit'?
      'Credit financing is not available until loan repayments and ownership accounting are implemented.':
-     payment==='lease'?'Lease terms are indicative. Review the existing lease budget below.':
+     payment==='lease'?(privateFactoryLeaseAvailable()?'Private lease test available. Review the lease budget before confirming.':'Lease terms are indicative. Review the existing lease budget below.'):
      isReleasedFactoryOffer(offer)?'Approved cash purchase offer.':'Catalog preview only; this configuration cannot be ordered yet.',
      'aircraft-offer-notice');
    }
@@ -3013,7 +3034,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    else info.textContent=String(new Set(offers.map(o=>o.configurationId)).size)+
     ' configurations · '+approved.length+' approved cash offers · '+
     (marketIsOpen()?'Market open for approved cash orders.':
-     (privateFactoryPurchaseAvailable()?'Private cash purchase testing enabled. Leasing and used aircraft remain restricted.':'Aircraft marketplace closed; all selections are preview only.'));
+     (privateFactoryPurchaseAvailable()?'Private cash purchase testing enabled. Used aircraft remain restricted. Private leasing requires separate authorization.':'Aircraft marketplace closed; all selections are preview only.'));
   }
  }
  function renderUsedMarketSelectors(){
@@ -3471,12 +3492,12 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
   }
  });
  $('new-cash-quantity')?.addEventListener('input',updateNewOrderAvailability);
- $('factory-lease-quantity')?.addEventListener('input',()=>renderFactoryLeaseBudget(currentFactoryOffer()));
+ $('factory-lease-quantity')?.addEventListener('input',updateNewOrderAvailability);
  for(const id of ['maker','family','model','configuration','payment']){
   $('new-'+id)?.addEventListener('change',()=>{
    const feedback=$('market-feedback');
    if(feedback?.classList.contains('aircraft-order-success')){feedback.classList.remove('aircraft-order-success');feedback.textContent='';}
-   if(id==='payment')newAircraftChoice.payment=$('new-payment').value;
+   if(id==='payment'){newAircraftChoice.payment=$('new-payment').value;if(newAircraftChoice.payment==='lease'){leaseAvailabilityAirline=null;void refreshPrivateFactoryLeaseAvailability();}}
    else {
     newAircraftChoice[id]=$('new-'+id).value;
     const steps=['maker','family','model','configuration'];
@@ -3836,22 +3857,20 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    const select=$('market-offer-select');
    const feedback=$('market-feedback'),button=$('market-acquire');
    const offer=marketSnapshot?.offers?.find(item=>item.offerId===select?.value);
-   const quantity=cashOrderQuantity();
+   const lease=newAircraftChoice.payment==='lease';
+   const quantity=lease?1:cashOrderQuantity();
    if(factoryOrderBusy||quantity===null||button.disabled)return;
-   if(newAircraftChoice.payment!=='cash'||cabinConfigurationManager?.getFactoryPlan()?.standard===false||
-    !isReleasedFactoryOffer(offer)||
-    offer?.offerId!==currentFactoryOffer()?.offerId||
-    !data.airline?.id||!data.fleetClient?.acquireAutomatic||!privateFactoryPurchaseAvailable()){
+   if(!factoryOrderAllowed(offer)||offer?.offerId!==currentFactoryOffer()?.offerId||!data.airline?.id){
     if(feedback)feedback.textContent='Factory orders are not open yet. No funds were charged.';
     return;
    }
 
    factoryOrderBusy=true;button.disabled=true;feedback.classList.remove('aircraft-order-success');feedback.textContent='Checking offer and confirming the order with the server...';
    try{
-    const result=quantity===1?await data.fleetClient.acquireAutomatic({airlineId:data.airline.id,offerId:offer.offerId}):await data.fleetClient.acquireBulk({airlineId:data.airline.id,offerId:offer.offerId,quantity});
+    const result=lease?await data.fleetClient.acquireLease({airlineId:data.airline.id,offerId:offer.offerId}):quantity===1?await data.fleetClient.acquireAutomatic({airlineId:data.airline.id,offerId:offer.offerId}):await data.fleetClient.acquireBulk({airlineId:data.airline.id,offerId:offer.offerId,quantity});
     const aircraft=quantity===1?[result]:result?.aircraft;
     if(!Array.isArray(aircraft)||aircraft.length!==quantity||aircraft.some(a=>!a?.aircraftInventoryId||!a.registration))throw Error('Invalid acquisition response');
-    feedback.classList.add('aircraft-order-success');feedback.textContent='Aircraft '+aircraft.map(a=>a.registration).join(', ')+(result.replayed?' already ordered.':' purchased successfully.')+' Upfront cost '+currency(result.paidUpfrontUsd)+'. Stored until delivery and inspection; no flight activated.';
+    feedback.classList.add('aircraft-order-success');feedback.textContent='Aircraft '+aircraft.map(a=>a.registration).join(', ')+(result.replayed?' already ordered.':lease?' leased successfully.':' purchased successfully.')+' Upfront cost '+currency(result.paidUpfrontUsd)+'. Stored until delivery and inspection; no flight activated.';
     const successMessage=feedback.textContent;
     setTimeout(()=>{
      if(feedback.classList.contains('aircraft-order-success')&&feedback.textContent===successMessage){
@@ -3861,7 +3880,9 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     await loadRealFleetMarket();
    }catch(error){
     const reason=String(error?.message||'');
-    feedback.textContent=reason.includes('LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED')?
+    feedback.textContent=reason.includes('PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED')?
+      'Private lease testing is not authorized or has expired. No order was confirmed.':
+      reason.includes('LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED')?
       'Cash purchase testing is disabled. Start the official localhost with npm run dev.':
       reason.includes('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED')?
       'This test airline has no active purchase authorization. Ask the administrator to check its expiry.':
