@@ -3633,5 +3633,5 @@ body:has(#new-maker) #player-data-status{display:none!important;}
 #workspace-aircraft-market .used-aircraft-metrics{display:flex;flex-wrap:wrap;gap:3px 12px}
 #workspace-aircraft-market .used-aircraft-metrics strong{font-size:inherit;color:var(--navy);font-weight:700}
 #workspace-aircraft-market .used-aircraft-metrics .used-metric-good{color:#147548}
-#workspace-aircraft-market .used-aircraft-metrics .used-metric-warning{color:#a05b08}
+#workspace-aircraft-market .used-aircraft-metrics .used-metric-warning{color:#c94c00}
 #workspace-aircraft-market .used-aircraft-metrics .used-metric-critical{color:#bc3030}

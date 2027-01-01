@@ -19,7 +19,7 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
    body:JSON.stringify(body),mode:'same-origin',credentials:'omit',
    cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'
   });
-  if(path===FLEET_PATH&&['acquire-auto','acquire-bulk','acquire-lease'].includes(body?.action)){
+  if(path===FLEET_PATH&&['acquire-auto','acquire-bulk','acquire-lease','bid-used'].includes(body?.action)){
    if(response.status===403){
     const denial=await response.json().catch(()=>null);
     if(denial?.error==='LOCAL_PRIVATE_FACTORY_LEASE_DISABLED'||denial?.reason==='PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED')throw Error('PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED');
@@ -121,8 +121,10 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
   listUsed:({airlineId,page=0,filterMode='all',search='',manufacturer='',family='',model='',configuration=''})=>
    read(FLEET_PATH,{action:'list-used',airlineId,page,filterMode,search,manufacturer,family,model,configuration}),
   // Same owner-verified individual-airframe detail as the production client.
-  // Never allow localhost to place bids, purchase or modify the used aircraft.
+  // The market release and transactional ownership checks remain authoritative.
   usedDetail:({airlineId,listingId})=>read(FLEET_PATH,{action:'used-detail',airlineId,listingId}),
+  bidUsed:({airlineId,listingId,bidUsd,registration,requestId})=>
+   read(FLEET_PATH,{action:'bid-used',airlineId,listingId,bidUsd,registration,requestId}),
   storageDestinations:({airlineId,aircraftInventoryId,purpose,search=''})=>read(FLEET_PATH,{action:'storage-destinations',airlineId,aircraftInventoryId,purpose,search}),
   storageCostPreview:({airlineId,aircraftInventoryId,purpose,destinationAirportKey,departureUtc})=>read(FLEET_PATH,{action:'storage-cost-preview',airlineId,aircraftInventoryId,purpose,destinationAirportKey,departureUtc}),
   storageOverview:(airlineId,aircraftInventoryId)=>read(FLEET_PATH,{action:'storage-overview',airlineId,aircraftInventoryId}),

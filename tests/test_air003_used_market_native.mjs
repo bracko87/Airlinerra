@@ -1,0 +1,95 @@
+/** Real PostgreSQL isolated market transaction regression. No remote DB allowed. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
+const uri=process.env.AIRLINERRA_AIR003_TEST_DATABASE_URL;
+const sqlFile=name=>readFile(new URL('../server/sql/'+name,import.meta.url),'utf8');
+test('AIR-003 market cash auction transactions',{skip:!uri},async t=>{
+ const u=new URL(uri);
+ assert.equal(u.protocol,'postgresql:');assert.equal(u.hostname,'127.0.0.1');assert.equal(u.pathname,'/airlinerra_air003_test');assert.equal(u.search,'');assert.equal(u.hash,'');
+ const {Pool}=createRequire(new URL('../website/package.json',import.meta.url))('pg');
+ const pool=new Pool({connectionString:uri,max:3}),c=await pool.connect();
+ try{
+  assert.equal((await c.query("SELECT inet_server_addr()='127.0.0.1'::inet AND current_database()='airlinerra_air003_test' AND to_regnamespace('airlinerra_game') IS NULL AS safe")).rows[0].safe,true);
+  await c.query((await sqlFile('bootstrap-air-001-local.sql')).replaceAll('airlinerra_air001_test','airlinerra_air003_test').replace(/^\\set[^\n]*\n/m,''));
+  await c.query(`
+   DROP TABLE airlinerra_game.used_aircraft_auction_lots_v1;
+   ALTER TABLE airlinerra_game.aircraft_acquisition_offers_v1 ALTER COLUMN offer_id SET DEFAULT gen_random_uuid();
+   ALTER TABLE airlinerra_game.aircraft_acquisition_orders_v1 ADD UNIQUE(aircraft_inventory_id);
+   CREATE TABLE airlinerra_game.airport_player_game_roster_v1(world_id smallint,airport_key text,game_lookup_code text,dispatch_eligible_by_airport_admission boolean,game_runway_length_m numeric,game_remote_stands int);
+   INSERT INTO airlinerra_game.airport_player_game_roster_v1 VALUES(1,'OURAIRPORTS:3632','LAX',true,3930,29);
+   CREATE TABLE airlinerra_game.aircraft_market_sellers_v1(seller_id smallint PRIMARY KEY);
+   INSERT INTO airlinerra_game.aircraft_market_sellers_v1 VALUES(4);
+   CREATE TABLE airlinerra_game.used_aircraft_auction_lots_v1(
+    listing_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),world_id smallint NOT NULL,configuration_id bigint NOT NULL,offering_type text NOT NULL,
+    manufacture_year smallint NOT NULL,condition_pct numeric NOT NULL,next_c_check_in_hours numeric NOT NULL,provisional_new_value_usd numeric NOT NULL,
+    opening_bid_usd numeric NOT NULL,min_bid_increment_usd numeric NOT NULL,fixed_lease_deposit_usd numeric NOT NULL,lease_months smallint,
+    status text NOT NULL DEFAULT 'available',highest_bid_usd numeric,highest_bid_airline_id uuid,highest_bid_player_id uuid,highest_registration text,
+    last_bid_utc timestamptz,close_after_utc timestamptz,bid_count int NOT NULL DEFAULT 0,winning_bid_id uuid,awarded_airline_id uuid,awarded_inventory_id uuid,awarded_at_utc timestamptz,
+    price_basis text NOT NULL,source_kind text NOT NULL,seller_id smallint NOT NULL REFERENCES airlinerra_game.aircraft_market_sellers_v1,
+    source_inventory_id uuid,cabin_snapshot jsonb,cabin_origin text);
+   CREATE TABLE airlinerra_game.used_aircraft_auction_bids_v1(
+    bid_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),listing_id uuid REFERENCES airlinerra_game.used_aircraft_auction_lots_v1,
+    airline_id uuid,player_id uuid,request_id uuid,registration text,bid_usd numeric,held_usd numeric,
+    hold_status text NOT NULL DEFAULT 'held' CHECK(hold_status IN('held','refunded','settled')),UNIQUE(airline_id,request_id));
+   CREATE TABLE airlinerra_game.aircraft_maintenance_state_v1(
+    aircraft_inventory_id uuid PRIMARY KEY,airline_id uuid,manufacture_year smallint,manufacture_year_basis text,condition_pct numeric,condition_basis text);
+   ALTER TABLE airlinerra_game.airline_ledger ADD CHECK(entry_kind IN ('AIRCRAFT_AUCTION_HOLD','AIRCRAFT_AUCTION_REFUND','AIRCRAFT_PURCHASE','AIRCRAFT_LEASE','ADJUSTMENT'));
+   ALTER TABLE airlinerra_game.airlines ADD CHECK(cash_usd>=0);
+  `);
+  await c.query(await sqlFile('review-air-003-used-market-cash.sql'));
+  const A='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1',P='00000000-0000-4000-8000-000000000001',B=randomUUID(),Q=randomUUID(),L=randomUUID(),lease=randomUUID(),research=randomUUID();
+  await c.query("INSERT INTO airlinerra_game.airlines VALUES($1,$2,1,'HAM',1000000)",[B,Q]);
+  await c.query("INSERT INTO airlinerra_game.world_memberships VALUES(1,$1,'active')",[Q]);
+  await c.query("INSERT INTO airlinerra.aircraft_catalog_configuration_inventory VALUES(2,'ATR','research','in_production',2010,NULL,'service_verified','active')");
+  async function add(id,kind='purchase',cfg=1){
+   await c.query(`INSERT INTO airlinerra_game.used_aircraft_auction_lots_v1(listing_id,world_id,configuration_id,offering_type,manufacture_year,condition_pct,next_c_check_in_hours,provisional_new_value_usd,opening_bid_usd,min_bid_increment_usd,fixed_lease_deposit_usd,lease_months,price_basis,source_kind,seller_id,cabin_origin)
+    VALUES($1,1,$2,$3,2000,94,1278,500000,200000,10000,$4,$5,'game_estimate','fictional_game_generated_used_airframe',4,'model_default')`,[id,cfg,kind,kind==='lease'?10000:0,kind==='lease'?36:null]);
+  }
+  await add(L);await add(lease,'lease');await add(research,'purchase',2);
+  const bid=(p=P,a=A,l=L,amount=200000,reg='YU-ACD',req=randomUUID())=>c.query('SELECT airlinerra_game.place_used_aircraft_bid_v1($1,$2,$3,$4,$5,$6) AS result',[p,a,l,amount,reg,req]).then(r=>r.rows[0].result);
+  const settle=()=>c.query('SELECT airlinerra_game.settle_used_aircraft_auctions_v1(30) AS n').then(r=>r.rows[0].n);
+  const cash=async a=>Number((await c.query('SELECT cash_usd FROM airlinerra_game.airlines WHERE id=$1',[a])).rows[0].cash_usd);
+  const initial=await cash(A);
+  await t.test('closed market cannot reserve funds',async()=>{
+   await assert.rejects(bid(),/AIRCRAFT_MARKET_NOT_OPEN/);assert.equal(await cash(A),initial);
+  });
+  // Release only this disposable database; never shared Supabase.
+  await c.query("UPDATE airlinerra_game.aircraft_market_control_v1 SET release_state='live' WHERE world_id=1");
+  await t.test('ownership, lease billing, research and insufficient funds fail closed',async()=>{
+   await assert.rejects(bid(Q,A),/AIRLINE_NOT_OWNED/);
+   await assert.rejects(bid(P,A,lease),/AIRCRAFT_LEASE_BILLING_NOT_ACTIVE/);
+   await assert.rejects(bid(P,A,research),/AIRCRAFT_CONFIGURATION_NOT_RELEASED/);
+   await assert.rejects(bid(Q,B,L,2000000,'D-AAA'),/INSUFFICIENT_AIRLINE_CASH/);
+   assert.equal(await cash(A),initial);assert.equal(await cash(B),1000000);
+  });
+  await t.test('valid bid, replay, outbid refund, exact settlement and replacement seller',async()=>{
+   const request=randomUUID();const first=await bid(P,A,L,200000,'YU-ACD',request);
+   assert.equal(first.status,'bid_accepted');assert.equal(await cash(A),initial-200000);
+   assert.equal((await bid(P,A,L,200000,'YU-ACD',request)).status,'accepted_replay');
+   await assert.rejects(bid(Q,A,L,200000,'YU-ACD',request),/AIRLINE_NOT_OWNED/);
+   assert.equal(await cash(A),initial-200000);
+   assert.equal(await settle(),0);
+   await assert.rejects(bid(Q,B,L,205000,'D-AAA'),/AUCTION_BID_BELOW_REQUIRED_AMOUNT/);
+   const higher=await bid(Q,B,L,210000,'D-AAA');assert.equal(higher.status,'bid_accepted');
+   assert.equal(await cash(A),initial);assert.equal(await cash(B),790000);
+   assert.ok(Date.parse(higher.deadlineUtc)>=Date.parse(first.deadlineUtc));
+   await c.query("UPDATE airlinerra_game.used_aircraft_auction_lots_v1 SET close_after_utc=now()-interval '1 second' WHERE listing_id=$1",[L]);
+   assert.equal(await settle(),1);assert.equal(await settle(),0);
+   const r=(await c.query(`SELECT l.status,l.seller_id,l.awarded_inventory_id,i.registration,i.fleet_status,o.delivery_home_airport_key,o.order_status,m.condition_pct
+      FROM airlinerra_game.used_aircraft_auction_lots_v1 l JOIN airlinerra_game.airline_aircraft_inventory i ON i.id=l.awarded_inventory_id
+      JOIN airlinerra_game.aircraft_acquisition_orders_v1 o ON o.aircraft_inventory_id=i.id
+      JOIN airlinerra_game.aircraft_maintenance_state_v1 m ON m.aircraft_inventory_id=i.id WHERE l.listing_id=$1`,[L])).rows[0];
+   assert.equal(r.status,'awarded');assert.equal(r.registration,'D-AAA');assert.equal(r.fleet_status,'stored');assert.equal(r.delivery_home_airport_key,'HAM');assert.equal(r.order_status,'awaiting_delivery');assert.equal(Number(r.condition_pct),94);
+   const replacement=(await c.query("SELECT seller_id,cabin_origin FROM airlinerra_game.used_aircraft_auction_lots_v1 WHERE status='available' AND configuration_id=1 AND offering_type='purchase'")).rows;
+   assert.deepEqual(replacement,[{seller_id:4,cabin_origin:'model_default'}]);assert.equal(await cash(B),790000);
+   const intent=(await c.query('SELECT origin_airport_key,destination_airport_key,status FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1 WHERE aircraft_inventory_id=$1',[r.awarded_inventory_id])).rows;
+   assert.deepEqual(intent,[{origin_airport_key:'OURAIRPORTS:3632',destination_airport_key:'HAM',status:'awaiting_transfer_planning'}]);
+   assert.equal((await c.query("SELECT origin_airport_key FROM airlinerra_game.used_aircraft_auction_lots_v1 WHERE status='available' AND configuration_id=1 AND offering_type='purchase'")).rows[0].origin_airport_key,'OURAIRPORTS:3632');
+   const balances=(await c.query("SELECT airline_id,sum(amount_usd)::int AS total FROM airlinerra_game.airline_ledger GROUP BY airline_id ORDER BY total")).rows;
+   assert.deepEqual(balances,[{airline_id:B,total:-210000},{airline_id:A,total:0}]);
+  });
+ }finally{c.release();await pool.end();}
+});

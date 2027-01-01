@@ -1329,6 +1329,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
  let usedMarketSearch='';
  const usedMarketChoice={maker:'',family:'',model:'',configuration:'',payment:'cash'};
  let selectedUsedListingId=null;
+ const pendingUsedBids=new Map();
  let selectedUsedProfileId=null,usedProfileFetchVersion=0;
  let selectedFleetAircraftId=null;
  let configurationDialogContext=null,configurationDialogVersion=0;
@@ -3099,7 +3100,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
  function showUsedBidPanel(offer){
   const panel=$('used-market-bid-panel');
   if(!panel)return;
-  const canBid=marketIsOpen()&&!!offer&&!offer.myHighestBid&&
+  const canBid=marketIsOpen()&&!!offer&&offer.bidEligible!==false&&!offer.myHighestBid&&
    usedMarketChoice.payment==='cash'&&offer.offeringType==='purchase'&&
    typeof data.fleetClient?.bidUsed==='function'&&
    (offer.status==='available'||(offer.status==='bidding'&&
@@ -3186,7 +3187,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    const identity=doc.createElement('div');identity.className='used-market-aircraft-identity';
    const title=doc.createElement('strong');
    title.textContent=aircraftDisplayName(aircraft.manufacturer,aircraft.model);
-   const subtitle=doc.createElement('small');subtitle.textContent='Seller: '+String(aircraft.sellerName||'Seller not recorded').replace(/\s*\(fictional\)/gi,'');
+   const subtitle=doc.createElement('small');subtitle.textContent='Seller: '+String(aircraft.sellerName||'Seller not recorded').replace(/\s*\(fictional\)/gi,'')+(aircraft.originAirportCode?' · '+aircraft.originAirportCode:'');
    const metrics=doc.createElement('small');metrics.className='used-aircraft-metrics';
    const metric=(value,label,tone='neutral')=>{
     const span=doc.createElement('span'),strong=doc.createElement('strong');
@@ -3221,15 +3222,16 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
     'Bid window ended · awaiting award';
    const action=doc.createElement('button');action.className='secondary';
    action.type='button';action.dataset.usedMarketSelect=aircraft.listingId;
-   const canBid=result?.marketOpen===true&&typeof data.fleetClient?.bidUsed==='function'&&
+   const canBid=result?.marketOpen===true&&aircraft.bidEligible!==false&&typeof data.fleetClient?.bidUsed==='function'&&
     usedMarketChoice.payment==='cash'&&aircraft.offeringType==='purchase'&&
     !aircraft.myHighestBid&&
     (aircraft.status==='available'||(Number.isFinite(deadline)&&deadline>Date.now()));
    action.disabled=!canBid;
    action.className='route-text-action';
    action.textContent=aircraft.myHighestBid?'Your bid leads':
-    canBid?'Place bid':!result?.marketOpen?'Market closed':usedMarketChoice.payment!=='cash'?'Financing unavailable':'Unavailable';
+    canBid?'Place bid':!result?.marketOpen?'Market closed':aircraft.offeringType==='lease'||usedMarketChoice.payment!=='cash'?'Financing unavailable':aircraft.bidEligible===false?'Not ready':'Unavailable';
    if(!result?.marketOpen)action.title='Listings are visible, but bids and awards are disabled.';
+   else if(aircraft.bidEligible===false&&aircraft.offeringType==='purchase')action.title='This aircraft is not yet eligible for acquisition.';
    row.append(identity,price,timer,action);
    host.append(row);
   }
@@ -3523,7 +3525,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    // Never present an earlier airline's inventory or bookings while the
    // new owner's asynchronous authenticated reads are still in progress.
    marketSnapshot=null;loadFleetGroups();scheduleSnapshot=null;crewFetchVersion++;crewBusy=false;renderCrewSettings(null);crewHiringPanel.reset(airline?.id||null);staffingOverview.reset(airline?.id||null);
-    usedMarketSnapshot=null;usedMarketFetchVersion++;usedMarketPage=0;
+    usedMarketSnapshot=null;usedMarketFetchVersion++;usedMarketPage=0;pendingUsedBids.clear();
    selectedUsedListingId=null;
    // A user switching companies must not see cached details from another company.
    usedProfileFetchVersion++;
@@ -3925,7 +3927,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    const button=$('used-market-bid-confirm');
    const amount=String($('used-market-bid-amount')?.value||'').trim();
    const registration=String($('used-market-bid-registration')?.value||'').trim().toUpperCase();
-   if(!offer||!marketIsOpen()||!data.fleetClient?.bidUsed||
+   if(!offer||offer.bidEligible===false||!marketIsOpen()||!data.fleetClient?.bidUsed||
      usedMarketChoice.payment!=='cash'||offer.offeringType!=='purchase'){
     if(feedback)feedback.textContent='Bidding is not available for this listing.';
     return;
@@ -3941,13 +3943,15 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
     if(feedback)feedback.textContent='Choose a unique registration with 4–20 letters, digits or hyphens.';
     return;
    }
-   const requestId=doc.defaultView?.crypto?.randomUUID?.();
+   const bidKey=[data.airline?.id,offer.listingId,amount,registration].join('|');
+   const requestId=pendingUsedBids.get(bidKey)||doc.defaultView?.crypto?.randomUUID?.();
    if(!requestId){
     if(feedback)feedback.textContent='Secure request identifier unavailable. No money was reserved.';
     return;
    }
    const airlineId=data.airline?.id;
    if(!airlineId)return;
+   pendingUsedBids.set(bidKey,requestId);
    button.disabled=true;
    if(feedback)feedback.textContent='Submitting owner-verified bid and reserving funds…';
    try{
@@ -3957,6 +3961,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
     if(!['bid_accepted','accepted_replay'].includes(result?.status)||
        result.listingId!==offer.listingId||!result.bidId)
      throw Error('Bid not confirmed');
+    pendingUsedBids.delete(bidKey);
     if(feedback)feedback.textContent='Bid accepted by the server. '+
      (result.cashReservedAgain?'Funds reserved. ':'No additional funds reserved. ')+
      'Auction closes after 15 minutes without another higher bid.';

@@ -48,7 +48,7 @@ export function allowedLocalOwnerRead(pathname,payload){
   return validateFlightSchedulePayload(payload);
  // New and used marketplace discovery and individual aircraft details are read-only.
  // The deployed Edge service independently validates airline ownership and the
- // selected listing ID; localhost never forwards bids or purchases.
+ // selected listing ID. Bid writes are validated separately from this read allowlist.
  if(pathname===FLEET_READ_PATH&&
     ['list-used','used-detail'].includes(payload.action))
   return validateFleetAcquisitionRequest(payload);
@@ -196,10 +196,13 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
        (order&&(!AIRLINE_ID.test(payload.offerId||'')||!AIRLINE_ID.test(payload.requestId||''))))return error(400,'Invalid lease request');
     privateLease=true;
    }
+   // No special airline or artificial limit: only exact bid payloads pass.
+   // The server independently verifies world release, player ownership and escrow.
+   const usedBid=url.pathname===FLEET_READ_PATH&&payload?.action==='bid-used'&&validateFleetAcquisitionRequest(payload);
    const privatePurchase=url.pathname===FLEET_READ_PATH&&['acquire-auto','acquire-bulk'].includes(payload?.action)&&payload.airlineId==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'&&validateFleetAcquisitionRequest(payload);
    if(privatePurchase&&!allowPrivateFactoryPurchase)return error(403,'LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED');
    if(routineBooking&&!allowRoutineMaintenanceBookings)return error(403,'LOCAL_MAINTENANCE_BOOKINGS_DISABLED');
-   if(!(privateLease||validCancellation||privatePurchase&&allowPrivateFactoryPurchase||routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
+   if(!(usedBid||privateLease||validCancellation||privatePurchase&&allowPrivateFactoryPurchase||routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
      url.pathname===AIRPORT_OFFICE_API_PATH?validLocalAirportOfficeRequest(payload):
      allowedLocalOwnerRead(url.pathname,payload))))
     return error(403,'Local preview only allows verified reads and pre-operational planning drafts');

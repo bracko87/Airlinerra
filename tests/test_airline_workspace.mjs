@@ -496,3 +496,6 @@ test('compact page introductions apply to every player view while preserving hea
 
 // Fleet organization and display regression coverage.
 import './test_fleet_inventory_organization.mjs';
+
+// AIR-003 normal localhost used-market route regression.
+import './test_air003_used_market_gateway.mjs';

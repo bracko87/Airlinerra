@@ -207,6 +207,12 @@ export const FLEET_SQL=Object.freeze({
   "(l.highest_bid_airline_id=$1::uuid) AS \"myHighestBid\", "+
   "c.manufacturer_name AS manufacturer,c.model_name AS model, "+
   "c.family_name AS family,c.configuration_code AS configuration,c.use_type AS \"useType\", "+
+  "to_jsonb(l)->>'origin_airport_key' AS \"originAirportKey\", "+
+  "(SELECT a.airport_code FROM airlinerra_game.approved_game_airports a WHERE a.world_id=l.world_id AND a.airport_key=to_jsonb(l)->>'origin_airport_key' LIMIT 1) AS \"originAirportCode\", "+
+  "(l.offering_type='purchase' AND l.source_inventory_id IS NULL AND l.source_kind='fictional_game_generated_used_airframe' "+
+  "AND l.cabin_snapshot IS NULL AND to_jsonb(l)->>'origin_airport_key' IS NOT NULL AND c.model_catalog_status='service_verified' "+
+  "AND c.civilian_service_status='active' AND c.configuration_review_status='verified' "+
+  "AND NOT EXISTS(SELECT 1 FROM airlinerra.aircraft_expansion_group3 gg WHERE gg.configuration_id=l.configuration_id)) AS \"bidEligible\", "+
   "seller.display_name AS \"sellerName\",seller.is_fictional AS \"sellerFictional\", "+
   "r.reference_price_usd::text AS \"referencePriceUsd\", "+
   "r.reference_year AS \"referencePriceYear\",r.evidence_kind AS \"priceEvidence\", "+
@@ -268,6 +274,12 @@ export const FLEET_SQL=Object.freeze({
   "p.simultaneous_freight_kg::text AS \"serviceFreightKg\", "+
   "p.belly_hold_reference_kg::text AS \"bellyHoldReferenceKg\", "+
   "p.belly_hold_reference_type AS \"bellyHoldReferenceType\", "+
+  "to_jsonb(l)->>'origin_airport_key' AS \"originAirportKey\", "+
+  "(SELECT a.airport_code FROM airlinerra_game.approved_game_airports a WHERE a.world_id=l.world_id AND a.airport_key=to_jsonb(l)->>'origin_airport_key' LIMIT 1) AS \"originAirportCode\", "+
+  "(l.offering_type='purchase' AND l.source_inventory_id IS NULL AND l.source_kind='fictional_game_generated_used_airframe' "+
+  "AND l.cabin_snapshot IS NULL AND to_jsonb(l)->>'origin_airport_key' IS NOT NULL AND c.model_catalog_status='service_verified' "+
+  "AND c.civilian_service_status='active' AND c.configuration_review_status='verified' "+
+  "AND NOT EXISTS(SELECT 1 FROM airlinerra.aircraft_expansion_group3 gg WHERE gg.configuration_id=l.configuration_id)) AS \"bidEligible\", "+
   "seller.display_name AS \"sellerName\",seller.is_fictional AS \"sellerFictional\", "+
   "r.reference_price_usd::text AS \"referencePriceUsd\", "+
   "r.reference_year AS \"referencePriceYear\",r.evidence_kind AS \"priceEvidence\", "+
