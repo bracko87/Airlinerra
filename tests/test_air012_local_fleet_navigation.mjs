@@ -35,3 +35,38 @@ test('fleet profile places the single transfer panel immediately before maintena
  assert.ok(source.indexOf('id="fleet-transfer-plan"')<source.indexOf('id="fleet-maintenance-preview"'));
  assert.match(source,/row\.dataset\.fleetAircraftOpen/);assert.match(source,/fleet-row-menu-panel/);assert.match(source,/menuButton\('Rename',true\)/);
 });
+
+test('transfer-only calendar stays available when commercial calendar has schema drift',async()=>{
+ const database={connect:async()=>({query:async(sql)=>{
+  if(sql===SCHEDULE_SQL.owner)return {rowCount:1,rows:[{}]};
+  if(sql===LOCAL_TRANSFER_CALENDAR_SQL)return {rows:[{kind:'transfer',startUtc:'2027-01-16T05:00:00Z'}]};
+  if(sql===SCHEDULE_SQL.fleet)throw Object.assign(Error('schema mismatch'),{code:'42703'});
+  throw Error('unexpected query');
+ },release(){}})};
+ const handler=createFlightScheduleHandler({verifyUserToken:async()=>({user:{id:p}}),database,localWorld1ReadOnly:true});
+ const gateway=createLiveReadOnlyPreviewHandler({localScheduleHandler:handler,localWorld1Handler:async()=>Response.json({error:'Unsupported'},{status:404}),fetchImpl:()=>{throw Error('Hosted fallback prohibited');}});
+ const resp=await gateway(req({action:'aircraft-calendar',airlineId:a}));
+ assert.equal(resp.status,200);const payload=await resp.json();
+ assert.equal(payload.commercialCalendarAvailable,false);
+ assert.equal(payload.events[0].kind,'transfer');
+ assert.equal(payload.events[0].startUtc,'2027-01-16T05:00:00Z');
+});
+test('booking uses persisted quote and per-leg times, not removed embedded quote',()=>{
+ assert.match(LOCAL_TRANSFER_CALENDAR_SQL,/CASE i\.quote->>'status'/);
+ assert.doesNotMatch(LOCAL_TRANSFER_CALENDAR_SQL,/hybrid_review->'quote'/);
+ assert.match(LOCAL_TRANSFER_CALENDAR_SQL,/legSchedule/);
+ const sql=readFileSync(new URL('../server/sql/review-air-011-hybrid-transfer.sql',import.meta.url),'utf8');
+ assert.match(sql,/hybrid_planning_deadline_at=o\.created_at\+interval '24 hours'/);
+ assert.match(sql,/greatest\(i\.available_for_transfer_at,airlinerra_game\.section9_verified_world_instant_v1\(\)\)/);
+ assert.match(sql,/legSchedule/);
+ assert.match(sql,/aircraft_not_ready_for_transfer/); // native reservation still enforces handover
+});
+test('profile polling is scoped and transfer detail follows booking controls',()=>{
+ const source=readFileSync(new URL('../website/airline-workspace.mjs',import.meta.url),'utf8');
+ assert.ok(source.indexOf('id="fleet-transfer-confirm"')<source.indexOf('class="fleet-transfer-info"'));
+ assert.match(source,/beforeHandover\?'Book transfer'/);
+ assert.match(source,/panel\.style\.left/);
+ const css=readFileSync(new URL('../website/player-app.css',import.meta.url),'utf8');
+ assert.match(css,/fleet-row-menu-panel\{position:fixed/);
+ assert.match(css,/down-menu-trigger\{box-sizing:border-box;min-height:32px;height:32px/);
+});

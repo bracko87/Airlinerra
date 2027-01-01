@@ -1103,14 +1103,18 @@ const pages=Object.freeze({
 <section id="fleet-next-flights" class="fleet-maintenance-preview" aria-label="Next 10 scheduled flights"><h3>Next 10 scheduled flights</h3><div id="fleet-next-flights-content" aria-live="polite">Loading verified flight schedule…</div></section>
 <section id="fleet-flight-history" class="fleet-maintenance-preview" aria-label="Last 10 flights"><h3>Last 10 flights</h3><div id="fleet-flight-history-content" aria-live="polite">Loading verified flight history…</div></section>
 <section id="fleet-transfer-plan" class="fleet-maintenance-preview fleet-transfer-panel" hidden>
- <h3>Aircraft transfer</h3><p id="fleet-detail-acquisition-transfer" class="hint" hidden></p>
- <p id="fleet-transfer-planning-status" class="hint" aria-live="polite"></p>
- <p id="fleet-transfer-review" class="hint"></p>
+ <h3>Aircraft transfer</h3>
  <div id="fleet-transfer-controls" hidden>
  <div class="workspace-actions"><label>Find destination airport<input type="search" id="fleet-transfer-search" maxlength="60" placeholder="Airport name or code"></label><button type="button" class="secondary" id="fleet-transfer-find">Search</button></div>
  <div class="workspace-actions"><label>Destination<select id="fleet-transfer-destination" aria-label="Transfer destination"></select></label><button type="button" class="secondary" id="fleet-transfer-save">Save destination</button><button type="button" class="primary" id="fleet-transfer-confirm">Start transfer now</button></div>
  <p id="fleet-transfer-feedback" role="status" aria-live="polite" class="hint"></p>
- </div></section>
+ </div>
+ <details class="fleet-transfer-info"><summary>Transfer details</summary>
+ <p id="fleet-detail-acquisition-transfer" class="hint" hidden></p>
+ <p id="fleet-transfer-planning-status" class="hint" aria-live="polite"></p>
+ <p id="fleet-transfer-review" class="hint"></p>
+ </details><p id="fleet-transfer-booking-status" class="hint" aria-live="polite"></p>
+ </section>
 <section id="fleet-maintenance-preview" class="fleet-maintenance-preview" aria-label="Aircraft maintenance cycle" aria-live="polite">Maintenance information loads when you open this aircraft.</section>
   <section class="fleet-aircraft-image-panel" aria-label="Aircraft photo or livery">
     <details id="fleet-aircraft-picture-disclosure" class="fleet-aircraft-picture-disclosure">
@@ -1388,9 +1392,18 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
   const airlineId=data.airline?.id,version=marketFetchVersion;
   try{const r=await data.fleetClient.list(airlineId);if(version!==marketFetchVersion||transferBusy||r.airlineId!==data.airline?.id||!Array.isArray(r.fleet))return;
    const old=marketSnapshot?.fleet?.find(a=>a.id===selectedFleetAircraftId)?.acquisitionTransfer;
-   marketSnapshot={...marketSnapshot,...r};renderFleetInventory(marketSnapshot);renderAircraftDetail();
+   marketSnapshot={...marketSnapshot,...r};
+   if(views[0]&&!views[0].hidden&&!doc.querySelector('.fleet-row-menu[open]'))renderFleetInventory(marketSnapshot);
+   if(views[1]&&!views[1].hidden){
+    const aircraft=r.fleet.find(a=>a.id===selectedFleetAircraftId);
+    if(aircraft){
+     $('fleet-detail-location').textContent=fleetLocationLabel(aircraft);
+     const summary=$('fleet-detail-acquisition-transfer');summary.textContent=acquisitionTransferSummary(aircraft);summary.hidden=!summary.textContent;
+     renderHybridTransfer(aircraft);
+    }
+   }
    const updated=r.fleet.find(a=>a.id===selectedFleetAircraftId)?.acquisitionTransfer;
-   if(views[1]&&!views[1].hidden&&JSON.stringify(old)!==JSON.stringify(updated)){void loadAircraftUpcomingFlights(selectedFleetAircraftId);void loadAircraftHistory(selectedFleetAircraftId);}
+   if(views[1]&&!views[1].hidden&&JSON.stringify(old)!==JSON.stringify(updated)){void loadAircraftUpcomingFlights(selectedFleetAircraftId,true);void loadAircraftHistory(selectedFleetAircraftId,true);}
   }catch{/* Preserve the last confirmed state; explicit refresh handles failures. */}
  },60000);
 
@@ -2070,11 +2083,11 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
  doc.defaultView?.setInterval?.(()=>{const view=doc.querySelector('[data-player-view="fleet-aircraft"]');if(view&&!view.hidden){void refreshMaintenanceCompleted(selectedFleetAircraftId);void refreshMaintenanceNext(selectedFleetAircraftId);}},60000);
  let upcomingFlightVersion=0,upcomingFlightUpdated=0;
  const UPCOMING_BOOKING_REFRESH_MS=8*60*60*1000;
- doc.defaultView?.setInterval?.(()=>{const view=doc.querySelector('[data-player-view="fleet-aircraft"]');if(view&&!view.hidden&&selectedFleetAircraftId&&Date.now()-upcomingFlightUpdated>=UPCOMING_BOOKING_REFRESH_MS)void loadAircraftUpcomingFlights(selectedFleetAircraftId);},60000);
- async function loadAircraftUpcomingFlights(aircraftId){
+ doc.defaultView?.setInterval?.(()=>{const view=doc.querySelector('[data-player-view="fleet-aircraft"]');if(view&&!view.hidden&&selectedFleetAircraftId&&Date.now()-upcomingFlightUpdated>=UPCOMING_BOOKING_REFRESH_MS)void loadAircraftUpcomingFlights(selectedFleetAircraftId,true);},60000);
+ async function loadAircraftUpcomingFlights(aircraftId,background=false){
   const ticket=++upcomingFlightVersion,airlineId=data.airline?.id,scheduler=data.scheduler,host=$('fleet-next-flights-content');
   if(!host)return;
-  host.textContent='Loading verified flight schedule…';
+  if(!background)host.textContent='Loading verified flight schedule…';
   const current=()=>ticket===upcomingFlightVersion&&selectedFleetAircraftId===aircraftId&&data.airline?.id===airlineId;
   if(!data.connected||!airlineId||!aircraftId||typeof scheduler?.aircraftCalendar!=='function'){host.textContent='Verified flight schedule unavailable.';return;}
   try{
@@ -2088,7 +2101,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    upcomingFlightUpdated=Date.now();
    host.replaceChildren();
    const el=(parent,tag,label,cls)=>{const n=doc.createElement(tag);if(label!=null)n.textContent=String(label);if(cls)n.className=cls;parent.append(n);return n;};
-   if(!events.length){el(host,'p','No upcoming scheduled aircraft movements in the available seven-day calendar.','hint');return;}
+   if(!events.length){el(host,'p',r.commercialCalendarAvailable===false?'No verified transfer bookings. Commercial calendar temporarily unavailable.':'No upcoming scheduled aircraft movements in the available seven-day calendar.','hint');return;}
    const table=el(el(host,'div',null,'fleet-maintenance-scroll'),'table',null,'fleet-maintenance-table fleet-history-table');
    table.classList.add('fleet-flight-aligned');
    const cols=el(table,'colgroup');for(let i=0;i<8;i++)el(cols,'col');
@@ -2103,7 +2116,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
     if(e.kind==='flight'&&/^[A-Z0-9]{2}[0-9]{1,4}$/.test(e.label||'')){const b=el(cell,'button','View','fleet-history-open');b.type='button';b.dataset.scheduleFlight=e.label;}
     else el(cell,'span',String(e.status||'Scheduled').replaceAll('_',' '));
    }
-   el(host,'p','Commercial calendar: seven game days. Transfer planning times are estimates until departure; later legs may await a permitted operating window.','hint');
+   el(host,'p',(r.commercialCalendarAvailable===false?'Commercial calendar temporarily unavailable. ':'Commercial calendar: seven game days. ')+'Transfer bookings show verified planned times; departure remains subject to delivery and airport restrictions.','hint');
    if(bookingCells.length){
     const showUnavailable=()=>{for(const entry of bookingCells)entry.cell.textContent='Unavailable';};
     try{
@@ -2126,15 +2139,15 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
      }));
     }catch{if(current())showUnavailable();}
    }
-  }catch{if(current())host.textContent='Verified flight schedule unavailable. Reopen this aircraft to retry.';}
+  }catch{if(current()&&!background)host.textContent='Verified flight schedule unavailable. Reopen this aircraft to retry.';}
  }
  let historyFetchVersion=0;
- async function loadAircraftHistory(aircraftId){
+ async function loadAircraftHistory(aircraftId,background=false){
   const ticket=++historyFetchVersion,airlineId=data.airline?.id,scheduler=data.scheduler,host=$('fleet-flight-history-content'),cost=$('fleet-detail-operating-cost');
   if(!host||!cost)return;
-  host.textContent='Loading verified flight history…';cost.textContent='Loading verified operating costs…';
+  if(!background){host.textContent='Loading verified flight history…';cost.textContent='Loading verified operating costs…';}
   const current=()=>ticket===historyFetchVersion&&selectedFleetAircraftId===aircraftId&&data.airline?.id===airlineId;
-  const unavailable=()=>{host.textContent='Verified flight history unavailable. Reopen this aircraft to retry.';cost.textContent='Verified operating costs unavailable';};
+  const unavailable=()=>{if(background)return;host.textContent='Verified flight history unavailable. Reopen this aircraft to retry.';cost.textContent='Verified operating costs unavailable';};
   if(!data.connected||!airlineId||!aircraftId||typeof scheduler?.aircraftHistory!=='function'){unavailable();return;}
   try{
    const r=await scheduler.aircraftHistory({airlineId,aircraftInventoryId:aircraftId});
@@ -3305,10 +3318,10 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
   if(!panel)return;
   panel.hidden=!t;
   if(panel.hidden)return;
-  if(!t.planningStartsAt){$('fleet-transfer-planning-status').textContent=acquisitionTransferState(aircraft)||'';$('fleet-transfer-review').textContent='';$('fleet-transfer-controls').hidden=true;return;}
+  if(!t.planningStartsAt){$('fleet-transfer-booking-status').textContent='';$('fleet-transfer-planning-status').textContent=acquisitionTransferState(aircraft)||'';$('fleet-transfer-review').textContent='';$('fleet-transfer-controls').hidden=true;return;}
   const isEditable=aircraft.deliveryStatus==='awaiting_delivery'&&['awaiting_transfer_planning','quoted','planning_blocked'].includes(t.status)&&typeof data.fleetClient?.selectTransferDestination==='function';
   const date=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString('en-GB',{timeZone:'Europe/Berlin'} )+' (Berlin)':'Not available';
-  $('fleet-transfer-planning-status').textContent=acquisitionTransferState(aircraft)+' · Available '+date(t.planningStartsAt)+' · Automatic transfer after '+date(t.planningDeadlineAt)+(t.confirmedAt?' · Manually confirmed':'');
+  $('fleet-transfer-planning-status').textContent=acquisitionTransferState(aircraft)+' · Available '+date(t.availableForTransferAt)+' · Automatic booking deadline '+date(t.planningDeadlineAt)+(t.confirmedAt?' · Manually confirmed':'');
   const review=t.planningReview;
   $('fleet-transfer-review').textContent=review?.status==='blocked'?transferReasonLabel(review.reason)+'. Choose another airport or retry when the restriction is resolved.':
    review?.status==='waiting_for_operating_window'?'Waiting for a permitted airport operating window. Estimated departure: '+date(review.earliestDepartureAt):
@@ -3318,7 +3331,12 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    transferFormOrder=t.orderId;$('fleet-transfer-search').value='';$('fleet-transfer-feedback').textContent='';
    $('fleet-transfer-destination').replaceChildren(new Option(t.destinationAirportCode||t.destinationAirportKey,t.destinationAirportKey));
   }
-  $('fleet-transfer-confirm').disabled=transferBusy||!isEditable||Boolean(t.confirmedAt)||Date.now()<Date.parse(t.planningStartsAt)||review?.status==='blocked';
+  const beforeHandover=Date.now()<Date.parse(t.availableForTransferAt);
+  $('fleet-transfer-confirm').textContent=t.confirmedAt?'Transfer booked':beforeHandover?'Book transfer':'Start transfer now';
+  $('fleet-transfer-confirm').disabled=transferBusy||!isEditable||Boolean(t.confirmedAt);
+  $('fleet-transfer-booking-status').textContent=review?.status==='blocked'?'Transfer blocked: '+transferReasonLabel(review.reason)+'. Select another destination or retry.':
+   review?.earliestDepartureAt?'Planned departure: '+date(review.earliestDepartureAt)+(t.confirmedAt?' · Manually booked':' · Automatic booking'):
+   isEditable?'Awaiting verified transfer plan.':'';
   $('fleet-transfer-save').disabled=transferBusy||!isEditable;
   $('fleet-transfer-find').disabled=transferBusy||!isEditable;
  }
@@ -3342,11 +3360,19 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
     const destinationAirportKey=id==='fleet-transfer-save'?select.value:t.destinationAirportKey;
     const result=await (id==='fleet-transfer-save'?client.selectTransferDestination({...context,destinationAirportKey}):client.confirmTransfer({...context,destinationAirportKey}));
     if(selectedFleetAircraftId!==aircraft.id||data.airline?.id!==airlineId)return;
-    feedback.textContent=result.confirmed?'Transfer confirmed; waiting for the game engine to reserve it.':
+    feedback.textContent=result.confirmed?'Transfer booked for the earliest permitted time after handover.':
      result.status==='ready'?'Destination saved. Transfer is ready for confirmation.':
      result.status==='waiting_for_operating_window'?'Saved; waiting for a permitted airport operating window.':transferReasonLabel(result.reason||result.status)+'.';
-    await loadRealFleetMarket();
-    void loadAircraftUpcomingFlights(aircraft.id);
+    const snapshot=await client.list(airlineId);
+    if(selectedFleetAircraftId!==aircraft.id||data.airline?.id!==airlineId||snapshot.airlineId!==airlineId||!Array.isArray(snapshot.fleet))return;
+    marketSnapshot={...marketSnapshot,...snapshot};
+    const updated=snapshot.fleet.find(a=>a.id===aircraft.id);
+    if(updated){
+     $('fleet-detail-location').textContent=fleetLocationLabel(updated);
+     const summary=$('fleet-detail-acquisition-transfer');summary.textContent=acquisitionTransferSummary(updated);summary.hidden=!summary.textContent;
+     renderHybridTransfer(updated);
+    }
+    void loadAircraftUpcomingFlights(aircraft.id,true);
      const latest=marketSnapshot?.fleet?.find(a=>a.id===aircraft.id)?.acquisitionTransfer;
     if(latest&&selectedFleetAircraftId===aircraft.id)select.value=latest.destinationAirportKey;
    }
@@ -3434,16 +3460,27 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
     panel.append(menuButton(isReturnedAircraft(aircraft)?'History':'View'));
     if(!isReturnedAircraft(aircraft))panel.append(menuButton('Rename',true));
     const groupMenu=doc.createElement('details'),groupTrigger=doc.createElement('summary');groupTrigger.textContent='Group';
-    const select=doc.createElement('select');select.dataset.fleetGroupAircraft=String(aircraft.id);select.setAttribute('aria-label','Group for '+title.textContent);
+    const select=doc.createElement('select');select.dataset.fleetGroupAircraft=String(aircraft.id);select.setAttribute('data-native-select','');select.setAttribute('aria-label','Group for '+title.textContent);
     select.append(new Option('Ungrouped',''));for(const name of fleetGroups.groups)select.append(new Option(name,name));
     select.value=fleetGroups.assignments[aircraft.id]||'';groupMenu.append(groupTrigger,select);panel.append(groupMenu);
     menu.append(trigger,panel);action.append(menu);
+    menu.addEventListener('toggle',()=>{
+     if(!menu.open)return;
+     for(const other of doc.querySelectorAll('.fleet-row-menu[open]'))if(other!==menu)other.open=false;
+     const rect=trigger.getBoundingClientRect(),width=panel.offsetWidth||160,height=panel.offsetHeight||130;
+     const viewport=doc.documentElement;
+     panel.style.left=Math.max(8,Math.min(rect.right-width,viewport.clientWidth-width-8))+'px';
+     panel.style.top=Math.max(8,rect.bottom+height+6<=viewport.clientHeight?rect.bottom+4:rect.top-height-4)+'px';
+    });
     const group=cell(fleetGroups.assignments[aircraft.id]||'Ungrouped');
     row.append(identity,seat,cargo,location,state,ownership,group,action);
     fleetList.append(row);
    }
   }
  }
+ doc.addEventListener('click',event=>{if(!event.target.closest('.fleet-row-menu'))for(const menu of doc.querySelectorAll('.fleet-row-menu[open]'))menu.open=false;});
+ doc.addEventListener('keydown',event=>{if(event.key==='Escape')for(const menu of doc.querySelectorAll('.fleet-row-menu[open]')){menu.open=false;menu.querySelector('summary')?.focus();}});
+ doc.defaultView?.addEventListener('scroll',event=>{if(!event.target?.closest?.('.fleet-row-menu'))for(const menu of doc.querySelectorAll('.fleet-row-menu[open]'))menu.open=false;},true);
  function renderRealFleetMarket(snapshot){
   marketSnapshot=snapshot;renderSchedule();renderFleetInventory(snapshot);
   const fleet=Array.isArray(snapshot?.fleet)?snapshot.fleet:[];
@@ -3486,7 +3523,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    if(typeof client.cabinOverview==='function')void Promise.resolve().then(()=>client.cabinOverview(airlineId)).then(cabins=>{
     if(version!==marketFetchVersion||data.airline?.id!==airlineId||cabins?.airlineId!==airlineId||!Array.isArray(cabins.aircraft))return;
     fleetCabinsById=new Map(cabins.aircraft.map(a=>[a.aircraftInventoryId,a]));
-    renderFleetInventory(marketSnapshot);
+    if(!doc.querySelector('.fleet-row-menu[open]'))renderFleetInventory(marketSnapshot);
    }).catch(()=>{});
    void loadCrewSettings();void crewHiringPanel.refresh();void staffingOverview.refresh();
    doc.dispatchEvent(new CustomEvent('airlinerra:fleet-fuel-updated',{detail:{airlineId}}));

@@ -23,20 +23,25 @@ REVOKE ALL ON airlinerra_game.acquisition_transfer_notices_v1 FROM PUBLIC,anon,a
 CREATE OR REPLACE FUNCTION airlinerra_game.hybrid_transfer_init_v1() RETURNS trigger
  LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
 BEGIN
- NEW.hybrid_planning_starts_at:=greatest(NEW.available_for_transfer_at,clock_timestamp());
+ SELECT o.created_at INTO NEW.hybrid_planning_starts_at
+ FROM airlinerra_game.aircraft_acquisition_orders_v1 o WHERE o.order_id=NEW.order_id;
+ NEW.hybrid_planning_starts_at:=coalesce(NEW.hybrid_planning_starts_at,clock_timestamp());
  NEW.hybrid_planning_deadline_at:=NEW.hybrid_planning_starts_at+interval '24 hours';
  RETURN NEW;
 END $fn$;
 DROP TRIGGER IF EXISTS hybrid_transfer_init ON airlinerra_game.aircraft_acquisition_delivery_intents_v1;
 CREATE TRIGGER hybrid_transfer_init BEFORE INSERT ON airlinerra_game.aircraft_acquisition_delivery_intents_v1
  FOR EACH ROW EXECUTE FUNCTION airlinerra_game.hybrid_transfer_init_v1();
--- Existing unreserved aircraft get a full planning window; already dispatched
--- aircraft keep their original reservation and costs. Restart never resets it.
-UPDATE airlinerra_game.aircraft_acquisition_delivery_intents_v1
- SET hybrid_planning_starts_at=greatest(available_for_transfer_at,statement_timestamp()),
- hybrid_planning_deadline_at=greatest(available_for_transfer_at,statement_timestamp())+interval '24 hours'
- WHERE hybrid_planning_starts_at IS NULL AND status IN ('awaiting_transfer_planning','planning_blocked','quoted')
- AND EXISTS(SELECT 1 FROM airlinerra_game.aircraft_acquisition_orders_v1 o WHERE o.order_id=aircraft_acquisition_delivery_intents_v1.order_id AND o.order_status='awaiting_delivery');
+-- Repair only pending, unreserved orders using their actual purchase timestamp.
+-- A restart does not reset deadlines, confirmed bookings or completed movements.
+UPDATE airlinerra_game.aircraft_acquisition_delivery_intents_v1 i
+ SET hybrid_planning_starts_at=o.created_at,
+ hybrid_planning_deadline_at=o.created_at+interval '24 hours',
+ hybrid_reviewed_at=NULL
+ FROM airlinerra_game.aircraft_acquisition_orders_v1 o
+ WHERE o.order_id=i.order_id AND o.order_status='awaiting_delivery'
+ AND i.status IN ('awaiting_transfer_planning','planning_blocked','quoted')
+ AND (i.hybrid_planning_starts_at IS DISTINCT FROM o.created_at OR (i.hybrid_review->>'status' IN ('ready','waiting_for_operating_window') AND NOT (i.hybrid_review ? 'legSchedule') AND i.quote->>'status'<>'already_at_destination'));
 CREATE OR REPLACE FUNCTION airlinerra_game.hybrid_transfer_notice_v1(p_order uuid,p_kind text,p_reason text DEFAULT NULL)
  RETURNS void LANGUAGE sql SET search_path=pg_catalog AS $fn$
  INSERT INTO airlinerra_game.acquisition_transfer_notices_v1(order_id,event_key,kind,destination_airport_key,reason)
@@ -50,7 +55,7 @@ $fn$;
 CREATE OR REPLACE FUNCTION airlinerra_game.hybrid_transfer_check_v1(p_order uuid,p_start timestamptz)
  RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
 DECLARE i record;o record;q jsonb;legs jsonb;leg jsonb;gate jsonb;dep timestamptz;arr timestamptz;
- first_dep timestamptz;leg_start timestamptz;valid boolean;minutes integer;step integer;reason text;
+ leg_schedule jsonb:='[]'::jsonb;first_dep timestamptz;leg_start timestamptz;valid boolean;minutes integer;step integer;reason text;
 BEGIN
  SELECT * INTO STRICT i FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1 WHERE order_id=p_order;
  SELECT * INTO STRICT o FROM airlinerra_game.aircraft_acquisition_orders_v1 WHERE order_id=p_order;
@@ -84,10 +89,11 @@ BEGIN
     'originDecision',gate->'origin'->>'decision','destinationDecision',gate->'destination'->>'decision',
     'blockedOrigin',leg->>'origin','blockedDestination',leg->>'destination');
   END IF;
+  leg_schedule:=leg_schedule||jsonb_build_array(jsonb_build_object('departureAt',dep,'arrivalAt',arr));
   first_dep:=coalesce(first_dep,dep);dep:=arr+interval '45 minutes';
  END LOOP;
  RETURN jsonb_build_object('status',CASE WHEN first_dep>p_start THEN 'waiting_for_operating_window' ELSE 'ready' END,
-  'earliestDepartureAt',first_dep,'quote',q);
+  'earliestDepartureAt',first_dep,'legSchedule',leg_schedule,'quote',q);
 END $fn$;
 CREATE OR REPLACE FUNCTION airlinerra_game.hybrid_transfer_record_review_v1(p_order uuid,p_review jsonb)
  RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
@@ -107,14 +113,14 @@ BEGIN
  JOIN airlinerra_game.aircraft_acquisition_orders_v1 o ON o.order_id=i.order_id AND o.order_status='awaiting_delivery'
  WHERE i.world_id=1 AND i.hybrid_planning_starts_at IS NOT NULL AND i.status IN ('awaiting_transfer_planning','quoted','planning_blocked')
  AND (i.hybrid_reviewed_at IS NULL OR (now_real>=i.hybrid_planning_starts_at AND i.hybrid_reviewed_at<now_real-interval '5 minutes')
- OR (now_real>=i.hybrid_planning_starts_at AND NOT EXISTS(SELECT 1 FROM airlinerra_game.acquisition_transfer_notices_v1 z WHERE z.order_id=i.order_id AND z.event_key='available'))
+ OR (now_real>=i.available_for_transfer_at AND NOT EXISTS(SELECT 1 FROM airlinerra_game.acquisition_transfer_notices_v1 z WHERE z.order_id=i.order_id AND z.event_key='available'))
  OR (now_real>=i.hybrid_planning_deadline_at-interval '2 hours' AND now_real<i.hybrid_planning_deadline_at AND i.hybrid_confirmed_at IS NULL AND NOT EXISTS(SELECT 1 FROM airlinerra_game.acquisition_transfer_notices_v1 z WHERE z.order_id=i.order_id AND z.event_key='reminder')))
  ORDER BY i.hybrid_reviewed_at NULLS FIRST,i.order_id LIMIT p_limit FOR UPDATE OF i SKIP LOCKED
  LOOP
-  IF now_real>=x.hybrid_planning_starts_at THEN PERFORM airlinerra_game.hybrid_transfer_notice_v1(x.order_id,'available');END IF;
+  IF now_real>=x.available_for_transfer_at THEN PERFORM airlinerra_game.hybrid_transfer_notice_v1(x.order_id,'available');END IF;
   IF now_real>=x.hybrid_planning_deadline_at-interval '2 hours' AND now_real<x.hybrid_planning_deadline_at AND x.hybrid_confirmed_at IS NULL
   THEN PERFORM airlinerra_game.hybrid_transfer_notice_v1(x.order_id,'reminder');END IF;
-  start_at:=greatest(airlinerra_game.section9_verified_world_instant_v1(),CASE WHEN x.hybrid_confirmed_at IS NULL THEN x.hybrid_planning_deadline_at ELSE x.hybrid_planning_starts_at END);
+  start_at:=greatest(x.available_for_transfer_at,airlinerra_game.section9_verified_world_instant_v1(),CASE WHEN x.hybrid_confirmed_at IS NULL THEN x.hybrid_planning_deadline_at ELSE x.hybrid_planning_starts_at END);
   BEGIN
    q:=airlinerra_game.hybrid_transfer_check_v1(x.order_id,start_at);
    PERFORM airlinerra_game.hybrid_transfer_record_review_v1(x.order_id,q);
@@ -148,14 +154,15 @@ BEGIN
    UPDATE airlinerra_game.aircraft_acquisition_delivery_intents_v1 SET destination_airport_key=p_destination,
     hybrid_confirmed_at=NULL,hybrid_review=NULL,hybrid_reviewed_at=NULL,last_planned_at=NULL,quote=NULL,status='awaiting_transfer_planning',ferry_last_attempt_at=NULL WHERE order_id=p_order;
   END IF;
-  start_at:=greatest(airlinerra_game.section9_verified_world_instant_v1(),i.hybrid_planning_deadline_at);
+  start_at:=greatest(i.available_for_transfer_at,airlinerra_game.section9_verified_world_instant_v1(),i.hybrid_planning_deadline_at);
  ELSIF p_action='confirm' THEN
-  IF now_real<i.hybrid_planning_starts_at OR (airlinerra_game.section9_verified_world_instant_v1()>=i.available_for_transfer_at) IS DISTINCT FROM true
-  THEN RETURN jsonb_build_object('status','aircraft_not_ready_for_transfer');END IF;
-  PERFORM airlinerra_game.hybrid_transfer_notice_v1(p_order,'available');
+  -- Accept a booking before handover. Physical reservation still checks availability.
+  IF airlinerra_game.section9_verified_world_instant_v1()>=i.available_for_transfer_at THEN
+   PERFORM airlinerra_game.hybrid_transfer_notice_v1(p_order,'available');
+  END IF;
   -- Confirm must refer to the displayed destination, not a stale browser tab.
   IF p_destination IS DISTINCT FROM i.destination_airport_key THEN RETURN jsonb_build_object('status','destination_changed');END IF;
-  start_at:=(airlinerra_game.section9_verified_berlin_game_hour_v1()->>'gameHourUtc')::timestamptz;
+  start_at:=greatest(i.available_for_transfer_at,airlinerra_game.section9_verified_world_instant_v1());
  ELSE RAISE EXCEPTION USING ERRCODE='22023';END IF;
  q:=airlinerra_game.hybrid_transfer_check_v1(p_order,start_at);
  PERFORM airlinerra_game.hybrid_transfer_record_review_v1(p_order,q);
@@ -237,3 +244,4 @@ DO $marker$ BEGIN
  END IF;
 END $marker$;
 COMMIT;
+

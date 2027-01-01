@@ -782,12 +782,12 @@ export const LOCAL_TRANSFER_CALENDAR_SQL=`WITH items AS (
  NULL::uuid,leg.n::integer,leg.q->>'origin',leg.q->>'destination',(leg.q->'phases'->>'totalMinutes')::int,'planning',NULL::timestamptz,NULL::timestamptz,(leg.q->>'directOperatingCostUsd')::numeric
  FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1 i
  JOIN airlinerra_game.airlines a ON a.id=i.airline_id AND a.owner_player_id=$2::uuid
- CROSS JOIN LATERAL jsonb_array_elements(CASE i.hybrid_review->'quote'->>'status'
- WHEN 'direct_transfer_quote' THEN jsonb_build_array(i.hybrid_review->'quote')
- WHEN 'multileg_transfer_quote' THEN i.hybrid_review->'quote'->'legs' ELSE '[]'::jsonb END) WITH ORDINALITY leg(q,n)
+ CROSS JOIN LATERAL jsonb_array_elements(CASE i.quote->>'status'
+ WHEN 'direct_transfer_quote' THEN jsonb_build_array(i.quote)
+ WHEN 'multileg_transfer_quote' THEN i.quote->'legs' ELSE '[]'::jsonb END) WITH ORDINALITY leg(q,n)
  WHERE i.airline_id=$1::uuid AND i.world_id=1 AND i.status='quoted' AND i.hybrid_review->>'status' IN ('ready','waiting_for_operating_window')
 ), timed AS (
- SELECT *,coalesce(departure_utc,CASE WHEN leg_number=1 THEN (hybrid_review->>'earliestDepartureAt')::timestamptz END) AS proposed_departure FROM items
+ SELECT *,coalesce(departure_utc,(hybrid_review->'legSchedule'->(leg_number-1)->>'departureAt')::timestamptz,CASE WHEN leg_number=1 THEN (hybrid_review->>'earliestDepartureAt')::timestamptz END) AS proposed_departure FROM items
 )
 SELECT coalesce(t.id::text,t.order_id::text||':planned:'||t.leg_number) AS id,t.aircraft_inventory_id::text AS "aircraftInventoryId",
  'transfer' AS kind,'Aircraft transfer · leg '||t.leg_number AS label,
@@ -901,9 +901,18 @@ export function createFlightScheduleHandler({verifyUserToken,database,localWorld
    if(body.action==='aircraft-calendar'){
     const owner=await client.query(SCHEDULE_SQL.owner,[body.airlineId,userId]);
     if(owner.rowCount!==1)return respond(403,{error:'Airline not owned by this account'});
+    if(localWorld1ReadOnly){
+     // An unavailable commercial calendar must not hide an independently verified ferry booking.
+     const transfers=await client.query(LOCAL_TRANSFER_CALENDAR_SQL,[body.airlineId,userId]);
+     let fleet=[],events=[],commercialCalendarAvailable=true;
+     try{
+      fleet=(await client.query(SCHEDULE_SQL.fleet,[body.airlineId])).rows;
+      events=(await client.query(SCHEDULE_SQL.aircraftCalendar,[body.airlineId,userId])).rows;
+     }catch(error){commercialCalendarAvailable=false;console.warn('Airlinerra local commercial calendar unavailable SQLSTATE',error?.code||'unknown');}
+     return respond(200,{status:'verified_aircraft_calendar',readOnly:true,calendarCoverage:'includes_previous_utc_day',fleet,events:[...events,...transfers.rows],localWorld1:true,commercialCalendarAvailable});
+    }
     const [fleet,events]=await Promise.all([client.query(SCHEDULE_SQL.fleet,[body.airlineId]),client.query(SCHEDULE_SQL.aircraftCalendar,[body.airlineId,userId])]);
-    const transfers=localWorld1ReadOnly?(await client.query(LOCAL_TRANSFER_CALENDAR_SQL,[body.airlineId,userId])).rows:[];
-    return respond(200,{status:'verified_aircraft_calendar',readOnly:true,calendarCoverage:'includes_previous_utc_day',fleet:fleet.rows,events:[...events.rows,...transfers],...(localWorld1ReadOnly?{localWorld1:true}:{})});
+    return respond(200,{status:'verified_aircraft_calendar',readOnly:true,calendarCoverage:'includes_previous_utc_day',fleet:fleet.rows,events:events.rows});
    }
    if(body.action==='list'){
     const owner=await client.query(SCHEDULE_SQL.owner,[body.airlineId,userId]);

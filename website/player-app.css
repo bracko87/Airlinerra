@@ -3654,3 +3654,16 @@ body:has(#new-maker) #player-data-status{display:none!important;}
 .fleet-transfer-panel .workspace-actions{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
 .fleet-transfer-panel .workspace-actions label{display:flex;flex-direction:column;gap:5px}
 .fleet-transfer-panel .workspace-actions button,.fleet-transfer-panel .workspace-actions input,.fleet-transfer-panel .workspace-actions select{min-height:32px;padding:6px 10px;font-size:12px}
+
+/* Common compact controls across the existing player workspace. Keep icon,
+   navigation, inline links and cabin-map controls at their dedicated sizes. */
+#player-main :is(button.primary,button.secondary,input[type="search"],input[type="text"],input[type="number"],select:not([multiple])){box-sizing:border-box;min-height:32px;height:32px;padding-block:5px;font-size:12px}
+#player-main .game-select-menu .down-menu-trigger{box-sizing:border-box;min-height:32px;height:32px;padding:5px 10px;font-size:12px}
+#workspace-fleet .fleet-row-menu-panel{position:fixed;z-index:1000;width:160px;box-sizing:border-box;margin:0;background:#fff;box-shadow:0 6px 24px #172f4a26}
+#workspace-fleet .fleet-row-menu-panel>button:hover,#workspace-fleet .fleet-row-menu-panel details>summary:hover{background:#edf3f9;border-radius:4px}
+#workspace-fleet .fleet-row-menu-panel select{height:32px;min-height:32px;margin-top:3px}
+:root[data-ui-theme="dark"] #workspace-fleet .fleet-row-menu-panel{background:#1c3148;border-color:#415d78;color:#eaf3ff}
+:root[data-ui-theme="dark"] #workspace-fleet .fleet-row-menu-panel>button:hover,:root[data-ui-theme="dark"] #workspace-fleet .fleet-row-menu-panel details>summary:hover{background:#29435c}
+.fleet-transfer-info{margin-top:14px;border-top:1px solid #cbd6e1;padding-top:10px}
+.fleet-transfer-info summary{font-weight:600;cursor:pointer}
+.fleet-transfer-info p{margin:8px 0}
