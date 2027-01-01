@@ -15,6 +15,7 @@
     "preview": "npm run build && node dev-scripts/dev.mjs --built",
     "preview:setup": "npm run build && node dev-scripts/dev.mjs --built --edge-readonly",
     "dev:source": "node dev-scripts/dev.mjs",
+    "dev:credit-workspace": "node dev-scripts/air002-credit-review.mjs --workspace",
     "dev:credit-review": "node dev-scripts/air002-credit-review.mjs",
     "dev:backend": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File dev-scripts/start-local-fleet-backend.ps1"
   },

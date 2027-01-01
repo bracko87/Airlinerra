@@ -46,13 +46,14 @@ test('invalid amounts, payment type and terms are unavailable',()=>{
 });
 
 import {readFile} from 'node:fs/promises';
-test('credit preview is packaged but not allowed to order',async()=>{
+test('credit preview is packaged and private credit is explicitly gated',async()=>{
  const read=p=>readFile(new URL(p,import.meta.url),'utf8');
  const [ui,overlay,pkg]=await Promise.all([read('../website/airline-workspace.mjs'),read('../website/dev-scripts/invited-overlay.mjs'),read('../website/package.json')]);
  assert.ok(overlay.includes("'factory-credit-calculator.mjs'"));
  assert.ok(JSON.parse(pkg).scripts.test.includes('test_air002_factory_credit.mjs'));
  assert.ok(ui.includes("newAircraftChoice.payment==='cash'&&isReleasedFactoryOffer(offer)"));
- assert.ok(ui.includes("button.disabled||newAircraftChoice.payment==='credit'"));
+ assert.ok(ui.includes('marketSnapshot?.creditAvailable===true'));
+ assert.ok(ui.includes('privateFactoryCreditAvailable()&&isReleasedFactoryOffer(offer)'));
  assert.ok(ui.includes("const quantity=cashOrderQuantity();"));
  assert.ok(ui.includes("factoryCreditQuote(offer,cash,term)"));
 });

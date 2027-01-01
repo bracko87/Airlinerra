@@ -6,6 +6,7 @@
  */
 const LOCAL_ORIGIN='http://localhost:5188';
 const FLEET_PATH='/api/v1/player/fleet-acquisition';
+const CREDIT_PATH='/api/v1/player/factory-credit';
 const SCHEDULE_PATH='/api/v1/player/flight-schedule-drafts';
 export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.fetch}={}){
  if(origin!==LOCAL_ORIGIN||typeof auth?.getAccessToken!=='function'||
@@ -48,6 +49,7 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
      typeof x==='string'&&/^[A-Z][A-Z0-9_]{3,100}$/.test(x)).slice(0,16);
    throw conflict;
   }
+  if(path===CREDIT_PATH&&!response.ok){const denial=await response.json().catch(()=>null);throw Error(String(denial?.reason||denial?.status||'CREDIT_UNAVAILABLE'));}
   if(!response.ok)throw Error('LOCAL_AIRLINERRA_API_HTTP_'+response.status);
   const result=await response.json();
   if(!result||typeof result!=='object'||Array.isArray(result))
@@ -56,6 +58,25 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
  }
  const pendingAutomaticOrders=new Map();
  const fleetClient=Object.freeze({
+  acquireCredit:async({airlineId,offerId,months,expectedPriceCents})=>{
+   const key='credit|'+airlineId+'|'+offerId+'|'+months+'|'+expectedPriceCents;
+   const requestId=pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
+   if(!requestId)throw Error('Secure request ID unavailable');
+   pendingAutomaticOrders.set(key,requestId);
+   const r=await read(CREDIT_PATH,{action:'acquire-credit',airlineId,offerId,months,expectedPriceCents,requestId});
+   if(r.transactionType!=='credit'||!r.orderId||!r.registration||!r.aircraftInventoryId)throw Error('Invalid credit receipt');
+   pendingAutomaticOrders.delete(key);return r;
+  },
+  quoteCreditPayoff:({airlineId,orderId})=>read(CREDIT_PATH,{action:'quote-payoff',airlineId,orderId}),
+  settleCredit:async({airlineId,orderId,expectedPaymentCents,expectedPaidMonths})=>{
+   const key='payoff|'+airlineId+'|'+orderId+'|'+expectedPaymentCents+'|'+expectedPaidMonths;
+   const requestId=pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
+   if(!requestId)throw Error('Secure request ID unavailable');
+   pendingAutomaticOrders.set(key,requestId);
+   const r=await read(CREDIT_PATH,{action:'settle-credit',airlineId,orderId,expectedPaymentCents,expectedPaidMonths,requestId});
+   if(!['settled','already_settled'].includes(r.status))throw Error('Payoff not confirmed');
+   pendingAutomaticOrders.delete(key);return r;
+  },
   leaseAvailability:async airlineId=>{
    if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')return false;
    try{const result=await read(FLEET_PATH,{action:'lease-availability',airlineId});return result?.available===true&&result.airlineId===airlineId;}catch{return false;}

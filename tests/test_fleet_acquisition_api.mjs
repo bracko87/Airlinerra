@@ -43,7 +43,8 @@ test('only server-approved published factory purchases can enable ordering',asyn
  assert.match(page,/offer\.transactionType==='purchase'/);
  assert.match(page,/offer\.configurationReviewStatus==='verified'/);
  assert.match(page,/payment==='cash'&&isReleasedFactoryOffer\(offer\)/);
- assert.match(page,/!isReleasedFactoryOffer\(offer\)/);
+ assert.match(page,/privateFactoryCreditAvailable\(\)&&isReleasedFactoryOffer\(offer\)&&quote\?\.affordableUpfront===true/);
+ assert.match(page,/marketSnapshot\?\.creditAvailable===true/);
  assert.match(page,/Catalog preview only/);
 });
 test('fleet request validator accepts exact payloads; rejects spoofed identities and client-supplied prices',()=>{
