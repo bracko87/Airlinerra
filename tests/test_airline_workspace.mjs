@@ -493,3 +493,6 @@ test('compact page introductions apply to every player view while preserving hea
  assert.match(html,/class="airport-profile-back" data-office-action="back"/);
  assert.match(html,/data-go-view="onboarding" data-setup-only hidden/);
 });
+
+// Fleet organization and display regression coverage.
+import './test_fleet_inventory_organization.mjs';

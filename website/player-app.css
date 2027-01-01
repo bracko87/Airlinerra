@@ -3618,3 +3618,20 @@ body:has(#new-maker) #player-data-status{display:none!important;}
  #new-aircraft-quote>.aircraft-offer-panel:first-of-type .aircraft-offer-grid:has(>.aircraft-offer-item:nth-child(14):last-child){grid-template-columns:repeat(7,minmax(0,1fr));}
  #new-aircraft-quote>.aircraft-offer-panel:first-of-type .aircraft-offer-grid:has(>.aircraft-offer-item:nth-child(8):last-child){grid-template-columns:repeat(4,minmax(0,1fr));}
 }
+
+/* Player fleet organization and compact used-market listings. */
+#workspace-fleet .fleet-filter-bar,#workspace-fleet .fleet-group-bar{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px 12px;margin:12px 0}
+#workspace-fleet .fleet-filter-bar label,#workspace-fleet .fleet-group-bar label{display:flex;flex-direction:column;gap:4px;flex:1 1 124px;font-size:12px;min-width:0}
+#workspace-fleet .fleet-filter-bar label:first-child{flex-basis:190px}
+#workspace-fleet .fleet-group-bar label{flex:0 1 180px}
+#workspace-fleet .fleet-group-bar .hint{flex:1 1 180px;margin:0;align-self:center}
+#workspace-fleet .fleet-filter-bar input,#workspace-fleet .fleet-filter-bar select,#workspace-fleet .fleet-group-bar input,#workspace-fleet .fleet-group-bar select{width:100%;min-width:0}
+#workspace-fleet .fleet-inventory-table{min-width:1080px}
+#workspace-fleet .fleet-inventory-row{grid-template-columns:minmax(180px,2fr) minmax(85px,.7fr) minmax(90px,.8fr) minmax(135px,1.1fr) minmax(80px,.65fr) minmax(75px,.65fr) minmax(115px,.95fr) 56px}
+#workspace-fleet .fleet-inventory-row select{width:100%;min-width:0;font-size:11px;padding:5px;min-height:28px}
+#workspace-fleet .fleet-pagination{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:12px 0;font-size:12px}
+#workspace-aircraft-market .used-aircraft-metrics{display:flex;flex-wrap:wrap;gap:3px 12px}
+#workspace-aircraft-market .used-aircraft-metrics strong{font-size:inherit;color:var(--navy);font-weight:700}
+#workspace-aircraft-market .used-aircraft-metrics .used-metric-good{color:#147548}
+#workspace-aircraft-market .used-aircraft-metrics .used-metric-warning{color:#a05b08}
+#workspace-aircraft-market .used-aircraft-metrics .used-metric-critical{color:#bc3030}
