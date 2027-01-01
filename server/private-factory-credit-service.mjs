@@ -1,0 +1,45 @@
+/** AIR-002 private localhost acquisition API. No hosted route or production registration. */
+const AIRLINE='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1';
+export const LOCAL_CREDIT_PATH='/api/v1/player/factory-credit';
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const validUuid=x=>typeof x==='string'&&UUID.test(x);
+const reply=(status,body)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
+export function createLocalFactoryCreditHandler({verifyUserToken,database,enabled=false}={}){
+ if(typeof verifyUserToken!=='function'||typeof database?.connect!=='function')throw Error('Protected credit dependencies required');
+ return async request=>{
+  const url=new URL(request.url);
+  if(!['http://127.0.0.1:5188','http://localhost:5188'].includes(url.origin)||request.method!=='POST'||url.pathname!==LOCAL_CREDIT_PATH||request.headers.get('origin')!==url.origin)return reply(403,{error:'Forbidden'});
+  if(!enabled)return reply(403,{reason:'PRIVATE_FACTORY_CREDIT_NOT_AUTHORIZED'});
+  const token=/^Bearer ([A-Za-z0-9._~-]{16,8192})$/.exec(request.headers.get('authorization')||'')?.[1];
+  if(!token)return reply(401,{error:'Verified session required'});
+  if(request.headers.get('content-type')!=='application/json')return reply(415,{error:'JSON required'});
+  let body;
+  try{const raw=await request.arrayBuffer();if(raw.byteLength>1024)return reply(413,{error:'Request too large'});body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}catch{return reply(400,{error:'Invalid JSON'});}
+  if(!body||typeof body!=='object'||Array.isArray(body)||body.action!=='acquire-credit')return reply(400,{error:'Invalid credit action'});
+  if(body.airlineId!==AIRLINE)return reply(403,{reason:'PRIVATE_FACTORY_CREDIT_NOT_AUTHORIZED'});
+  const keys=['action','airlineId','offerId','requestId','months','expectedPriceCents'];
+  if(Object.keys(body).length!==keys.length||!Object.keys(body).every(k=>keys.includes(k))||!validUuid(body.offerId)||!validUuid(body.requestId)||
+   ![12,24,36,60,120].includes(body.months)||!Number.isSafeInteger(body.expectedPriceCents)||body.expectedPriceCents<10000||body.expectedPriceCents>99999999999999)return reply(400,{error:'Invalid credit request'});
+  let client;
+  try{
+   const verified=await verifyUserToken(token),playerId=verified?.user?.id;
+   if(verified?.error||!validUuid(playerId))return reply(401,{error:'Verified session required'});
+   client=await database.connect();
+   const local=await client.query("SELECT inet_server_addr()='127.0.0.1'::inet AND current_database()='airlinerra_air002_test' AS local");
+   if(local.rows?.[0]?.local!==true)return reply(403,{reason:'LOCAL_CREDIT_DATABASE_REQUIRED'});
+   const result=await client.query('SELECT airlinerra_game.order_private_factory_credit_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::integer,$6::bigint) AS result',[playerId,AIRLINE,body.offerId,body.requestId,body.months,body.expectedPriceCents]);
+   const receipt=result.rows?.[0]?.result;
+   if(result.rowCount!==1||receipt?.transactionType!=='credit'||!validUuid(receipt.orderId)||!validUuid(receipt.aircraftInventoryId)||typeof receipt.registration!=='string'||receipt.contractMonths!==body.months||receipt.canActivateFlight!==false)return reply(503,{error:'Credit not confirmed'});
+   return reply(200,receipt);
+  }catch(err){
+   if(err?.code==='42501')return reply(403,{reason:'PRIVATE_FACTORY_CREDIT_NOT_AUTHORIZED'});
+   if(err?.code==='22023')return reply(400,{reason:'INVALID_FACTORY_CREDIT_TERMS'});
+   if(err?.code==='23505')return reply(409,{reason:'ACQUISITION_CONFLICT'});
+   if(err?.code==='P0001'){
+    const known=['INSUFFICIENT_AIRLINE_CASH','ACQUISITION_IDEMPOTENCY_KEY_REUSED','NEW_AIRCRAFT_MODEL_NOT_ELIGIBLE','AIRCRAFT_MARKET_NOT_OPEN','FACTORY_STOCK_UNAVAILABLE','FACTORY_CAPACITY_UNAVAILABLE','FACTORY_CREDIT_PRICE_CHANGED','INVALID_FACTORY_CREDIT_TERMS'];
+    return reply(409,{reason:known.includes(err.message)?err.message:'ORDER_UNAVAILABLE'});
+   }
+   return reply(503,{error:'Private credit unavailable'});
+  }finally{try{client?.release()}catch{}}
+ };
+}
