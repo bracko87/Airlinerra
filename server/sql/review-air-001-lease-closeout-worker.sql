@@ -11,7 +11,7 @@ CREATE OR REPLACE FUNCTION airlinerra_game.review_run_factory_lease_closeout_v1(
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
 DECLARE candidates jsonb; c jsonb; s record; r jsonb; results jsonb:='[]'::jsonb; a uuid; o uuid; plane uuid;
 BEGIN
- IF current_user IS DISTINCT FROM 'postgres' OR current_database()<>'airlinerra_air001_test'
+ IF current_user IS DISTINCT FROM 'postgres' OR current_database() NOT IN ('airlinerra_air001_test','airlinerra_world1_local')
  OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN RAISE EXCEPTION USING ERRCODE='42501'; END IF;
  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 10 THEN RAISE EXCEPTION USING ERRCODE='22023'; END IF;
  IF NOT pg_try_advisory_xact_lock(583729,10042) THEN RETURN jsonb_build_object('status','worker_busy','results',results); END IF;
@@ -40,3 +40,4 @@ BEGIN
  RETURN jsonb_build_object('status','local_closeout_batch_checked','results',results);
 END $fn$;
 REVOKE ALL ON FUNCTION airlinerra_game.review_run_factory_lease_closeout_v1(integer) FROM PUBLIC,anon,authenticated,service_role;
+

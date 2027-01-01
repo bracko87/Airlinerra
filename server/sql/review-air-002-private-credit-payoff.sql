@@ -1,6 +1,6 @@
 -- Private local-only, full early payoff; no prepayment fee, no future interest.
 DO $guard$ BEGIN
- IF inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR current_database()<>'airlinerra_air002_test' THEN RAISE EXCEPTION 'AIR002 local test database required'; END IF;
+ IF inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR current_database() NOT IN ('airlinerra_air002_test','airlinerra_world1_local') THEN RAISE EXCEPTION 'AIR002 local test database required'; END IF;
 END $guard$;
 CREATE TABLE airlinerra_game.private_factory_credit_payoff_receipts_v1(
  order_id uuid PRIMARY KEY REFERENCES airlinerra_game.private_factory_credit_contracts_v1(order_id) ON DELETE RESTRICT,
@@ -97,3 +97,4 @@ BEGIN
  RETURN jsonb_build_object('status','settled','replayed',false,'paymentCents',payment,'principalCents',principal,'interestCents',interest,'balanceCents',0,'ledgerPosted',true);
 END $fn$;
 REVOKE ALL ON FUNCTION airlinerra_game.settle_private_factory_credit_v1(uuid,uuid,uuid,uuid,bigint,integer) FROM PUBLIC,anon,authenticated,service_role;
+

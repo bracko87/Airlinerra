@@ -16,7 +16,7 @@ DECLARE sig text; preview_sig text; fn regprocedure; src text; marker constant t
 )$p$;
  old_basis constant text:='AND approved_offer.pricing_basis LIKE ''AIRLINERRA_GAME_BALANCE_V1:%''';
 BEGIN
- IF current_database() NOT IN ('airlinerra_air001_test','airlinerra_disposable') OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN RAISE EXCEPTION 'Local review only'; END IF;
+ IF current_database() NOT IN ('airlinerra_air001_test','airlinerra_disposable','airlinerra_world1_local') OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN RAISE EXCEPTION 'Local review only'; END IF;
  SELECT CASE WHEN count(*)=1 THEN min(p.oid::regprocedure::text) END INTO preview_sig FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='airlinerra_game' AND p.proname='section9_owned_aircraft_delivery_position_preview_v1';
  IF preview_sig IS NULL THEN RAISE EXCEPTION 'Missing or ambiguous delivery preview'; END IF;
  FOREACH sig IN ARRAY ARRAY['airlinerra_game.section9_capture_approved_delivery_position_v1(uuid,uuid)','airlinerra_game.section9_sync_approved_delivery_positions_v1(integer)',preview_sig] LOOP
@@ -31,3 +31,4 @@ END $patch$;
 \ir test-air-001-private-lease-delivery-assertions.sql
 \endif
 ROLLBACK;
+

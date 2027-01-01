@@ -5,7 +5,7 @@ CREATE OR REPLACE FUNCTION airlinerra_game.review_complete_factory_lease_v1(p_ai
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
 DECLARE o record; i record; result jsonb;
 BEGIN
- IF current_user IS DISTINCT FROM 'postgres' OR current_database()<>'airlinerra_air001_test'
+ IF current_user IS DISTINCT FROM 'postgres' OR current_database() NOT IN ('airlinerra_air001_test','airlinerra_world1_local')
  OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN RAISE EXCEPTION USING ERRCODE='42501'; END IF;
  IF p_airline IS NULL OR p_order IS NULL THEN RAISE EXCEPTION USING ERRCODE='22023'; END IF;
  PERFORM pg_advisory_xact_lock(583729,10041);
@@ -31,3 +31,4 @@ BEGIN
  RETURN jsonb_build_object('status','lease_completed','aircraftReturned',true,'replayed',false,'upfrontRefundUsd',0,'ledgerPosted',false);
 END $fn$;
 REVOKE ALL ON FUNCTION airlinerra_game.review_complete_factory_lease_v1(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+

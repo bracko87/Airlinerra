@@ -3,7 +3,7 @@
 BEGIN;
 -- Local review only. Not a production migration.
 DO $$ BEGIN
- IF current_database()<>'airlinerra_air003_test' OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN
+ IF current_database() NOT IN ('airlinerra_air003_test','airlinerra_world1_local') OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN
  RAISE EXCEPTION 'LOCAL_TEST_DATABASE_REQUIRED'; END IF;
 END $$;
 ALTER TABLE airlinerra_game.aircraft_acquisition_orders_v1
@@ -154,7 +154,7 @@ CREATE OR REPLACE FUNCTION airlinerra_game.review_complete_used_lease_v1(p_airli
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
 DECLARE o record; i record; result jsonb;
 BEGIN
- IF current_user IS DISTINCT FROM 'postgres' OR current_database()<>'airlinerra_air003_test'
+ IF current_user IS DISTINCT FROM 'postgres' OR current_database() NOT IN ('airlinerra_air003_test','airlinerra_world1_local')
  OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN RAISE EXCEPTION USING ERRCODE='42501'; END IF;
  IF p_airline IS NULL OR p_order IS NULL THEN RAISE EXCEPTION USING ERRCODE='22023'; END IF;
  PERFORM pg_advisory_xact_lock(583729,10041);
@@ -287,7 +287,7 @@ CREATE OR REPLACE FUNCTION airlinerra_game.review_run_used_lease_closeout_v1(p_l
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $fn$
 DECLARE candidates jsonb; c jsonb; s record; r jsonb; results jsonb:='[]'::jsonb; a uuid; o uuid; plane uuid;
 BEGIN
- IF current_user IS DISTINCT FROM 'postgres' OR current_database()<>'airlinerra_air003_test'
+ IF current_user IS DISTINCT FROM 'postgres' OR current_database() NOT IN ('airlinerra_air003_test','airlinerra_world1_local')
  OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN RAISE EXCEPTION USING ERRCODE='42501'; END IF;
  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 10 THEN RAISE EXCEPTION USING ERRCODE='22023'; END IF;
  IF NOT pg_try_advisory_xact_lock(583729,10042) THEN RETURN jsonb_build_object('status','worker_busy','results',results); END IF;
@@ -319,3 +319,4 @@ REVOKE ALL ON FUNCTION airlinerra_game.review_run_used_lease_closeout_v1(integer
 
 
 COMMIT;
+

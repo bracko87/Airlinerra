@@ -59,7 +59,7 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
  const pendingAutomaticOrders=new Map();
  const fleetClient=Object.freeze({
   creditAvailability:async airlineId=>{
-   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')return false;
+   if(typeof airlineId!=='string'||!airlineId)return false;
    try{const r=await read(CREDIT_PATH,{action:'credit-availability',airlineId});return r?.available===true&&r.airlineId===airlineId;}catch{return false;}
   },
   acquireCredit:async({airlineId,offerId,months,expectedPriceCents})=>{
@@ -82,11 +82,11 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
    pendingAutomaticOrders.delete(key);return r;
   },
   leaseAvailability:async airlineId=>{
-   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')return false;
+   if(typeof airlineId!=='string'||!airlineId)return false;
    try{const result=await read(FLEET_PATH,{action:'lease-availability',airlineId});return result?.available===true&&result.airlineId===airlineId;}catch{return false;}
   },
   acquireLease:async({airlineId,offerId,requestId})=>{
-   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED');
+   if(typeof airlineId!=='string'||!airlineId)throw Error('PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED');
    const key='lease|'+airlineId+'|'+offerId;
    const id=requestId||pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
    if(!id)throw Error('Secure request ID unavailable');
@@ -98,7 +98,7 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
   },
   acquireBulk:async({airlineId,offerId,quantity,requestId})=>{
    if(!Number.isInteger(quantity)||quantity<1||quantity>10)throw Error('Invalid quantity');
-   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
+   if(typeof airlineId!=='string'||!airlineId)throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
    const key='bulk|'+airlineId+'|'+offerId+'|'+quantity;
    const id=requestId||pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
    if(!id)throw Error('Secure request ID unavailable');
@@ -108,7 +108,7 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
    return result;
   },
   acquireAutomatic:async({airlineId,offerId,requestId})=>{
-   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
+   if(typeof airlineId!=='string'||!airlineId)throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
    const key=airlineId+'|'+offerId;
    const id=requestId||pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
    if(!id)throw Error('Secure request ID unavailable');
@@ -195,3 +195,4 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
  });
  return Object.freeze({fleetClient,scheduler});
 }
+

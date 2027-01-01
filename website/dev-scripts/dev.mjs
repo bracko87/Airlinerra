@@ -24,11 +24,13 @@ try{
  revision=git('rev-parse','--short','HEAD');branch=git('branch','--show-current')||'detached';
  dirty=Boolean(git('status','--porcelain','--untracked-files=no'));
 }catch{}
-const status={revision,branch,dirty,build:isBuilt?'built':'source',fleetBackend:useLocalDb?'legacy-canonical':env.AIRLINERRA_LOCAL_FLEET_BACKEND==='1'?'local-source':'hosted-edge',
- leaseBackend:env.AIRLINERRA_LOCAL_LEASE_BACKEND==='1'&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'?'local-source':'hosted-edge (owner-verified pilot)',
- otherApiBackend:useLocalDb?'legacy-canonical':'hosted-edge',
- testCashPurchase:localApiEnabled&&!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1',
- testPrivateLease:localApiEnabled&&!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1',
+const localWorld1=Boolean(env.AIRLINERRA_LOCAL_WORLD1_DATABASE_URL);
+const status={revision,branch,dirty,build:isBuilt?'built':'source',fleetBackend:localWorld1?'isolated-world1':useLocalDb?'legacy-canonical':env.AIRLINERRA_LOCAL_FLEET_BACKEND==='1'?'local-source':'hosted-edge',
+ leaseBackend:localWorld1?'isolated-world1':env.AIRLINERRA_LOCAL_LEASE_BACKEND==='1'&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'?'local-source':'hosted-edge (owner-verified pilot)',
+ otherApiBackend:localWorld1?'isolated-world1 (supported canonical routes)':useLocalDb?'legacy-canonical':'hosted-edge',
+ localWorld1Cycle:localWorld1&&env.AIRLINERRA_LOCAL_WORLD1_CYCLE==='1',
+ testCashPurchase:localApiEnabled&&(localWorld1||!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1'),
+ testPrivateLease:localApiEnabled&&(localWorld1||!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'),
  routeCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',
  routineMaintenance:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1'};
 const realPlayerHandler=localApiEnabled
@@ -93,4 +95,5 @@ createServer(async (req, res) => {
     if(ownerDev&&status.fleetBackend==='hosted-edge')console.log('Fleet requests use deployed Supabase code; set private AIRLINERRA_LOCAL_DATABASE_URL to test checked-out fleet server code.');
   }
 });
+
 

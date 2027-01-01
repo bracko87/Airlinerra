@@ -1,6 +1,6 @@
 -- Private review only. No job registration and no change to the credit delivery/fleet holds.
 DO $guard$ BEGIN
- IF inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR current_database()<>'airlinerra_air002_test' THEN RAISE EXCEPTION 'AIR002 local test database required'; END IF;
+ IF inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR current_database() NOT IN ('airlinerra_air002_test','airlinerra_world1_local') THEN RAISE EXCEPTION 'AIR002 local test database required'; END IF;
 END $guard$;
 
 CREATE TABLE airlinerra_game.private_factory_credit_payment_receipts_v1 (
@@ -141,3 +141,4 @@ BEGIN
  RETURN jsonb_build_object('status','private_credit_batch_checked','results',results);
 END $fn$;
 REVOKE ALL ON FUNCTION airlinerra_game.run_private_factory_credit_billing_v1(integer) FROM PUBLIC,anon,authenticated,service_role;
+

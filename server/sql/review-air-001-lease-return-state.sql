@@ -1,6 +1,6 @@
 -- Local review only. Not a production migration.
 DO $$ BEGIN
- IF current_database()<>'airlinerra_air001_test' OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN
+ IF current_database() NOT IN ('airlinerra_air001_test','airlinerra_world1_local') OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet THEN
  RAISE EXCEPTION 'LOCAL_TEST_DATABASE_REQUIRED'; END IF;
 END $$;
 ALTER TABLE airlinerra_game.aircraft_acquisition_orders_v1
@@ -43,3 +43,4 @@ CREATE TRIGGER guard_returned_factory_aircraft BEFORE UPDATE OR DELETE
  EXECUTE FUNCTION airlinerra_game.guard_returned_factory_aircraft_v1();
 REVOKE ALL ON FUNCTION airlinerra_game.guard_completed_factory_lease_v1() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION airlinerra_game.guard_returned_factory_aircraft_v1() FROM PUBLIC,anon,authenticated,service_role;
+

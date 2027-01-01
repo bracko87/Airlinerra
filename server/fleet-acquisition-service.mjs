@@ -1,3 +1,4 @@
+import {assertWorld1LocalDatabase} from './local-world1-acquisition-proof.mjs';
 import {readCachedFleetCrewCapacity} from './fleet-crew-capacity-cache.mjs';
 /** Secure World 1 aircraft purchase/lease market, server-side only.
  * Monetary price, airline ownership and registration checks live in PostgreSQL.
@@ -209,7 +210,7 @@ export const FLEET_SQL=Object.freeze({
   "c.family_name AS family,c.configuration_code AS configuration,c.use_type AS \"useType\", "+
   "to_jsonb(l)->>'origin_airport_key' AS \"originAirportKey\", "+
   "(SELECT a.airport_code FROM airlinerra_game.approved_game_airports a WHERE a.world_id=l.world_id AND a.airport_key=to_jsonb(l)->>'origin_airport_key' LIMIT 1) AS \"originAirportCode\", "+
-  "(l.offering_type='purchase' AND l.source_inventory_id IS NULL AND l.source_kind='fictional_game_generated_used_airframe' "+
+  "((l.offering_type='purchase' OR (l.offering_type='lease' AND EXISTS(SELECT 1 FROM airlinerra_game.aircraft_market_control_v1 m WHERE m.world_id=l.world_id AND m.lease_enabled) AND l.lease_months BETWEEN 1 AND 240 AND l.fixed_lease_deposit_usd>=100)) AND l.source_inventory_id IS NULL AND l.source_kind='fictional_game_generated_used_airframe' "+
   "AND l.cabin_snapshot IS NULL AND to_jsonb(l)->>'origin_airport_key' IS NOT NULL AND c.model_catalog_status='service_verified' "+
   "AND c.civilian_service_status='active' AND c.configuration_review_status='verified' "+
   "AND NOT EXISTS(SELECT 1 FROM airlinerra.aircraft_expansion_group3 gg WHERE gg.configuration_id=l.configuration_id)) AS \"bidEligible\", "+
@@ -276,7 +277,7 @@ export const FLEET_SQL=Object.freeze({
   "p.belly_hold_reference_type AS \"bellyHoldReferenceType\", "+
   "to_jsonb(l)->>'origin_airport_key' AS \"originAirportKey\", "+
   "(SELECT a.airport_code FROM airlinerra_game.approved_game_airports a WHERE a.world_id=l.world_id AND a.airport_key=to_jsonb(l)->>'origin_airport_key' LIMIT 1) AS \"originAirportCode\", "+
-  "(l.offering_type='purchase' AND l.source_inventory_id IS NULL AND l.source_kind='fictional_game_generated_used_airframe' "+
+  "((l.offering_type='purchase' OR (l.offering_type='lease' AND EXISTS(SELECT 1 FROM airlinerra_game.aircraft_market_control_v1 m WHERE m.world_id=l.world_id AND m.lease_enabled) AND l.lease_months BETWEEN 1 AND 240 AND l.fixed_lease_deposit_usd>=100)) AND l.source_inventory_id IS NULL AND l.source_kind='fictional_game_generated_used_airframe' "+
   "AND l.cabin_snapshot IS NULL AND to_jsonb(l)->>'origin_airport_key' IS NOT NULL AND c.model_catalog_status='service_verified' "+
   "AND c.civilian_service_status='active' AND c.configuration_review_status='verified' "+
   "AND NOT EXISTS(SELECT 1 FROM airlinerra.aircraft_expansion_group3 gg WHERE gg.configuration_id=l.configuration_id)) AS \"bidEligible\", "+
@@ -619,7 +620,7 @@ export const FLEET_SQL=Object.freeze({
  acquire:"SELECT airlinerra_game.order_new_factory_aircraft_v2("+
   "$1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid) AS result"
 });
-export function createFleetAcquisitionHandler({verifyUserToken,database}={}){
+export function createFleetAcquisitionHandler({verifyUserToken,database,generalLocal=false}={}){
  if(typeof verifyUserToken!=='function'||typeof database?.connect!=='function')
   throw Error('Protected fleet dependencies required');
  return async function handleFleetAcquisition(request){
@@ -653,6 +654,7 @@ export function createFleetAcquisitionHandler({verifyUserToken,database}={}){
   let client;
   try{
    client=await database.connect();
+   if(generalLocal)await assertWorld1LocalDatabase(client);
    if(['crew-capacity','management-responsibilities','management-responsibilities-save'].includes(body.action)){
     const owner=await client.query(FLEET_SQL.owner,[body.airlineId,playerId]);
     if(owner.rowCount!==1)return respond(403,{error:'Airline not owned by this account'});
@@ -712,7 +714,8 @@ export function createFleetAcquisitionHandler({verifyUserToken,database}={}){
      client.query(FLEET_SQL.offers),client.query(FLEET_SQL.fleet,[body.airlineId])
     ]);
     return respond(200,{airlineId:body.airlineId,cashUsd:owner.rows[0].cashUsd,
-     offers:offers.rows,fleet:fleet.rows,liveFlightActivation:false});
+     offers:offers.rows,fleet:fleet.rows,liveFlightActivation:false,
+     ...(generalLocal?{generalAcquisitionAvailable:(await client.query(FLEET_SQL.marketState)).rows?.[0]?.marketOpen===true}:{})});
    }
    if(body.action==='list-used'){
     const owner=await client.query(FLEET_SQL.owner,[body.airlineId,playerId]);
@@ -1044,3 +1047,4 @@ export function createFleetAcquisitionHandler({verifyUserToken,database}={}){
   }finally{try{client?.release()}catch{/* no sensitive DB details */}}
  };
 }
+

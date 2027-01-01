@@ -7,6 +7,9 @@ import {createCanonicalGameApi,CANONICAL_GAME_API_PATHS} from '../../server/cano
 import {validateFlightSchedulePayload} from '../../server/flight-schedule-service.mjs';
 import {validCabinRequest} from '../../server/cabin-services-service.mjs';
 import {validatePlayerDraftRequest} from '../../server/player-drafts-service.mjs';
+import {createLocalFactoryCreditHandler} from '../../server/private-factory-credit-service.mjs';
+import {startLocalWorld1AcquisitionCycle} from '../../server/local-world1-acquisition-cycle.mjs';
+import {assertWorld1LocalDatabase,validWorld1LocalDatabaseUrl} from '../../server/local-world1-acquisition-proof.mjs';
 import {createPrivateFactoryLeaseHandler} from '../../server/private-factory-lease-service.mjs';
 import {createHostedAuthVerifier} from '../../server/hosted-auth-verifier.mjs';
 import {createFleetAcquisitionHandler,validateFleetAcquisitionRequest} from '../../server/fleet-acquisition-service.mjs';
@@ -129,7 +132,7 @@ export function validConnectionUrl(value){
 export function allowedLocalRoutineMaintenanceBooking(pathname,payload){
  return pathname===SCHEDULE_READ_PATH&&payload?.action==='maintenance-provider-book'&&['daily','weekly'].includes(payload.checkCode)&&typeof payload.startUtc==='string'&&validateFlightSchedulePayload(payload);
 }
-export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowPrivateFactoryLease=false,allowPrivateFactoryCredit=false,allowRouteCancellation=false,localFleetHandler=null,localLeaseHandler=null}={}){
+export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowPrivateFactoryLease=false,allowPrivateFactoryCredit=false,allowRouteCancellation=false,localFleetHandler=null,localLeaseHandler=null,localCreditHandler=null,localWorld1Handler=null}={}){
  const allowed=new Set([
   '/api/v1/player/overview',
   '/api/v1/player/airports',
@@ -175,7 +178,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
   if(url.pathname===CREDIT_PATH){
    if(!allowPrivateFactoryCredit)return error(403,'LOCAL_PRIVATE_FACTORY_CREDIT_DISABLED');
    let x;try{x=JSON.parse(body)}catch{return error(400,'Invalid credit request');}
-   if(!x||typeof x!=='object'||Array.isArray(x)||x.airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'||!['credit-availability','acquire-credit'].includes(x.action))return error(403,'Private credit only');
+   if(!x||typeof x!=='object'||Array.isArray(x)||(localWorld1Handler?!AIRLINE_ID.test(x.airlineId||''):x.airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')||!(localWorld1Handler?['credit-availability','acquire-credit','quote-payoff','settle-credit']:['credit-availability','acquire-credit']).includes(x.action))return error(403,'Private credit only');
    // The dedicated hosted endpoint validates exact keys, UUIDs, terms and owner.
   }
   let privateLease=false;
@@ -191,7 +194,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
    if(url.pathname===FLEET_READ_PATH&&['lease-availability','acquire-lease'].includes(payload?.action)){
     const order=payload.action==='acquire-lease';
     const keys=order?['action','airlineId','offerId','requestId']:['action','airlineId'];
-    if(!allowPrivateFactoryLease||payload.airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')return error(403,'LOCAL_PRIVATE_FACTORY_LEASE_DISABLED');
+    if(!allowPrivateFactoryLease||(localWorld1Handler?!AIRLINE_ID.test(payload.airlineId||''):payload.airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'))return error(403,'LOCAL_PRIVATE_FACTORY_LEASE_DISABLED');
     if(Object.keys(payload).length!==keys.length||!Object.keys(payload).every(k=>keys.includes(k))||
        (order&&(!AIRLINE_ID.test(payload.offerId||'')||!AIRLINE_ID.test(payload.requestId||''))))return error(400,'Invalid lease request');
     privateLease=true;
@@ -199,7 +202,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
    // No special airline or artificial limit: only exact bid payloads pass.
    // The server independently verifies world release, player ownership and escrow.
    const usedBid=url.pathname===FLEET_READ_PATH&&payload?.action==='bid-used'&&validateFleetAcquisitionRequest(payload);
-   const privatePurchase=url.pathname===FLEET_READ_PATH&&['acquire-auto','acquire-bulk'].includes(payload?.action)&&payload.airlineId==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'&&validateFleetAcquisitionRequest(payload);
+   const privatePurchase=url.pathname===FLEET_READ_PATH&&['acquire-auto','acquire-bulk'].includes(payload?.action)&&(localWorld1Handler||payload.airlineId==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')&&validateFleetAcquisitionRequest(payload);
    if(privatePurchase&&!allowPrivateFactoryPurchase)return error(403,'LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED');
    if(routineBooking&&!allowRoutineMaintenanceBookings)return error(403,'LOCAL_MAINTENANCE_BOOKINGS_DISABLED');
    if(!(usedBid||privateLease||validCancellation||privatePurchase&&allowPrivateFactoryPurchase||routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
@@ -211,6 +214,10 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
   try{
    // Use the checked-out fleet service only AFTER the existing localhost policy
    // has validated the request. Never fall back to hosted on a local failure.
+   if(localWorld1Handler&&url.pathname===CREDIT_PATH){
+    if(!localCreditHandler)return error(503,'LOCAL_CREDIT_BACKEND_REQUIRED');
+    return localCreditHandler(new Request(url,{method:'POST',headers:{origin:ORIGIN,authorization:token,'content-type':'application/json'},body}));
+   }
    const localHandler=url.pathname===FLEET_READ_PATH?(privateLease?localLeaseHandler:localFleetHandler):null;
    if(localHandler){
     const result=await localHandler(new Request(ORIGIN+FLEET_READ_PATH,{
@@ -219,6 +226,11 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
     }));
     if(!result.ok)console.warn('Airlinerra local fleet backend:',url.pathname,'HTTP',result.status);
     return result;
+   }
+   if(localWorld1Handler){
+    // No requests fall back to hosted Edge in isolated World 1 mode.
+    if(url.pathname===FLEET_READ_PATH)return error(503,'LOCAL_FLEET_BACKEND_REQUIRED');
+    return localWorld1Handler(new Request(url,{method:'POST',headers:{origin:ORIGIN,authorization:token,'content-type':'application/json'},body}));
    }
    const edge=url.pathname===CREDIT_PATH?'airlinerra-private-factory-credit':privateLease?'airlinerra-private-factory-lease':url.pathname==='/api/v1/player/airport-profile'?'airlinerra-airport-profile':
      url.pathname==='/api/v1/player/aircraft-library'?'airlinerra-aircraft-library':
@@ -280,6 +292,24 @@ export async function makeRealLocalPlayerHandler({
   env=process.env,loadPg=()=>import('pg'),
   fetchImpl=globalThis.fetch
 }={}){
+ if(env.AIRLINERRA_LOCAL_WORLD1_DATABASE_URL){
+  const url=env.AIRLINERRA_LOCAL_WORLD1_DATABASE_URL;
+  if(!validWorld1LocalDatabaseUrl(url))throw Error('World 1 rehearsal requires postgres on 127.0.0.1 and database airlinerra_world1_local');
+  const sdk=await loadPg(),Pool=sdk.Pool||sdk.default?.Pool;
+  if(typeof Pool!=='function')throw Error('PostgreSQL driver unavailable');
+  const database=new Pool({connectionString:url,ssl:false,max:2,connectionTimeoutMillis:5000,idleTimeoutMillis:10000});
+  let c;
+  try{c=await database.connect();await assertWorld1LocalDatabase(c);}
+  catch(error){c?.release();await database.end();throw Error('World 1 local database not prepared');}
+  c.release();
+  if(env.AIRLINERRA_LOCAL_WORLD1_CYCLE==='1')startLocalWorld1AcquisitionCycle({database,onResult:r=>{if(r.status!=='cycle_checked'&&r.status!=='cycle_busy')console.warn('Airlinerra local acquisition cycle:',r.status);}});
+  const verifyUserToken=createHostedAuthVerifier({publishableKey:AIRLINERRA_INVITED_TESTER_PUBLIC_SETTINGS.publishableKey,fetchImpl});
+  return createLiveReadOnlyPreviewHandler({fetchImpl,allowPrivateFactoryPurchase:true,allowPrivateFactoryLease:true,allowPrivateFactoryCredit:true,
+   localFleetHandler:createFleetAcquisitionHandler({verifyUserToken,database,generalLocal:true}),
+   localLeaseHandler:createPrivateFactoryLeaseHandler({verifyUserToken,database,enabled:true,generalLocal:true}),
+   localCreditHandler:createLocalFactoryCreditHandler({verifyUserToken,database,enabled:true,generalLocal:true}),
+   localWorld1Handler:createCanonicalGameApi({enabled:true,origin:ORIGIN,verifyUserToken,database})});
+ }
  // Read-only Edge proxy is the default, including ordinary npm run preview.
  // Database mode is opt-in and never selected merely because credentials exist.
  if(env.AIRLINERRA_LOCAL_USE_DATABASE!=='1'){
@@ -330,3 +360,4 @@ export async function makeRealLocalPlayerHandler({
   documentPaths:{terms:'/terms.html',privacy:'/privacy.html'}
  });
 }
+

@@ -2831,7 +2831,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
  }
  function privateFactoryPurchaseAvailable(){
   return ['localhost','127.0.0.1'].includes(globalThis.location?.hostname)&&
-   data.airline?.id==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'&&
+   (typeof marketSnapshot?.generalAcquisitionAvailable==='boolean'?marketSnapshot.generalAcquisitionAvailable===true&&marketSnapshot.airlineId===data.airline?.id:data.airline?.id==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')&&
    typeof data.fleetClient?.acquireAutomatic==='function';
  }
  let leaseAvailabilityAirline=null,leaseAvailabilityPending=false;
@@ -2913,7 +2913,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
   }
   const note=doc.createElement('p');note.className='hint';
   const leaseHint=section.querySelector('p.hint');
-  if(leaseHint)leaseHint.textContent=privateFactoryLeaseAvailable()?'Private one-aircraft test. Confirm to place an actual game order.':'Planning only. No reservation, order or payment is created.';
+  if(leaseHint)leaseHint.textContent=privateFactoryLeaseAvailable()?(marketSnapshot?.generalAcquisitionAvailable===true?'Confirm to place a lease order.':'Private one-aircraft test. Confirm to place an actual game order.'):'Planning only. No reservation, order or payment is created.';
   note.textContent=(budget.affordableFirstMonth?'Current cash covers the shown upfront amount and first rent.':'Current cash does not cover the shown upfront amount plus first rent.')+
    ' Monthly rent starts at verified delivery under the proposed contract. The upfront payment is non-refundable on normal expiry.'+(privateFactoryLeaseAvailable()?' Confirming creates a real game order.':' Preview only; no order or payment is made.');
   details.append(note);
@@ -3053,8 +3053,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
      ['Order status',enabled?'Available': 'Preview only']
     ]);
     add(quote,'p',payment==='credit'?
-     (privateFactoryCreditAvailable()?'Private acquisition test. Delivery and repayments remain on hold until verified release.':'Preview only. First installment is due one month after verified delivery. No credit order, reservation or payment is created.'):
-     payment==='lease'?(privateFactoryLeaseAvailable()?'Private lease test available. Review the lease budget before confirming.':'Lease terms are indicative. Review the existing lease budget below.'):
+     (privateFactoryCreditAvailable()?(marketSnapshot?.generalAcquisitionAvailable===true?'Delivery and repayments require verified delivery.':'Private acquisition test. Delivery and repayments remain on hold until verified release.'):'Preview only. First installment is due one month after verified delivery. No credit order, reservation or payment is created.'):
+     payment==='lease'?(privateFactoryLeaseAvailable()?(marketSnapshot?.generalAcquisitionAvailable===true?'Review the lease budget before confirming.':'Private lease test available. Review the lease budget before confirming.'):'Lease terms are indicative. Review the existing lease budget below.'):
      isReleasedFactoryOffer(offer)?'Approved cash purchase offer.':'Catalog preview only; this configuration cannot be ordered yet.',
      'aircraft-offer-notice');
    }
@@ -3082,7 +3082,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    else if(!offers.length)info.textContent='No current-production aircraft offers found.';
    else info.textContent=String(new Set(offers.map(o=>o.configurationId)).size)+
     ' configurations · '+approved.length+' approved cash offers · '+
-    (marketIsOpen()?'Market open for approved cash orders.':
+    (marketSnapshot.generalAcquisitionAvailable===true?'Market open for approved aircraft orders.':marketIsOpen()?'Market open for approved cash orders.':
      (privateFactoryPurchaseAvailable()?'Private cash purchase testing enabled. Used aircraft remain restricted. Private leasing requires separate authorization.':'Aircraft marketplace closed; all selections are preview only.'));
   }
  }
@@ -3095,13 +3095,16 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
   usedMarketChoice.model=fillMarketSelect('used-model',models.map(x=>x.model),usedMarketChoice.model,'All models');
   const configs=models.filter(x=>!usedMarketChoice.model||x.model===usedMarketChoice.model);
   usedMarketChoice.configuration=fillMarketSelect('used-configuration',configs.map(x=>x.configuration),usedMarketChoice.configuration,'All configurations');
-  if($('used-market-payment'))$('used-market-payment').value=usedMarketChoice.payment;
+  if($('used-market-payment')){$('used-market-payment').value=usedMarketChoice.payment;const option=$('used-market-payment').querySelector('option[value="lease"]');if(option)option.textContent=usedMarketSnapshot?.leaseEnabled===true?'Leasing (auction)':'Leasing (not yet active)';}
+ }
+ function usedPaymentMatches(offer){
+  return !!offer&&(usedMarketChoice.payment==='cash'&&offer.offeringType==='purchase'||usedMarketChoice.payment==='lease'&&offer.offeringType==='lease'&&usedMarketSnapshot?.leaseEnabled===true);
  }
  function showUsedBidPanel(offer){
   const panel=$('used-market-bid-panel');
   if(!panel)return;
   const canBid=marketIsOpen()&&!!offer&&offer.bidEligible!==false&&!offer.myHighestBid&&
-   usedMarketChoice.payment==='cash'&&offer.offeringType==='purchase'&&
+   usedPaymentMatches(offer)&&
    typeof data.fleetClient?.bidUsed==='function'&&
    (offer.status==='available'||(offer.status==='bidding'&&
     Date.parse(offer.closeAfterUtc)>Date.now()));
@@ -3113,7 +3116,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
   if($('used-market-bid-title'))$('used-market-bid-title').textContent=
    'Bid: '+aircraftDisplayName(offer.manufacturer,offer.model);
   if($('used-market-bid-info'))$('used-market-bid-info').textContent=
-   (offer.offeringType==='lease'?'Monthly lease bid. Fixed refundable deposit: '+
+   (offer.offeringType==='lease'?'Monthly lease bid. Non-refundable initial payment: '+
      usd(offer.leaseDepositUsd)+' · Lease term '+offer.leaseMonths+' months.':
      'Purchase bid. Full bid amount is reserved immediately.')+
    ' Minimum bid: '+usd(next)+'. Each valid higher bid restarts 15 minutes.'+' '+acquisitionCrewPreview(offer,{used:true});
@@ -3223,13 +3226,13 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    const action=doc.createElement('button');action.className='secondary';
    action.type='button';action.dataset.usedMarketSelect=aircraft.listingId;
    const canBid=result?.marketOpen===true&&aircraft.bidEligible!==false&&typeof data.fleetClient?.bidUsed==='function'&&
-    usedMarketChoice.payment==='cash'&&aircraft.offeringType==='purchase'&&
+    usedPaymentMatches(aircraft)&&
     !aircraft.myHighestBid&&
     (aircraft.status==='available'||(Number.isFinite(deadline)&&deadline>Date.now()));
    action.disabled=!canBid;
    action.className='route-text-action';
    action.textContent=aircraft.myHighestBid?'Your bid leads':
-    canBid?'Place bid':!result?.marketOpen?'Market closed':aircraft.offeringType==='lease'||usedMarketChoice.payment!=='cash'?'Financing unavailable':aircraft.bidEligible===false?'Not ready':'Unavailable';
+    canBid?'Place bid':!result?.marketOpen?'Market closed':!usedPaymentMatches(aircraft)?'Financing unavailable':aircraft.bidEligible===false?'Not ready':'Unavailable';
    if(!result?.marketOpen)action.title='Listings are visible, but bids and awards are disabled.';
    else if(aircraft.bidEligible===false&&aircraft.offeringType==='purchase')action.title='This aircraft is not yet eligible for acquisition.';
    row.append(identity,price,timer,action);
@@ -3928,7 +3931,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    const amount=String($('used-market-bid-amount')?.value||'').trim();
    const registration=String($('used-market-bid-registration')?.value||'').trim().toUpperCase();
    if(!offer||offer.bidEligible===false||!marketIsOpen()||!data.fleetClient?.bidUsed||
-     usedMarketChoice.payment!=='cash'||offer.offeringType!=='purchase'){
+     !usedPaymentMatches(offer)){
     if(feedback)feedback.textContent='Bidding is not available for this listing.';
     return;
    }

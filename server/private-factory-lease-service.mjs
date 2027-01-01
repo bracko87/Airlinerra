@@ -1,10 +1,11 @@
+import {assertWorld1LocalDatabase} from './local-world1-acquisition-proof.mjs';
 /** Dedicated private lease endpoint. Cash purchase, catalog and fleet reads stay on their existing service. */
 const AIRLINE='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1';
 const ROUTE='/api/v1/player/fleet-acquisition';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validUuid=x=>typeof x==='string'&&UUID.test(x);
 const reply=(status,body)=>Response.json(body,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
-export function createPrivateFactoryLeaseHandler({verifyUserToken,database,enabled=false}={}){
+export function createPrivateFactoryLeaseHandler({verifyUserToken,database,enabled=false,generalLocal=false}={}){
  if(typeof verifyUserToken!=='function'||typeof database?.connect!=='function')throw Error('Protected lease dependencies required');
  return async request=>{
   if(request.method!=='POST'||request.headers.get('origin')!=='https://airlinerra.com'||request.headers.get('x-airlinerra-route')!==ROUTE)return reply(403,{error:'Forbidden'});
@@ -15,7 +16,7 @@ export function createPrivateFactoryLeaseHandler({verifyUserToken,database,enabl
   let body;
   try{const raw=await request.arrayBuffer();if(raw.byteLength>1024)return reply(413,{error:'Request too large'});body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));}catch{return reply(400,{error:'Invalid JSON'});}
   if(!body||typeof body!=='object'||Array.isArray(body)||!['lease-availability','acquire-lease'].includes(body.action))return reply(400,{error:'Invalid lease action'});
-  if(body.airlineId!==AIRLINE)return reply(403,{reason:'PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED'});
+  if(generalLocal?!validUuid(body.airlineId):body.airlineId!==AIRLINE)return reply(403,{reason:'PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED'});
   const order=body.action==='acquire-lease', keys=order?['action','airlineId','offerId','requestId']:['action','airlineId'];
   if(Object.keys(body).length!==keys.length||!Object.keys(body).every(k=>keys.includes(k))||(order&&(!validUuid(body.offerId)||!validUuid(body.requestId))))return reply(400,{error:'Invalid lease request'});
   let client;
@@ -23,12 +24,14 @@ export function createPrivateFactoryLeaseHandler({verifyUserToken,database,enabl
    const verified=await verifyUserToken(token),playerId=verified?.user?.id;
    if(verified?.error||!validUuid(playerId))return reply(401,{error:'Verified session required'});
    client=await database.connect();
-   await client.query('SELECT airlinerra_game.assert_private_factory_lease_owner_v1($1::uuid,$2::uuid)',[playerId,AIRLINE]);
+   if(generalLocal)await assertWorld1LocalDatabase(client);
+   const airlineId=generalLocal?body.airlineId:AIRLINE;
+   await client.query('SELECT airlinerra_game.assert_private_factory_lease_owner_v1($1::uuid,$2::uuid)',[playerId,airlineId]);
    if(!order){
-    const ready=await client.query("SELECT to_regprocedure('airlinerra_game.order_private_factory_lease_v1(uuid,uuid,uuid,uuid)') IS NOT NULL AND (SELECT count(*) FROM airlinerra_game.private_factory_lease_contracts_v1 WHERE airline_id=$1::uuid)<2 AS ready",[AIRLINE]);
-    return reply(200,{airlineId:AIRLINE,available:ready.rows?.[0]?.ready===true});
+    const ready=generalLocal?await client.query("SELECT coalesce((SELECT m.release_state='live' AND m.lease_enabled AND w.state='active' AND w.opens_at<=clock_timestamp() FROM airlinerra_game.aircraft_market_control_v1 m JOIN public.airlinerra_game_worlds w ON w.id=m.world_id WHERE m.world_id=1),false) AS ready"):await client.query("SELECT to_regprocedure('airlinerra_game.order_private_factory_lease_v1(uuid,uuid,uuid,uuid)') IS NOT NULL AND (SELECT count(*) FROM airlinerra_game.private_factory_lease_contracts_v1 WHERE airline_id=$1::uuid)<2 AS ready",[airlineId]);
+    return reply(200,{airlineId,available:ready.rows?.[0]?.ready===true});
    }
-   const result=await client.query('SELECT airlinerra_game.order_private_factory_lease_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',[playerId,AIRLINE,body.offerId,body.requestId]);
+   const result=await client.query('SELECT airlinerra_game.order_private_factory_lease_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',[playerId,airlineId,body.offerId,body.requestId]);
    const receipt=result.rows?.[0]?.result;
    if(result.rowCount!==1||receipt?.transactionType!=='lease'||!validUuid(receipt.aircraftInventoryId)||typeof receipt.registration!=='string')return reply(503,{error:'Lease not confirmed'});
    return reply(200,receipt);
@@ -43,3 +46,4 @@ export function createPrivateFactoryLeaseHandler({verifyUserToken,database,enabl
   }finally{try{client?.release()}catch{}}
  };
 }
+
