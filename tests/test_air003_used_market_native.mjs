@@ -226,5 +226,114 @@ test('AIR-003 market cash auction transactions',{skip:!uri},async t=>{
    await c.query("UPDATE airlinerra_game.airport_player_game_roster_v1 SET dispatch_eligible_by_airport_admission=false WHERE airport_key='MID'");
    assert.equal((await route()).status,'no_verified_transfer_route');assert.equal(await cash(B),before);
   });
+  await t.test('acquisition ferry executes two timed legs, charges once, records final arrival and inspection',async()=>{
+   await c.query(await sqlFile('test-air-006-ferry-interfaces.sql'));
+   await c.query(await sqlFile('review-air-006-acquisition-ferry-engine.sql'));
+   await c.query("UPDATE airlinerra_game.airport_player_game_roster_v1 SET dispatch_eligible_by_airport_admission=true WHERE airport_key='MID'");
+   // Use real wall-clock-relative fixture instants so no future event can execute.
+   await c.query("UPDATE airlinerra_game.fixture_clock SET t=date_trunc('hour',clock_timestamp())-interval '2 days'");
+   const o=(await c.query("SELECT * FROM airlinerra_game.aircraft_acquisition_orders_v1 WHERE transaction_type='purchase'")).rows[0];
+   const before=await cash(B);
+   const reserve=async()=> (await c.query('SELECT airlinerra_game.reserve_acquisition_ferry_v1($1) AS r',[o.order_id])).rows[0].r;
+   assert.equal((await reserve()).status,'ferry_not_released');
+   await c.query("UPDATE airlinerra_game.acquisition_ferry_release_v1 SET enabled=true");
+   assert.equal((await reserve()).status,'ferry_reserved');assert.equal((await reserve()).status,'already_reserved');assert.equal(await cash(B),before);
+   const legs=(await c.query('SELECT * FROM airlinerra_game.acquisition_ferry_legs_v1 ORDER BY leg_number')).rows;
+   const move=async(id)=>(await c.query('SELECT airlinerra_game.advance_acquisition_ferry_leg_v1($1) AS r',[id])).rows[0].r;
+   assert.equal((await move(legs[1].id)).status,'prior_leg_not_arrived');
+   const batch=async()=> (await c.query('SELECT airlinerra_game.advance_acquisition_ferry_batch_v1(10) AS r')).rows[0].r;
+   assert.equal((await batch()).results[0].status,'ferry_departed');assert.equal(await cash(B),before-9780);
+   assert.equal((await move(legs[0].id)).status,'ferry_in_flight');assert.equal(await cash(B),before-9780);
+   const pos=async()=> (await c.query('SELECT * FROM airlinerra_game.section9_aircraft_current_position_v1 WHERE aircraft_inventory_id=$1',[o.aircraft_inventory_id])).rows[0];
+   assert.equal((await pos()).location_status,'in_flight');
+   await c.query("UPDATE airlinerra_game.fixture_clock SET t=t+interval '330 minutes'");
+   // Already airborne, safe arrival still allowed when new departures are disabled.
+   await c.query("UPDATE airlinerra_game.acquisition_ferry_release_v1 SET enabled=false");
+   assert.equal((await batch()).results[0].status,'ferry_arrived');assert.equal((await move(legs[0].id)).status,'already_arrived');assert.equal(await cash(B),before-9780);
+   assert.equal((await pos()).airport_key,'MID');
+   assert.equal((await move(legs[1].id)).status,'ferry_not_released');
+   await c.query("UPDATE airlinerra_game.acquisition_ferry_release_v1 SET enabled=true");
+   assert.equal((await move(legs[1].id)).status,'turnaround_pending');
+   await c.query("UPDATE airlinerra_game.fixture_clock SET t=t+interval '45 minutes'");
+   assert.equal((await move(legs[1].id)).status,'ferry_departed');assert.equal(await cash(B),before-19560);
+   await c.query("UPDATE airlinerra_game.fixture_clock SET t=t+interval '330 minutes'");
+   assert.equal((await move(legs[1].id)).status,'ferry_arrived');
+   assert.equal((await pos()).airport_key,'HAM');
+   const final=(await c.query('SELECT order_status FROM airlinerra_game.aircraft_acquisition_orders_v1 WHERE order_id=$1',[o.order_id])).rows[0];
+   assert.equal(final.order_status,'delivered_pending_inspection');
+   assert.equal((await c.query('SELECT fleet_status FROM airlinerra_game.airline_aircraft_inventory WHERE id=$1',[o.aircraft_inventory_id])).rows[0].fleet_status,'stored');
+   assert.equal((await c.query('SELECT count(*)::int AS n FROM airlinerra_game.aircraft_delivery_inspections_v1 WHERE order_id=$1',[o.order_id])).rows[0].n,1);
+   const state=(await c.query('SELECT tracked_flight_hours,tracked_flight_cycles FROM airlinerra_game.aircraft_maintenance_state_v1 WHERE aircraft_inventory_id=$1',[o.aircraft_inventory_id])).rows[0];
+   assert.equal(Number(state.tracked_flight_hours),11);assert.equal(Number(state.tracked_flight_cycles),2);
+   assert.equal((await move(legs[1].id)).status,'already_arrived');assert.equal(await cash(B),before-19560);
+   const total=(await c.query("SELECT sum(amount_usd) AS total FROM airlinerra_game.airline_ledger WHERE airline_id=$1",[B])).rows[0].total;
+   assert.equal(Number(total),await cash(B));
+   await c.query(await sqlFile('review-air-006-delivery-anchor.sql'));
+   assert.equal((await c.query('SELECT airlinerra_game.acquisition_ferry_delivery_verified_v1($1) AS ok',[o.order_id])).rows[0].ok,true);
+   assert.equal((await c.query('SELECT airlinerra_game.acquisition_ferry_delivery_verified_v1($1) AS ok',[randomUUID()])).rows[0].ok,false);
+  });
+  await t.test('factory handover creates future transfer only when enabled',async()=>{
+   await c.query(await sqlFile('review-air-006-factory-transfer-intents.sql'));
+   await c.query("INSERT INTO airlinerra_game.airport_player_game_roster_v1 VALUES(1,'TLS','TLS',true,3500,20)");
+   const offer=(await c.query("SELECT offer_id FROM airlinerra_game.aircraft_acquisition_offers_v1 WHERE pricing_basis='AIRLINERRA_NEW_FACTORY_GAME_ESTIMATE_V2' AND transaction_type='purchase' LIMIT 1")).rows[0].offer_id;
+   const make=async(reg)=>{
+    const plane=randomUUID(),order=randomUUID();
+    await c.query("INSERT INTO airlinerra_game.airline_aircraft_inventory VALUES($1,$2,1,$3,'owned','stored')",[plane,A,reg]);
+    await c.query("INSERT INTO airlinerra_game.aircraft_acquisition_orders_v1 VALUES($1,1,$2,$3,$4,$5,$6,$7,1,'purchase',10000,0,NULL,'BEG',now()+interval '10 days','awaiting_delivery')",[order,A,P,randomUUID(),offer,plane,reg]);
+    await c.query("INSERT INTO airlinerra_game.factory_delivery_reservations_v1(order_id,world_id,configuration_id,manufacturer_name,source_kind,delivery_due_at) VALUES($1,1,1,'ATR','stock',now()+interval '10 days')",[order]);
+    return order;
+   };
+   await c.query("UPDATE airlinerra_game.acquisition_ferry_release_v1 SET enabled=false");
+   const old=await make('YU-XXA');
+   assert.equal((await c.query('SELECT count(*)::int AS n FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1 WHERE order_id=$1',[old])).rows[0].n,0);
+   await c.query("UPDATE airlinerra_game.acquisition_ferry_release_v1 SET enabled=true");
+   const fresh=await make('YU-XXB');
+   const i=(await c.query('SELECT * FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1 WHERE order_id=$1',[fresh])).rows[0];
+   assert.equal(i.origin_airport_key,'TLS');assert.equal(i.destination_airport_key,'BEG');
+   await c.query("UPDATE airlinerra_game.aircraft_acquisition_delivery_intents_v1 SET status='quoted' WHERE order_id=$1",[fresh]);
+   assert.equal((await c.query('SELECT airlinerra_game.reserve_acquisition_ferry_v1($1) AS r',[fresh])).rows[0].r.status,'aircraft_not_ready_for_transfer');
+   // Same-airport handover in this disposable fixture.
+   await c.query("UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET delivery_home_airport_key='TLS' WHERE order_id=$1",[fresh]);
+   await c.query("UPDATE airlinerra_game.aircraft_acquisition_delivery_intents_v1 SET destination_airport_key='TLS',available_for_transfer_at=(SELECT t-interval '1 second' FROM airlinerra_game.fixture_clock) WHERE order_id=$1",[fresh]);
+   const before=await cash(A);
+   assert.equal((await c.query('SELECT airlinerra_game.reserve_acquisition_ferry_v1($1) AS r',[fresh])).rows[0].r.status,'already_at_destination');
+   assert.equal(await cash(A),before);
+   assert.equal((await c.query("SELECT count(*)::int AS n FROM airlinerra_game.acquisition_ferry_legs_v1 WHERE order_id=$1",[fresh])).rows[0].n,0);
+
+  });
+  await t.test('used lease expiry waits for clearance and full settlement, returns without refund',async()=>{
+   await c.query(`
+    CREATE TABLE airlinerra_game.airline_flight_schedule_drafts_v1(id uuid PRIMARY KEY,airline_id uuid,aircraft_inventory_id uuid,world_id smallint,status text,operationally_verified boolean);
+    CREATE TABLE airlinerra_game.section9_game_maintenance_jobs_v1(job_id uuid,aircraft_inventory_id uuid,status text);
+    CREATE TABLE airlinerra_game.section9_maintenance_relocation_trips_v1(aircraft_inventory_id uuid,status text);
+    CREATE TABLE airlinerra_game.aircraft_storage_relocation_requests_v1(aircraft_inventory_id uuid,status text);
+    CREATE TABLE airlinerra_game.aircraft_storage_sessions_v1(aircraft_inventory_id uuid,storage_ended_utc timestamptz);
+    CREATE TABLE airlinerra_game.cabin_refit_bookings_v1(aircraft_inventory_id uuid,job_id uuid,applied_at timestamptz);
+    CREATE TABLE airlinerra_game.route_closure_requests_v1(schedule_id uuid,airline_id uuid);
+   `);
+   await c.query(await sqlFile('review-air-006-used-lease-expiry.sql'));
+   const o=(await c.query('SELECT o.* FROM airlinerra_game.aircraft_acquisition_orders_v1 o JOIN airlinerra_game.used_aircraft_lease_first_rent_v1 p USING(order_id)')).rows[0];
+   const complete=async()=> (await c.query('SELECT airlinerra_game.review_complete_used_lease_v1($1,$2) AS r',[B,o.order_id])).rows[0].r;
+   assert.equal((await complete()).status,'expiry_unverified');
+   await c.query("UPDATE airlinerra_game.fixture_clock SET t='2030-02-01 12:00Z'");
+   assert.equal((await complete()).status,'ground_position_unverified');
+   // Controlled commercial-arrival evidence fixture (not a live movement).
+   const schedule=randomUUID();
+   await c.query("INSERT INTO airlinerra_game.section9_operated_flight_movements_v1(world_id,engine_event_id,event_hmac_sha256,airline_id,aircraft_inventory_id,schedule_id,schedule_version,weekly_entry,flight_local_date,flight_occurrence_id,phase,origin_airport_key,destination_airport_key,scheduled_departure_utc,scheduled_arrival_utc,actual_event_utc) VALUES(1,'fixture-lease-arrival',repeat('a',64),$1,$2,$3,1,1,'2027-01-31',$4,'arrived','MID','HAM','2027-01-31 08:00Z','2027-01-31 10:00Z','2027-01-31 10:00Z')",[B,o.aircraft_inventory_id,schedule,schedule+':2027-01-31:1']);
+   await c.query("INSERT INTO airlinerra_game.section9_aircraft_current_position_v1(aircraft_inventory_id,world_id,airline_id,location_status,airport_key,last_event_utc,last_arrival_utc,last_engine_event_id) VALUES($1,1,$2,'grounded','HAM','2027-01-31 10:00Z','2027-01-31 10:00Z','fixture-lease-arrival')",[o.aircraft_inventory_id,B]);
+   const sched=randomUUID();
+   await c.query("INSERT INTO airlinerra_game.airline_flight_schedule_drafts_v1 VALUES($1,$2,$3,1,'active',true)",[sched,B,o.aircraft_inventory_id]);
+   assert.equal((await complete()).status,'schedule_clearance_required');
+   await c.query("UPDATE airlinerra_game.airline_flight_schedule_drafts_v1 SET status='cancelled' WHERE id=$1",[sched]);
+   assert.equal((await complete()).status,'monthly_receipts_unreconciled');
+   await c.query("UPDATE airlinerra_game.airlines SET cash_usd=cash_usd+10000000 WHERE id=$1",[B]);
+   await c.query("INSERT INTO airlinerra_game.airline_ledger(airline_id,entry_kind,amount_usd) VALUES($1,'ADJUSTMENT',10000000)",[B]);
+   for(let m=4;m<=36;m++)assert.equal((await c.query('SELECT airlinerra_game.post_aircraft_lease_month_v1($1,$2,$3) AS r',[B,o.order_id,m])).rows[0].r.status,'paid');
+   const before=await cash(B);
+   const result=(await c.query('SELECT airlinerra_game.review_run_used_lease_closeout_v1(10) AS r')).rows[0].r;
+   assert.equal(result.results[0].status,'lease_completed');assert.equal(result.results[0].upfrontRefundUsd,0);
+   assert.equal((await complete()).status,'already_completed');assert.equal(await cash(B),before);
+   assert.equal((await c.query('SELECT fleet_status FROM airlinerra_game.airline_aircraft_inventory WHERE id=$1',[o.aircraft_inventory_id])).rows[0].fleet_status,'returned_to_lessor');
+  });
  }finally{c.release();await pool.end();}
 });
