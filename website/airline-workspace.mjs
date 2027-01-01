@@ -996,7 +996,7 @@ const pages=Object.freeze({
     '<div><strong>Optional gallery</strong><span>Aircraft photos managed by the airline owner</span></div></div>'+
     '<p class="hint">The public page will use actual game data. Manager hometown, email and other personal account information remain private.</p>',
     'FUTURE FEATURE'),
-  'fleet':()=>card('Fleet inventory',"<div class=\"workspace-kpis fleet-summary-kpis\">\n<div><span>Owned aircraft</span><strong id=\"fleet-owned-count\">—</strong></div>\n<div><span>Leased aircraft</span><strong id=\"fleet-leased-count\">—</strong></div>\n<div><span>Fleet status</span><strong id=\"fleet-real-status\">Not loaded</strong></div></div>\n<div id=\"crew-fleet-alert\" class=\"hint\" role=\"status\" aria-live=\"polite\"></div><div class=\"workspace-actions\"><button type=\"button\" class=\"secondary\" data-workspace-go=\"staff\">Crew recruitment settings</button></div>\n<div class=\"fleet-table-scroll\">\n<div class=\"fleet-inventory-table\" role=\"table\" aria-label=\"Owned and leased aircraft\">\n<div class=\"fleet-inventory-row fleet-inventory-head\" role=\"row\"><span role=\"columnheader\">Aircraft / registration</span><span role=\"columnheader\">Passenger seats</span><span role=\"columnheader\">Configuration</span><span role=\"columnheader\">Cargo</span><span role=\"columnheader\">Current location</span><span role=\"columnheader\">Status</span><span role=\"columnheader\">View</span></div>\n<div id=\"fleet-owned-aircraft\" class=\"fleet-inventory-body\" role=\"rowgroup\" aria-live=\"polite\">Loading verified fleet...</div>\n</div></div><p id=\"fleet-delivery-feedback\" class=\"hint\" role=\"status\" aria-live=\"polite\"></p>\n<div class=\"fleet-toolbar\"><button type=\"button\" class=\"secondary\" data-workspace-go=\"aircraft-market\">View market offers</button><button type=\"button\" class=\"secondary\" data-workspace-go=\"maintenance\">Maintenance planning</button></div>",'AIRCRAFT FLEET'),
+  'fleet':()=>card('Fleet inventory',"<div class=\"workspace-kpis fleet-summary-kpis\">\n<div><span>Owned aircraft</span><strong id=\"fleet-owned-count\">—</strong></div>\n<div><span>Leased aircraft</span><strong id=\"fleet-leased-count\">—</strong></div>\n<div><span>Fleet status</span><strong id=\"fleet-real-status\">Not loaded</strong></div></div>\n<div id=\"crew-fleet-alert\" class=\"hint\" role=\"status\" aria-live=\"polite\"></div><div class=\"workspace-actions\"><button type=\"button\" class=\"secondary\" data-workspace-go=\"staff\">Crew recruitment settings</button></div>\n<div class=\"fleet-table-scroll\">\n<div class=\"fleet-inventory-table\" role=\"table\" aria-label=\"Owned and leased aircraft\">\n<div class=\"fleet-inventory-row fleet-inventory-head\" role=\"row\"><span role=\"columnheader\">Aircraft / registration</span><span role=\"columnheader\" title=\"Economy – Business – First Class\">Passenger seats</span><span role=\"columnheader\">Cargo</span><span role=\"columnheader\">Current location</span><span role=\"columnheader\">Status</span><span role=\"columnheader\">Ownership</span><span role=\"columnheader\">View</span></div>\n<div id=\"fleet-owned-aircraft\" class=\"fleet-inventory-body\" role=\"rowgroup\" aria-live=\"polite\">Loading verified fleet...</div>\n</div></div><p id=\"fleet-delivery-feedback\" class=\"hint\" role=\"status\" aria-live=\"polite\"></p>\n<div class=\"fleet-toolbar\"><button type=\"button\" class=\"secondary\" data-workspace-go=\"aircraft-market\">View market offers</button><button type=\"button\" class=\"secondary\" data-workspace-go=\"maintenance\">Maintenance planning</button></div>",'AIRCRAFT FLEET'),
  'fleet-aircraft':()=>card('Aircraft details',`<div class="fleet-profile-heading"><div class="fleet-detail-back"><button type="button" class="route-text-action" data-workspace-go="fleet">← Back to my fleet</button></div><div class="fleet-profile-title"><h3 id="fleet-detail-name">Select an aircraft</h3><p id="fleet-detail-subtitle" class="hint"></p></div></div>
 <div class="fleet-aircraft-profile-top">
   <div class="fleet-aircraft-identity-panel">
@@ -3237,9 +3237,10 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
     const row=doc.createElement('div');row.className='fleet-inventory-row';row.setAttribute('role','row');
     const identity=doc.createElement('div');identity.className='fleet-identity';identity.setAttribute('role','cell');
     const title=doc.createElement('strong');
-    title.textContent=(aircraftDisplayName(aircraft.manufacturer,aircraft.model)||'Aircraft')+
+    title.textContent=(aircraftDisplayName(aircraft.manufacturer,aircraft.model)||'Aircraft').replace(/\s*\(formerly[^)]*\)/gi,'')+
      ' · '+String(aircraft.registration||'Registration not available')+
      (aircraft.nickname?' ('+aircraft.nickname+')':'');
+    title.title=title.textContent;
     identity.append(title);
     const cell=(value,css='')=>{
      const el=doc.createElement('span');el.setAttribute('role','cell');
@@ -3247,15 +3248,16 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
      el.textContent=value;return el;
     };
     const seat=cell(fleetSeatLabel(aircraft));
-    const configuration=cell(fleetConfigurationLabel(aircraft));
+    seat.dataset.fleetSeatId=String(aircraft.id||'');
     const cargo=cell(fleetCargoLabel(aircraft));
     const location=cell(fleetLocationLabel(aircraft));
-    const state=cell(fleetStateLabel(aircraft),'fleet-status-text');
+    const state=cell(prettyFleetText(aircraft.fleetStatus||'Unknown'),'fleet-status-text');
+    const ownership=cell(prettyFleetText(aircraft.ownershipType||'Unknown'));
     const action=doc.createElement('div');action.className='fleet-row-action';action.setAttribute('role','cell');
     const open=doc.createElement('button');open.type='button';open.className='secondary fleet-view-button';
     open.dataset.fleetAircraftOpen=String(aircraft.id||'');open.textContent=isReturnedAircraft(aircraft)?'History':'View';
     action.append(open);
-    row.append(identity,seat,configuration,cargo,location,state,action);
+    row.append(identity,seat,cargo,location,state,ownership,action);
     fleetList.append(row);
    }
   }
@@ -3292,7 +3294,17 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo}={}){
    if(version!==marketFetchVersion||data.airline?.id!==airlineId)return;
    if(!result||!Array.isArray(result.fleet)||!Array.isArray(result.offers)||
      result.airlineId!==airlineId)throw Error('Invalid fleet list');
-   renderRealFleetMarket(result);void loadCrewSettings();void crewHiringPanel.refresh();void staffingOverview.refresh();
+   renderRealFleetMarket(result);
+   if(typeof client.cabinOverview==='function')void Promise.resolve().then(()=>client.cabinOverview(airlineId)).then(cabins=>{
+    if(version!==marketFetchVersion||data.airline?.id!==airlineId||cabins?.airlineId!==airlineId||!Array.isArray(cabins.aircraft))return;
+    const byId=new Map(cabins.aircraft.map(a=>[a.aircraftInventoryId,a]));
+    for(const cell of $('fleet-owned-aircraft')?.querySelectorAll('[data-fleet-seat-id]')||[]){
+     const a=byId.get(cell.dataset.fleetSeatId);
+     const counts=[a?.installedEconomy,a?.installedBusiness,a?.installedFirst];
+     if(counts.every(n=>n!=null&&n!==''&&Number.isSafeInteger(Number(n))&&Number(n)>=0))cell.textContent=counts.map(Number).join('-');
+    }
+   }).catch(()=>{});
+   void loadCrewSettings();void crewHiringPanel.refresh();void staffingOverview.refresh();
    doc.dispatchEvent(new CustomEvent('airlinerra:fleet-fuel-updated',{detail:{airlineId}}));
   }catch(error){
    if(version!==marketFetchVersion)return;
