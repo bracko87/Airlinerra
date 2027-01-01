@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS airlinerra_game.aircraft_acquisition_delivery_intents
 ALTER TABLE airlinerra_game.aircraft_acquisition_delivery_intents_v1 ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON airlinerra_game.aircraft_acquisition_delivery_intents_v1 FROM PUBLIC, anon, authenticated;
 
+ALTER TABLE airlinerra_game.used_aircraft_auction_bids_v1
+ ADD COLUMN IF NOT EXISTS hold_ledger_id bigint UNIQUE REFERENCES airlinerra_game.airline_ledger(id);
 -- Used lease awards preserve the initial-payment/first-rent split.
 -- First rent is already held in cash escrow; a future verified-delivery
 -- billing adapter must consume this credit exactly once, never debit again.
@@ -88,7 +90,7 @@ CREATE OR REPLACE FUNCTION airlinerra_game.place_used_aircraft_bid_v1(p_player_i
 AS $function$
 DECLARE lot record; bid record; prior record; actor record;
  normalized text; required_hold numeric(14,2); required_min_bid numeric(14,2);
- new_deadline timestamptz; market_allowed boolean;
+ new_deadline timestamptz; market_allowed boolean; hold_ledger bigint;
 BEGIN
  IF p_player_id IS NULL OR p_airline_id IS NULL OR p_listing_id IS NULL
   OR p_request_id IS NULL OR p_bid_usd IS NULL
@@ -210,7 +212,7 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0001',
   MESSAGE='INSUFFICIENT_AIRLINE_CASH'; END IF;
  INSERT INTO airlinerra_game.airline_ledger(airline_id,entry_kind,amount_usd)
- VALUES(p_airline_id,'AIRCRAFT_AUCTION_HOLD',-required_hold);
+ VALUES(p_airline_id,'AIRCRAFT_AUCTION_HOLD',-required_hold) RETURNING id INTO hold_ledger;
  -- Refund the former leader exactly once, in the SAME transaction.
  IF lot.status='bidding' THEN
   UPDATE airlinerra_game.airlines SET cash_usd=cash_usd+prior.held_usd
@@ -223,9 +225,9 @@ BEGIN
    MESSAGE='AUCTION_ESCROW_INCONSISTENT'; END IF;
  END IF;
  INSERT INTO airlinerra_game.used_aircraft_auction_bids_v1
- (listing_id,airline_id,player_id,request_id,registration,bid_usd,held_usd)
+ (listing_id,airline_id,player_id,request_id,registration,bid_usd,held_usd,hold_ledger_id)
  VALUES(p_listing_id,p_airline_id,p_player_id,p_request_id,
- normalized,p_bid_usd,required_hold) RETURNING * INTO bid;
+ normalized,p_bid_usd,required_hold,hold_ledger) RETURNING * INTO bid;
  new_deadline:=clock_timestamp()+interval '15 minutes';
  UPDATE airlinerra_game.used_aircraft_auction_lots_v1
  SET status='bidding',highest_bid_usd=p_bid_usd,
