@@ -1,0 +1,56 @@
+# AIR009 — actual-schema ferry verification (local only)
+
+AIR008's isolated PostgreSQL 17 restore was reused. The previously read-only
+reference subset was expanded with actual A350-900 (25) catalogue, cabin,
+factory, fuel and matched noise-certificate records, ATR 72-600 (28) fuel data,
+the three airport game restriction records, actual tariff data, and a
+reference row establishing the existing uniform game fuel-price assumption
+($0.95/kg). No hosted player state, signing key, approval or cash was copied.
+
+The guarded rollback-only `server/sql/test-air-009-actual-ferry-transactions.sql`
+runs on the installed, empty dedicated `airlinerra_world1_local` schema with
+those reference rows. It first verifies the actual native clock producer and
+receipt flow, then uses a disposable key and a backwards-only historical
+clock fixture inside the rolled-back transaction, so the test need not wait
+several real hours. Flight restrictions, movement decision, signed movement
+guard, fuel/model/custody and receipt functions, position writes, acquisition
+functions, maintenance usage and ledger are all actual schema functions.
+No game time is altered outside the transaction.
+
+Results:
+- A350-900 TLS–BEG direct route: $12,797.11 direct fuel/airport costs; reservation
+  posts nothing, release-off blocks departure, departure pays exactly once,
+  premature arrival blocked, actual fuel load/departure/arrival receipts,
+  signed departure and arrival, tracked hours and cycle, grounded at BEG,
+  delivery pending inspection, exact ledger reconciliation; repeat arrival
+  does not post again.
+- ATR 72-600 TLS–FRA–BEG two-leg route: $13,345.08 quoted. In the actual
+  database configuration 28 lacks a matching official noise certificate.
+  TLS and FRA have noise restrictions, so departure is correctly refused
+  with no additional debit or fabricated location. This is a real existing
+  game policy, not the former pilot airline cap. Do not waive it silently.
+- Direct operating charges cover trip fuel and airport fees; crew cost is
+  excluded by the current quote and remains deferred. No real-world dispatch
+  or legal approval is represented.
+
+Four failing non-deploying GitHub workflows had the same two outdated
+assertions. The used-aircraft read-only test now actually attempts a bid
+through its protected gateway and asserts that it returns a forbidden error
+and makes no upstream write. Owner-dev's supported method is retained.
+The staffing test still prohibits browser-local staffing/route/salary writes,
+but permits precisely the owner-and-airline-scoped fleet group preference.
+Both tests and fleet organization tests initially passed 24 cases. Combined
+API, acquisition, market, fleet and navigation regressions: 77 passing locally.
+
+The owner-scoped local fleet list now includes transfer origin/destination, estimated
+and actually paid direct cost. The existing inventory and profile display the
+assigned handover explicitly as an intent, not a verified physical position.
+The read itself was executed against the actual A350/ATR fixture: paid
+$12,797.11 for the arrived A350 and $0 for the blocked ATR. Hosted queries
+are unchanged.
+
+The schema-only dump cannot populate the complete signed-in game instance.
+A full browser test against the user's Windows localhost and complete local
+reference/player database, the remaining aircraft certificate data, crew-cost
+settlement, and full multi-leg execution with a certified eligible airframe
+are not claimed complete. Hosted database and Netlify unchanged.

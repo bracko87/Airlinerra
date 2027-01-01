@@ -55,3 +55,32 @@ test('local lifecycle timer takes database proof before invoking the clock-drive
   assert.equal(calls.length,local?2:1);
  }
 });
+
+test('local fleet list attaches owner-scoped ferry estimate and actual paid cost without changing hosted list',async()=>{
+ const {createFleetAcquisitionHandler,FLEET_SQL,LOCAL_ACQUISITION_TRANSFER_SQL}=await import('../server/fleet-acquisition-service.mjs');
+ const id='00000000-0000-4000-8000-000000000006';
+ for(const [generalLocal,owned,installed] of [[true,true,true],[true,true,false],[true,false,true],[false,true,true]]){
+  const calls=[];
+  const database={connect:async()=>({query:async(sql,args)=>{
+   calls.push(sql);
+   if(sql===WORLD1_LOCAL_PROOF_SQL)return {rows:[{local:true}]};
+   if(sql===FLEET_SQL.owner){assert.deepEqual(args,[a,p]);return {rowCount:owned?1:0,rows:owned?[{cashUsd:'10000'}]:[]};}
+   if(sql===FLEET_SQL.offers)return {rows:[]};
+   if(sql===FLEET_SQL.fleet)return {rows:[{id,registration:'YU-AAA',deliveryStatus:'awaiting_delivery'}]};
+   if(sql.includes('to_regclass'))return {rows:[{ready:installed}]};
+   if(sql===LOCAL_ACQUISITION_TRANSFER_SQL){assert.deepEqual(args,[a]);return {rows:[{id,status:'quoted',originAirportCode:'TLS',destinationAirportCode:'BEG',estimatedDirectCostUsd:'12797.11',paidDirectCostUsd:'0'}]};}
+   if(sql===FLEET_SQL.marketState)return {rows:[{marketOpen:true}]};
+   throw Error('Unexpected SQL '+sql);
+  },release(){}})};
+  const h=createFleetAcquisitionHandler({verifyUserToken,database,generalLocal});
+  const r=await h(req(fleet,{action:'list',airlineId:a},true));
+  assert.equal(r.status,owned?200:403);
+  assert.equal(calls.includes(LOCAL_ACQUISITION_TRANSFER_SQL),generalLocal&&owned&&installed);
+  if(owned){
+   const item=(await r.json()).fleet[0];
+   assert.equal(item.registration,'YU-AAA');
+   assert.equal(item.acquisitionTransfer?.estimatedDirectCostUsd,generalLocal&&installed?'12797.11':undefined);
+   assert.equal(item.locationStatus,undefined,'handover intent is not physical location');
+  }
+ }
+});

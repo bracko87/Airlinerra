@@ -13,7 +13,7 @@ import {createAircraftConfigurationDialog} from './aircraft-configuration-dialog
 import {createReadonlyCabinViewer} from './aircraft-cabin-preview.mjs';
 import {renderUsedAircraftProfile,acquisitionCrewPreview} from './used-aircraft-profile.mjs';
 import {estimateFivePhaseFuel} from './flight-fuel-phase-engine.mjs';
-import {isReturnedAircraft,fleetInventorySummary,fleetInventoryPage,fleetLocationFilterKey,cleanFleetGroups,factoryConfigurationLabel,usedAircraftMetricTone} from './fleet-inventory-status.mjs';
+import {isReturnedAircraft,fleetInventorySummary,fleetInventoryPage,fleetLocationFilterKey,cleanFleetGroups,factoryConfigurationLabel,usedAircraftMetricTone,acquisitionHandoverLabel,acquisitionTransferSummary} from './fleet-inventory-status.mjs';
 import {factoryCreditQuote,FACTORY_CREDIT_TERMS} from './factory-credit-calculator.mjs';
 /** Airlinerra airline-management workspace.
  * Real server read models stay separate from local-only planning. All page
@@ -1005,7 +1005,7 @@ const pages=Object.freeze({
 <div class="fleet-detail-row"><span>Ownership</span><strong id="fleet-detail-ownership">—</strong></div>
 <div class="fleet-detail-row"><span>Configuration</span><div class="fleet-configuration-value"><strong id="fleet-detail-configuration">—</strong><button id="fleet-configuration-change" type="button" class="secondary fleet-configuration-change-button" disabled>Change configuration</button><button id="fleet-view-cabin" type="button" class="secondary fleet-configuration-change-button" disabled>View cabin</button></div></div>
 <div class="fleet-detail-row"><span>Cabin / seat condition</span><strong id="fleet-detail-cabin-condition">—</strong></div>
-<div class="fleet-detail-row"><span>Current verified location</span><strong id="fleet-detail-location">—</strong></div>
+<div class="fleet-detail-row"><span>Current location / delivery</span><div><strong id="fleet-detail-location">—</strong><p id="fleet-detail-acquisition-transfer" class="hint" hidden></p></div></div>
 </div></section>
     <div class="fleet-nickname-editor">
       <label class="workspace-label" for="fleet-detail-nickname">Aircraft nickname (optional)</label>
@@ -1583,7 +1583,7 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
   if(a.locationStatus==='in_flight')return 'In flight';
   if(a.locationStatus==='grounded'&&a.locationAirportKey)
    return (a.locationAirportCode||a.locationAirportName||a.locationAirportKey)+' · At airport';
-  if(a.deliveryStatus==='awaiting_delivery')return 'Awaiting delivery · location unverified';
+  if(a.deliveryStatus==='awaiting_delivery')return acquisitionHandoverLabel(a)||'Awaiting delivery · location unverified';
   return 'Location not verified';
  };
  const fleetStateLabel=a=>prettyFleetText(a.fleetStatus||'Unknown')+' · '+
@@ -2755,6 +2755,8 @@ export function createAirlineWorkspace({doc,identity,storage,session,goTo,readLo
    'fleet-detail-operating-cost':'Loading verified operating costs…'
   };
   for(const [id,value] of Object.entries(ids))if($(id))$(id).textContent=value;
+  const transfer=$('fleet-detail-acquisition-transfer');
+  if(transfer){transfer.textContent=acquisitionTransferSummary(aircraft);transfer.hidden=!transfer.textContent;}
   const input=$('fleet-detail-nickname'),save=$('fleet-detail-save');
   if(input){input.value=aircraft?.nickname||'';input.disabled=!aircraft||returned;}
   if(save)save.disabled=!aircraft||returned||typeof data.fleetClient?.updateNickname!=='function';

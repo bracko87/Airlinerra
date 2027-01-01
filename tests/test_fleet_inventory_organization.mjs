@@ -26,3 +26,14 @@ test('condition and maintenance estimate colors are informational and unknown st
  assert.deepEqual([94,80,40,null,101].map(v=>usedAircraftMetricTone(v,'condition')),['good','warning','critical','neutral','neutral']);
  assert.deepEqual([1278,500,200,null].map(v=>usedAircraftMetricTone(v,'maintenance')),['good','warning','critical','neutral']);
 });
+
+test('assigned delivery origin and cost are displayed without inventing a verified position',async()=>{
+ const {acquisitionHandoverLabel,acquisitionTransferSummary,fleetLocationFilterKey}=await import('../website/fleet-inventory-status.mjs');
+ const aircraft={deliveryStatus:'awaiting_delivery',acquisitionTransfer:{originAirportCode:'TLS',destinationAirportCode:'BEG',estimatedDirectCostUsd:'12797.11',paidDirectCostUsd:'0'}};
+ assert.equal(acquisitionHandoverLabel(aircraft),'Handover TLS · Awaiting delivery');
+ assert.equal(fleetLocationFilterKey(aircraft),'@delivery:TLS');
+ assert.equal(acquisitionTransferSummary(aircraft),'TLS → BEG · Estimated direct cost $12,797.11 · Paid $0.00');
+ assert.equal(fleetLocationFilterKey({...aircraft,locationStatus:'grounded',locationAirportKey:'BEG'}),'BEG');
+ assert.equal(acquisitionHandoverLabel({...aircraft,deliveryStatus:'delivered_pending_inspection'}),null);
+ assert.equal(acquisitionTransferSummary({}),'');
+});

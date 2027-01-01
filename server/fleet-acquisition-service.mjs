@@ -620,6 +620,20 @@ export const FLEET_SQL=Object.freeze({
  acquire:"SELECT airlinerra_game.order_new_factory_aircraft_v2("+
   "$1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid) AS result"
 });
+// Only the fully installed local World 1 schema has acquisition ferry tables.
+// Keep the hosted Edge fleet query unchanged until a separate deployment.
+export const LOCAL_ACQUISITION_TRANSFER_SQL=`SELECT i.aircraft_inventory_id::text AS id,i.status,i.origin_airport_key AS "originAirportKey",
+ origin.airport_code AS "originAirportCode",i.destination_airport_key AS "destinationAirportKey",
+ dest.airport_code AS "destinationAirportCode",i.available_for_transfer_at AS "availableForTransferAt",
+ i.quote->>'directOperatingCostUsd' AS "estimatedDirectCostUsd",
+ coalesce((SELECT sum(-e.amount_usd) FROM airlinerra_game.acquisition_ferry_legs_v1 l
+ JOIN airlinerra_game.airline_ledger e ON e.id=l.expense_ledger_id AND e.airline_id=i.airline_id AND e.entry_kind='EXPENSE'
+ WHERE l.order_id=i.order_id AND l.status IN ('departed','arrived')),0)::text AS "paidDirectCostUsd"
+ FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1 i
+ LEFT JOIN airlinerra_game.approved_game_airports origin ON origin.world_id=i.world_id AND origin.airport_key=i.origin_airport_key
+ LEFT JOIN airlinerra_game.approved_game_airports dest ON dest.world_id=i.world_id AND dest.airport_key=i.destination_airport_key
+ WHERE i.world_id=1 AND i.airline_id=$1::uuid`;
+
 export function createFleetAcquisitionHandler({verifyUserToken,database,generalLocal=false}={}){
  if(typeof verifyUserToken!=='function'||typeof database?.connect!=='function')
   throw Error('Protected fleet dependencies required');
@@ -713,8 +727,17 @@ export function createFleetAcquisitionHandler({verifyUserToken,database,generalL
     const [offers,fleet]=await Promise.all([
      client.query(FLEET_SQL.offers),client.query(FLEET_SQL.fleet,[body.airlineId])
     ]);
+    let fleetRows=fleet.rows;
+    if(generalLocal){
+     const installed=await client.query("SELECT to_regclass('airlinerra_game.aircraft_acquisition_delivery_intents_v1') IS NOT NULL AND to_regclass('airlinerra_game.acquisition_ferry_legs_v1') IS NOT NULL AS ready");
+     if(installed.rows?.[0]?.ready===true){
+      const transfers=await client.query(LOCAL_ACQUISITION_TRANSFER_SQL,[body.airlineId]);
+      const byId=new Map(transfers.rows.map(({id,...transfer})=>[id,transfer]));
+      fleetRows=fleetRows.map(row=>byId.has(row.id)?{...row,acquisitionTransfer:byId.get(row.id)}:row);
+     }
+    }
     return respond(200,{airlineId:body.airlineId,cashUsd:owner.rows[0].cashUsd,
-     offers:offers.rows,fleet:fleet.rows,liveFlightActivation:false,
+     offers:offers.rows,fleet:fleetRows,liveFlightActivation:false,
      ...(generalLocal?{generalAcquisitionAvailable:(await client.query(FLEET_SQL.marketState)).rows?.[0]?.marketOpen===true}:{})});
    }
    if(body.action==='list-used'){

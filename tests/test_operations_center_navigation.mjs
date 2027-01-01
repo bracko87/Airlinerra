@@ -75,7 +75,14 @@ test('staff structure includes executive board, crew, engineering, ground, suppo
  const workspace=await read('../website/airline-workspace.mjs');
  assert.match(workspace,/airlinerra:route-draft-saved/);
  assert.match(workspace,/freshest=getDraft\(\)/);
- assert.doesNotMatch(workspace,/\.setItem\s*\(/);
+ // Only the owner+airline-scoped fleet group preference is browser-local.
+ // Staffing, routes and salary drafts must not gain localStorage writes.
+ const groupSave=workspace.match(/function saveFleetGroups\(\)\{[\s\S]*?\n \}/)?.[0];
+ assert.ok(groupSave);
+ assert.match(workspace,/fleetGroupKey=\(\)=>data\.connected&&data\.airline\?\.id\?'airlinerra:fleet-groups:v1:'\+identity\+':'\+data\.airline\.id:null/);
+ assert.match(groupSave,/storage\.setItem\(key,JSON\.stringify\(fleetGroups\)\)/);
+ assert.equal([...groupSave.matchAll(/\.setItem\s*\(/g)].length,1);
+ assert.doesNotMatch(workspace.replace(groupSave,''),/\.setItem\s*\(/);
 });
 
 test('route and fleet profiles place compact lifecycle actions after content',async()=>{

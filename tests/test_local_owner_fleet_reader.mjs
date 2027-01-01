@@ -258,6 +258,11 @@ test('localhost used-aircraft profile opens from a signed-in auction listing wit
  const local=createLocalOwnerFleetReaders({auth:{getAccessToken:async()=>TOKEN},
   origin:LOCAL,fetchImpl:async(url,opts)=>{
    outgoing.push({url,payload:JSON.parse(opts.body),auth:opts.headers.authorization});
+   // The unified browser client exposes the same method for owner-dev and
+   // ordinary read-only previews. Authorization belongs to the gateway.
+   if(JSON.parse(opts.body).action==='bid-used'){
+    return handler(new Request(url,{...opts,headers:{...opts.headers,origin:LOCAL}}));
+   }
    return Response.json({airlineId:AIRLINE,readOnly:true,
     offer:{listingId:LISTING,model:'A300-600F'}});
   }});
@@ -267,7 +272,11 @@ test('localhost used-aircraft profile opens from a signed-in auction listing wit
  assert.deepEqual(outgoing.map(x=>x.payload),[detail]);
  assert.equal(outgoing[0].url,LOCAL+pathFleet);
  assert.equal(outgoing[0].auth,'Bearer '+TOKEN);
- assert.equal(local.fleetClient.bidUsed,undefined);
+ assert.equal(typeof local.fleetClient.bidUsed,'function');
+ await assert.rejects(local.fleetClient.bidUsed({airlineId:AIRLINE,listingId:LISTING,
+  bidUsd:21030000,registration:'YU-ABC',requestId:'00000000-0000-4000-8000-000000000001'}),
+  /LOCAL_FACTORY_PURCHASE_FORBIDDEN/);
+ assert.equal(forwarded.length,1,'read-only preview cannot forward an actual bid');
  assert.equal(local.fleetClient.acquire,undefined);
 });
 

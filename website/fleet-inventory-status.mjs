@@ -35,8 +35,23 @@ export function cleanFleetGroups(value){
  const assignments=Object.fromEntries(Object.entries(value?.assignments||{}).filter(([id,name])=>id&&groups.includes(name)));
  return {groups,assignments};
 }
+// Handover intent identifies the source, not a verified physical position.
+export function acquisitionHandoverLabel(a){
+ const code=a?.acquisitionTransfer?.originAirportCode;
+ return a?.deliveryStatus==='awaiting_delivery'&&code?'Handover '+code+' · Awaiting delivery':null;
+}
+export function acquisitionTransferSummary(a){
+ const t=a?.acquisitionTransfer;
+ if(!t)return '';
+ const origin=t.originAirportCode||t.originAirportKey,destination=t.destinationAirportCode||t.destinationAirportKey;
+ if(!origin||!destination)return '';
+ const money=v=>v==null||v===''||!Number.isFinite(Number(v))?'Not available':
+  new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(v));
+ return origin+' → '+destination+' · Estimated direct cost '+money(t.estimatedDirectCostUsd)+
+  ' · Paid '+money(t.paidDirectCostUsd);
+}
 export function fleetLocationFilterKey(a){
- return a.locationStatus==='grounded'&&a.locationAirportKey?String(a.locationAirportKey):a.locationStatus==='in_flight'?'@flight':a.deliveryStatus==='awaiting_delivery'?'@delivery':'@unknown';
+ return a.locationStatus==='grounded'&&a.locationAirportKey?String(a.locationAirportKey):a.locationStatus==='in_flight'?'@flight':a.deliveryStatus==='awaiting_delivery'?(a.acquisitionTransfer?.originAirportCode?'@delivery:'+a.acquisitionTransfer.originAirportCode:'@delivery'):'@unknown';
 }
 export function fleetInventoryPage(fleet,filters={},assignments={},page=0){
  const search=String(filters.search||'').trim().toLowerCase();
