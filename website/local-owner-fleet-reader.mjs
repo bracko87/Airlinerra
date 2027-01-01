@@ -18,9 +18,10 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
    body:JSON.stringify(body),mode:'same-origin',credentials:'omit',
    cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'
   });
-  if(path===FLEET_PATH&&['acquire-auto','acquire-bulk'].includes(body?.action)){
+  if(path===FLEET_PATH&&['acquire-auto','acquire-bulk','acquire-lease'].includes(body?.action)){
    if(response.status===403){
     const denial=await response.json().catch(()=>null);
+    if(denial?.error==='LOCAL_PRIVATE_FACTORY_LEASE_DISABLED'||denial?.reason==='PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED')throw Error('PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED');
     if(denial?.error==='LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED')throw Error('LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED');
     if(denial?.reason==='PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
     throw Error('LOCAL_FACTORY_PURCHASE_FORBIDDEN');
@@ -55,6 +56,21 @@ export function createLocalOwnerFleetReaders({auth,origin,fetchImpl=globalThis.f
  }
  const pendingAutomaticOrders=new Map();
  const fleetClient=Object.freeze({
+  leaseAvailability:async airlineId=>{
+   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')return false;
+   try{const result=await read(FLEET_PATH,{action:'lease-availability',airlineId});return result?.available===true&&result.airlineId===airlineId;}catch{return false;}
+  },
+  acquireLease:async({airlineId,offerId,requestId})=>{
+   if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED');
+   const key='lease|'+airlineId+'|'+offerId;
+   const id=requestId||pendingAutomaticOrders.get(key)||globalThis.crypto?.randomUUID?.();
+   if(!id)throw Error('Secure request ID unavailable');
+   pendingAutomaticOrders.set(key,id);
+   const result=await read(FLEET_PATH,{action:'acquire-lease',airlineId,offerId,requestId:id});
+   if(result?.transactionType!=='lease'||!result.aircraftInventoryId||!result.registration)throw Error('Invalid lease receipt');
+   pendingAutomaticOrders.delete(key);
+   return result;
+  },
   acquireBulk:async({airlineId,offerId,quantity,requestId})=>{
    if(!Number.isInteger(quantity)||quantity<1||quantity>10)throw Error('Invalid quantity');
    if(airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')throw Error('PRIVATE_FACTORY_PURCHASE_NOT_AUTHORIZED');
