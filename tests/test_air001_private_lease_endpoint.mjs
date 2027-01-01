@@ -6,11 +6,11 @@ const airlineId='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1', playerId='11111111-1111-
 const order={action:'acquire-lease',airlineId,offerId,requestId};
 const receipt={transactionType:'lease',aircraftInventoryId:offerId,registration:'YU-AAZ'};
 const request=body=>new Request('https://example.test',{method:'POST',headers:{origin:'https://airlinerra.com','x-airlinerra-route':'/api/v1/player/fleet-acquisition',authorization:'Bearer verified-token-123456789','content-type':'application/json'},body:JSON.stringify(body)});
-function fixture({enabled=true,deny=false}={}){
+function fixture({enabled=true,deny=false,ready=true}={}){
  const calls=[];
  const handler=createPrivateFactoryLeaseHandler({enabled,verifyUserToken:async()=>({user:{id:playerId}}),database:{connect:async()=>({query:async(sql,params)=>{
   calls.push([sql,params]);if(deny)throw Object.assign(Error('denied'),{code:'42501'});
-  if(sql.includes('to_regprocedure'))return {rows:[{ready:true}]};
+  if(sql.includes('to_regprocedure'))return {rows:[{ready}]};
   if(sql.includes('order_private_factory_lease'))return {rowCount:1,rows:[{result:receipt}]};
   return {rowCount:1};},release(){}})}});
  return {calls,handler};
@@ -20,7 +20,8 @@ test('disabled, wrong airline and extra request fields cannot perform SQL',async
  const on=fixture();assert.equal((await on.handler(request({...order,airlineId:playerId}))).status,403);assert.equal((await on.handler(request({...order,quantity:2}))).status,400);assert.equal(on.calls.length,0);
 });
 test('availability is owner-checked and never orders',async()=>{
- const f=fixture();const r=await f.handler(request({action:'lease-availability',airlineId}));assert.deepEqual(await r.json(),{airlineId,available:true});assert.match(f.calls[0][0],/assert_private_factory_lease_owner/);assert.match(f.calls[1][0],/to_regprocedure/);
+ const f=fixture();const r=await f.handler(request({action:'lease-availability',airlineId}));assert.deepEqual(await r.json(),{airlineId,available:true});assert.match(f.calls[0][0],/assert_private_factory_lease_owner/);assert.match(f.calls[1][0],/to_regprocedure/);assert.match(f.calls[1][0],/count\(\*\).*<2/);
+ const full=fixture({ready:false});assert.equal((await (await full.handler(request({action:'lease-availability',airlineId}))).json()).available,false);
  const denied=fixture({deny:true});assert.equal((await denied.handler(request(order))).status,403);assert.equal(denied.calls.length,1);
 });
 test('order uses verified identity, server function, single aircraft and client retry id',async()=>{
@@ -49,4 +50,41 @@ test('lease budget charges upfront only, exposes full contract costs, and reject
  const offer={transactionType:'lease',upfrontPriceUsd:'100.00',recurringMonthlyUsd:'10.00',contractMonths:12};
  const budget=factoryLeaseBudget(offer,'100.00',1);
  assert.equal(budget.cashAfterOrderUsd,0);assert.equal(budget.affordableUpfront,true);assert.equal(budget.affordableFirstMonth,false);assert.equal(budget.totalRentUsd,120);assert.equal(factoryLeaseBudget(offer,'100.00',0),null);
+});
+
+test('lease-only source gateway leaves hosted fleet, cash and credit unchanged and never falls back',async()=>{
+ const paths=[],local=[];
+ const proxy=createLiveReadOnlyPreviewHandler({allowPrivateFactoryPurchase:true,allowPrivateFactoryLease:true,allowPrivateFactoryCredit:true,
+  localLeaseHandler:async req=>{local.push(await req.json());return Response.json({reason:'local-test'}, {status:503});},
+  fetchImpl:async(url)=>{paths.push(url);return Response.json({ok:true});}});
+ const call=(body,path='/api/v1/player/fleet-acquisition')=>proxy(new Request('http://localhost:5188'+path,{method:'POST',headers:{origin:'http://localhost:5188',authorization:'Bearer verified-token-123456789','content-type':'application/json'},body:JSON.stringify(body)}));
+ assert.equal((await call({action:'list',airlineId})).status,200);
+ assert.equal((await call({...order,action:'acquire-auto'})).status,200);
+ assert.equal((await call({action:'credit-availability',airlineId},'/api/v1/player/factory-credit')).status,200);
+ assert.equal((await call({action:'lease-availability',airlineId})).status,503);
+ assert.equal((await call(order)).status,503);
+ assert.equal(local.length,2);assert.equal(paths.length,3);
+ assert.ok(paths[0].endsWith('/airlinerra-fleet-acquisition'));assert.ok(paths[1].endsWith('/airlinerra-fleet-acquisition'));assert.ok(paths[2].endsWith('/airlinerra-private-factory-credit'));
+});
+
+test('lease-only startup creates a protected local handler without moving fleet or credit',async()=>{
+ const {makeRealLocalPlayerHandler}=await import('../website/dev-scripts/real-player-read-gateway.mjs');
+ const urls=[],queries=[],pools=[];
+ class Pool{
+  constructor(options){pools.push(options);}
+  async connect(){return {query:async(sql)=>{queries.push(sql);return {rows:[{ready:true}]};},release(){}};}
+ }
+ const handler=await makeRealLocalPlayerHandler({env:{
+  AIRLINERRA_LOCAL_FLEET_BACKEND:'0',AIRLINERRA_LOCAL_LEASE_BACKEND:'1',
+  AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE:'1',AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE:'1',AIRLINERRA_LOCAL_PRIVATE_FACTORY_CREDIT:'1',
+  AIRLINERRA_LOCAL_DATABASE_URL:'postgresql://postgres.hwllkabgzaynalahvkpz:example-only@aws-1-eu-central-1.pooler.supabase.com:5432/postgres'
+ },loadPg:async()=>({Pool}),fetchImpl:async(url)=>{urls.push(url);return url.endsWith('/auth/v1/user')?Response.json({id:playerId,email_confirmed_at:'2027-01-01'}):Response.json({ok:true});}});
+ const call=(body,path='/api/v1/player/fleet-acquisition')=>handler(new Request('http://localhost:5188'+path,{method:'POST',headers:{origin:'http://localhost:5188',authorization:'Bearer verified-token-123456789','content-type':'application/json'},body:JSON.stringify(body)}));
+ assert.equal((await (await call({action:'lease-availability',airlineId})).json()).available,true);
+ assert.equal(queries.length,2);assert.equal(pools.length,1);assert.equal(pools[0].ssl.rejectUnauthorized,true);
+ assert.equal((await call({action:'list',airlineId})).status,200);
+ assert.equal((await call({...order,action:'acquire-auto'})).status,200);
+ assert.equal((await call({action:'credit-availability',airlineId},'/api/v1/player/factory-credit')).status,200);
+ assert.equal(queries.length,2);
+ assert.ok(urls[0].endsWith('/auth/v1/user'));assert.ok(urls[1].endsWith('/airlinerra-fleet-acquisition'));assert.ok(urls[2].endsWith('/airlinerra-fleet-acquisition'));assert.ok(urls[3].endsWith('/airlinerra-private-factory-credit'));
 });

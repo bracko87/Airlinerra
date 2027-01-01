@@ -1,4 +1,4 @@
--- Authorized one-aircraft acquisition pilot only; no authorization rows are inserted here.
+-- Authorized Panonian acquisition pilot (at most two lease contracts); no authorization rows are inserted here.
 SET LOCAL lock_timeout='3s';
 SET LOCAL statement_timeout='15s';
 CREATE TABLE IF NOT EXISTS airlinerra_game.private_factory_lease_v1 (
@@ -80,7 +80,7 @@ BEGIN
  IF previous.transaction_type IS DISTINCT FROM 'lease' THEN RAISE EXCEPTION 'ACQUISITION_IDEMPOTENCY_KEY_REUSED'; END IF;
  RETURN jsonb_build_object('orderId',previous.order_id,'aircraftInventoryId',previous.aircraft_inventory_id,'registration',previous.registration,'transactionType','lease','paidUpfrontUsd',previous.paid_upfront_usd,'recurringMonthlyUsd',previous.recurring_monthly_usd,'contractMonths',previous.contract_months,'deliveryDueAt',previous.delivery_due_at,'deliveryStatus',previous.order_status,'replayed',true,'canActivateFlight',false,'canScheduleFlight',false);
  END IF;
- IF EXISTS(SELECT 1 FROM airlinerra_game.private_factory_lease_contracts_v1 c WHERE c.airline_id=p_airline_id) THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='PRIVATE_FACTORY_LEASE_TEST_LIMIT_REACHED'; END IF;
+ IF (SELECT count(*) FROM airlinerra_game.private_factory_lease_contracts_v1 c WHERE c.airline_id=p_airline_id)>=2 THEN RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='PRIVATE_FACTORY_LEASE_TEST_LIMIT_REACHED'; END IF;
  SELECT candidate INTO p_registration FROM (
  SELECT n, 'YU-'||chr(65+n/676)||chr(65+(n/26)%26)||chr(65+n%26) AS candidate
  FROM generate_series(0,17575) n

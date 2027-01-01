@@ -25,7 +25,7 @@ export function createPrivateFactoryLeaseHandler({verifyUserToken,database,enabl
    client=await database.connect();
    await client.query('SELECT airlinerra_game.assert_private_factory_lease_owner_v1($1::uuid,$2::uuid)',[playerId,AIRLINE]);
    if(!order){
-    const ready=await client.query("SELECT to_regprocedure('airlinerra_game.order_private_factory_lease_v1(uuid,uuid,uuid,uuid)') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM airlinerra_game.private_factory_lease_contracts_v1 WHERE airline_id=$1::uuid) AS ready",[AIRLINE]);
+    const ready=await client.query("SELECT to_regprocedure('airlinerra_game.order_private_factory_lease_v1(uuid,uuid,uuid,uuid)') IS NOT NULL AND (SELECT count(*) FROM airlinerra_game.private_factory_lease_contracts_v1 WHERE airline_id=$1::uuid)<2 AS ready",[AIRLINE]);
     return reply(200,{airlineId:AIRLINE,available:ready.rows?.[0]?.ready===true});
    }
    const result=await client.query('SELECT airlinerra_game.order_private_factory_lease_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',[playerId,AIRLINE,body.offerId,body.requestId]);
@@ -33,7 +33,7 @@ export function createPrivateFactoryLeaseHandler({verifyUserToken,database,enabl
    if(result.rowCount!==1||receipt?.transactionType!=='lease'||!validUuid(receipt.aircraftInventoryId)||typeof receipt.registration!=='string')return reply(503,{error:'Lease not confirmed'});
    return reply(200,receipt);
   }catch(err){
-   if(err?.code==='42501')return reply(403,{reason:'PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED'});
+   if(err?.code==='42501')return reply(403,{reason:err.message==='PRIVATE_FACTORY_LEASE_TEST_LIMIT_REACHED'?err.message:'PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED'});
    if(err?.code==='23505')return reply(409,{reason:'AIRCRAFT_REGISTRATION_ALREADY_TAKEN'});
    if(err?.code==='P0001'){
     const known=['INSUFFICIENT_AIRLINE_CASH','ACQUISITION_IDEMPOTENCY_KEY_REUSED','NEW_AIRCRAFT_MODEL_NOT_ELIGIBLE','AIRCRAFT_MARKET_NOT_OPEN','FACTORY_STOCK_UNAVAILABLE','FACTORY_CAPACITY_UNAVAILABLE','INVALID_FACTORY_LEASE_TERMS','AIRCRAFT_REGISTRATION_EXHAUSTED'];

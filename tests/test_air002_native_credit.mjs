@@ -43,7 +43,15 @@ test('AIR-002 native database integration',{skip:!uri},async t=>{
   await c.query(await read('review-air-001-private-auto-registration.sql'));
   await c.query('BEGIN');
   try{
-   await c.query(await read('install-air-001-private-acquisition-pilot.sql'));
+   // Exercise the same incremental upgrade as an existing one-contract pilot.
+   const install=await read('install-air-001-private-acquisition-pilot.sql');
+   const newGuard="(SELECT count(*) FROM airlinerra_game.private_factory_lease_contracts_v1 c WHERE c.airline_id=p_airline_id)>=2";
+   const oldGuard="EXISTS(SELECT 1 FROM airlinerra_game.private_factory_lease_contracts_v1 c WHERE c.airline_id=p_airline_id)";
+   assert.ok(install.includes(newGuard));
+   await c.query(install.replace(newGuard,oldGuard));
+   const upgrade=await read('extend-air-001-private-lease-pilot.sql');
+   await c.query(upgrade);await c.query(upgrade); // idempotent
+
    await c.query(await read('review-air-002-private-credit-acquisition.sql'));
    // Test-only clock and signed-delivery-shaped evidence. Production writers stay untouched.
    await c.query(`CREATE TABLE airlinerra_game.credit_test_clock(t timestamptz);
@@ -159,6 +167,25 @@ test('AIR-002 native database integration',{skip:!uri},async t=>{
     // Existing cash aircraft can change status; credit hold is not a blanket hold.
     await c.query("UPDATE airlinerra_game.airline_aircraft_inventory SET fleet_status='in_service' WHERE id=$1",[cash.aircraftInventoryId]);
     await c.query("UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET order_status='delivered_pending_inspection' WHERE order_id=$1",[cash.orderId]);
+   }finally{await c.query('ROLLBACK');}
+  });
+  await t.test('one existing lease allows a second; third rejected, replay safe, cash and credit unaffected',async()=>{
+   await c.query('BEGIN');
+   try{
+    const lease=(requestId,player=P)=>c.query('SELECT airlinerra_game.order_private_factory_lease_v1($1,$2,$3,$4) AS r',[player,A,L,requestId]).then(x=>x.rows[0].r);
+    const credit=await sql(c);
+    const cash=(await c.query('SELECT airlinerra_game.order_new_factory_aircraft_auto_v3($1,$2,$3,$4) AS r',[P,A,O,randomUUID()])).rows[0].r;
+    const r1=randomUUID(),r2=randomUUID();
+    const one=await lease(r1),two=await lease(r2);
+    assert.equal(new Set([credit.registration,cash.registration,one.registration,two.registration]).size,4);
+    const count=async()=>Number((await c.query('SELECT count(*) AS n FROM airlinerra_game.private_factory_lease_contracts_v1 WHERE airline_id=$1',[A])).rows[0].n);
+    assert.equal(await count(),2);
+    const full=await snapshot(c);assert.equal(Number(full.cash),initial-down-priceCents/100-2*leasePrice);assert.equal(Number(full.total),Number(full.cash));
+    assert.equal(full.orders,4);assert.equal(full.credits,1);
+    await fails(c,()=>lease(randomUUID()),/PRIVATE_FACTORY_LEASE_TEST_LIMIT_REACHED/);
+    await fails(c,()=>lease(randomUUID(),randomUUID()),/PRIVATE_FACTORY_LEASE_NOT_AUTHORIZED/);
+    const replay=await lease(r2);assert.equal(replay.orderId,two.orderId);assert.equal(replay.replayed,true);
+    assert.deepEqual(await snapshot(c),full);assert.equal(await count(),2);
    }finally{await c.query('ROLLBACK');}
   });
   const clock=async (date,client=c)=>client.query('UPDATE airlinerra_game.credit_test_clock SET t=$1',[date]);

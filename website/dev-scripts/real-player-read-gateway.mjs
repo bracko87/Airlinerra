@@ -7,6 +7,7 @@ import {createCanonicalGameApi,CANONICAL_GAME_API_PATHS} from '../../server/cano
 import {validateFlightSchedulePayload} from '../../server/flight-schedule-service.mjs';
 import {validCabinRequest} from '../../server/cabin-services-service.mjs';
 import {validatePlayerDraftRequest} from '../../server/player-drafts-service.mjs';
+import {createPrivateFactoryLeaseHandler} from '../../server/private-factory-lease-service.mjs';
 import {createHostedAuthVerifier} from '../../server/hosted-auth-verifier.mjs';
 import {createFleetAcquisitionHandler,validateFleetAcquisitionRequest} from '../../server/fleet-acquisition-service.mjs';
 import {parseOfficeRequest,AIRPORT_OFFICE_API_PATH} from '../../server/airport-office-http-handler.mjs';
@@ -128,7 +129,7 @@ export function validConnectionUrl(value){
 export function allowedLocalRoutineMaintenanceBooking(pathname,payload){
  return pathname===SCHEDULE_READ_PATH&&payload?.action==='maintenance-provider-book'&&['daily','weekly'].includes(payload.checkCode)&&typeof payload.startUtc==='string'&&validateFlightSchedulePayload(payload);
 }
-export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowPrivateFactoryLease=false,allowPrivateFactoryCredit=false,allowRouteCancellation=false,localFleetHandler=null}={}){
+export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowPrivateFactoryLease=false,allowPrivateFactoryCredit=false,allowRouteCancellation=false,localFleetHandler=null,localLeaseHandler=null}={}){
  const allowed=new Set([
   '/api/v1/player/overview',
   '/api/v1/player/airports',
@@ -207,8 +208,9 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
   try{
    // Use the checked-out fleet service only AFTER the existing localhost policy
    // has validated the request. Never fall back to hosted on a local failure.
-   if(url.pathname===FLEET_READ_PATH&&localFleetHandler&&!privateLease){
-    const result=await localFleetHandler(new Request(ORIGIN+FLEET_READ_PATH,{
+   const localHandler=url.pathname===FLEET_READ_PATH?(privateLease?localLeaseHandler:localFleetHandler):null;
+   if(localHandler){
+    const result=await localHandler(new Request(ORIGIN+FLEET_READ_PATH,{
      method:'POST',headers:{origin:'https://airlinerra.com','x-airlinerra-route':FLEET_READ_PATH,
       authorization:token,'content-type':'application/json'},body
     }));
@@ -247,8 +249,10 @@ export async function makeRealLocalPlayerHandler({
  // Read-only Edge proxy is the default, including ordinary npm run preview.
  // Database mode is opt-in and never selected merely because credentials exist.
  if(env.AIRLINERRA_LOCAL_USE_DATABASE!=='1'){
-  let localFleetHandler=null;
-  if(env.AIRLINERRA_LOCAL_FLEET_BACKEND==='1'){
+  let localFleetHandler=null,localLeaseHandler=null;
+  const localFleet=env.AIRLINERRA_LOCAL_FLEET_BACKEND==='1';
+  const localLease=env.AIRLINERRA_LOCAL_LEASE_BACKEND==='1'&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1';
+  if(localFleet||localLease){
    const url=env.AIRLINERRA_LOCAL_DATABASE_URL;
    if(!validConnectionUrl(url)||new URL(url).search||new URL(url).hash)
     throw Error('Local fleet backend requires an Airlinerra private database URL without query parameters');
@@ -260,9 +264,10 @@ export async function makeRealLocalPlayerHandler({
    const verifyUserToken=createHostedAuthVerifier({
     publishableKey:AIRLINERRA_INVITED_TESTER_PUBLIC_SETTINGS.publishableKey,fetchImpl
    });
-   localFleetHandler=createFleetAcquisitionHandler({verifyUserToken,database});
+   if(localFleet)localFleetHandler=createFleetAcquisitionHandler({verifyUserToken,database});
+   if(localLease)localLeaseHandler=createPrivateFactoryLeaseHandler({verifyUserToken,database,enabled:true});
   }
-  return createLiveReadOnlyPreviewHandler({fetchImpl,localFleetHandler,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1',allowRouteCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',allowPrivateFactoryPurchase:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1',allowPrivateFactoryLease:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1',allowPrivateFactoryCredit:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_CREDIT==='1'});
+  return createLiveReadOnlyPreviewHandler({fetchImpl,localFleetHandler,localLeaseHandler,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1',allowRouteCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',allowPrivateFactoryPurchase:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1',allowPrivateFactoryLease:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1',allowPrivateFactoryCredit:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_CREDIT==='1'});
  }
  const url=env.AIRLINERRA_LOCAL_DATABASE_URL;
  if(!validConnectionUrl(url))return async()=>new Response(JSON.stringify({

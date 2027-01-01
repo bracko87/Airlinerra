@@ -16,7 +16,7 @@ if(ownerDev&&(!localApiEnabled||useLocalDb))throw Error('Owner development requi
 const env={...process.env,AIRLINERRA_LOCAL_USE_DATABASE:useLocalDb?'1':'0'};
 if(ownerDev){
   env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE=env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE??'1';
-  env.AIRLINERRA_LOCAL_FLEET_BACKEND=env.AIRLINERRA_LOCAL_FLEET_BACKEND??(env.AIRLINERRA_LOCAL_DATABASE_URL?'1':'0');
+  env.AIRLINERRA_LOCAL_FLEET_BACKEND=env.AIRLINERRA_LOCAL_FLEET_BACKEND??(env.AIRLINERRA_LOCAL_LEASE_BACKEND==='1'?'0':env.AIRLINERRA_LOCAL_DATABASE_URL?'1':'0');
 }
 let revision='unknown',branch='unknown',dirty=null;
 try{
@@ -25,6 +25,7 @@ try{
  dirty=Boolean(git('status','--porcelain','--untracked-files=no'));
 }catch{}
 const status={revision,branch,dirty,build:isBuilt?'built':'source',fleetBackend:useLocalDb?'legacy-canonical':env.AIRLINERRA_LOCAL_FLEET_BACKEND==='1'?'local-source':'hosted-edge',
+ leaseBackend:env.AIRLINERRA_LOCAL_LEASE_BACKEND==='1'&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'?'local-source':'hosted-edge',
  otherApiBackend:useLocalDb?'legacy-canonical':'hosted-edge',
  testCashPurchase:localApiEnabled&&!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1',
  testPrivateLease:localApiEnabled&&!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1',
@@ -86,9 +87,10 @@ createServer(async (req, res) => {
     console.log('Revision:',revision,'branch:',branch,'tracked changes:',dirty===null?'unknown':dirty?'YES':'none');
     console.log('Fleet backend:',status.fleetBackend,'| Other API:',status.otherApiBackend);
     console.log('Test airline cash purchase:',status.testCashPurchase?'ENABLED (owner authorization still required)':'disabled');
-    console.log('Private lease gateway:',status.testPrivateLease?'ENABLED (separate backend authorization and readiness required)':'disabled');
+    console.log('Private lease gateway:',status.leaseBackend,status.testPrivateLease?'ENABLED (separate backend authorization and readiness required)':'disabled');
     console.log('Route cancellation:',status.routeCancellation?'enabled':'disabled','| Routine maintenance:',status.routineMaintenance?'enabled':'disabled');
     console.log('Development status: http://localhost:5188/__airlinerra/dev');
     if(ownerDev&&status.fleetBackend==='hosted-edge')console.log('Fleet requests use deployed Supabase code; set private AIRLINERRA_LOCAL_DATABASE_URL to test checked-out fleet server code.');
   }
 });
+

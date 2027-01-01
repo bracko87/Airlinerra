@@ -14,10 +14,16 @@ try {
             Remove-Variable escaped,password -ErrorAction SilentlyContinue
         }
     }
-    $env:AIRLINERRA_LOCAL_FLEET_BACKEND = '1'
+    # Lease-only mode keeps the proven cash, credit and fleet-read Edge routes.
+    if ($env:AIRLINERRA_LOCAL_LEASE_BACKEND -eq '1') {
+        $env:AIRLINERRA_LOCAL_FLEET_BACKEND = '0'
+    } else {
+        $env:AIRLINERRA_LOCAL_FLEET_BACKEND = '1'
+    }
     & npm.cmd run dev
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
     $env:AIRLINERRA_LOCAL_DATABASE_URL = $previousUrl
     $env:AIRLINERRA_LOCAL_FLEET_BACKEND = $previousMode
 }
+
