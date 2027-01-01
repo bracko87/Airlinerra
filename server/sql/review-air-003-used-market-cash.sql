@@ -66,6 +66,21 @@ CREATE TABLE IF NOT EXISTS airlinerra_game.aircraft_acquisition_delivery_intents
 ALTER TABLE airlinerra_game.aircraft_acquisition_delivery_intents_v1 ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON airlinerra_game.aircraft_acquisition_delivery_intents_v1 FROM PUBLIC, anon, authenticated;
 
+-- Used lease awards preserve the initial-payment/first-rent split.
+-- First rent is already held in cash escrow; a future verified-delivery
+-- billing adapter must consume this credit exactly once, never debit again.
+CREATE TABLE IF NOT EXISTS airlinerra_game.used_aircraft_lease_first_rent_v1(
+ order_id uuid PRIMARY KEY REFERENCES airlinerra_game.aircraft_acquisition_orders_v1(order_id),
+ bid_id uuid NOT NULL UNIQUE REFERENCES airlinerra_game.used_aircraft_auction_bids_v1(bid_id),
+ airline_id uuid NOT NULL REFERENCES airlinerra_game.airlines(id),
+ upfront_usd numeric(14,2) NOT NULL CHECK(upfront_usd>=0),
+ first_rent_usd numeric(14,2) NOT NULL CHECK(first_rent_usd>0),
+ held_usd numeric(14,2) NOT NULL CHECK(held_usd=upfront_usd+first_rent_usd),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE airlinerra_game.used_aircraft_lease_first_rent_v1 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON airlinerra_game.used_aircraft_lease_first_rent_v1 FROM PUBLIC,anon,authenticated;
+
 CREATE OR REPLACE FUNCTION airlinerra_game.place_used_aircraft_bid_v1(p_player_id uuid, p_airline_id uuid, p_listing_id uuid, p_bid_usd numeric, p_registration text, p_request_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -121,7 +136,12 @@ BEGIN
    'cashReservedAgain',false);
  END IF;
  IF lot.offering_type IS DISTINCT FROM 'purchase' THEN
-  RAISE EXCEPTION USING ERRCODE='P0001',MESSAGE='AIRCRAFT_LEASE_BILLING_NOT_ACTIVE';
+  IF lot.offering_type IS DISTINCT FROM 'lease' OR NOT EXISTS(
+   SELECT 1 FROM airlinerra_game.aircraft_market_control_v1 WHERE world_id=1 AND lease_enabled)
+  THEN RAISE EXCEPTION USING ERRCODE='P0001',MESSAGE='AIRCRAFT_LEASE_BILLING_NOT_ACTIVE';END IF;
+  IF lot.lease_months IS NULL OR lot.lease_months NOT BETWEEN 1 AND 240
+   OR lot.fixed_lease_deposit_usd IS NULL OR lot.fixed_lease_deposit_usd<0
+  THEN RAISE EXCEPTION USING ERRCODE='P0001',MESSAGE='INVALID_USED_LEASE_TERMS';END IF;
  END IF;
  IF lot.source_inventory_id IS NOT NULL OR lot.source_kind IS DISTINCT FROM 'fictional_game_generated_used_airframe'
   OR lot.cabin_snapshot IS NOT NULL OR lot.origin_airport_key IS NULL THEN
@@ -247,7 +267,10 @@ BEGIN
  PERFORM pg_advisory_xact_lock(724019,1);
  FOR lot IN SELECT * FROM airlinerra_game.used_aircraft_auction_lots_v1
   WHERE world_id=1 AND status='bidding' AND close_after_utc<=now_utc
-   AND offering_type='purchase' AND source_inventory_id IS NULL
+   AND (offering_type='purchase' OR (offering_type='lease'
+    AND EXISTS(SELECT 1 FROM airlinerra_game.aircraft_market_control_v1 WHERE world_id=1 AND lease_enabled)
+    AND lease_months BETWEEN 1 AND 240 AND fixed_lease_deposit_usd>=0))
+   AND source_inventory_id IS NULL
    AND source_kind='fictional_game_generated_used_airframe' AND cabin_snapshot IS NULL AND origin_airport_key IS NOT NULL
    AND EXISTS(SELECT 1 FROM airlinerra.aircraft_catalog_configuration_inventory c
     WHERE c.configuration_id=used_aircraft_auction_lots_v1.configuration_id
@@ -273,7 +296,10 @@ BEGIN
    WHERE upper(i.registration)=bid.registration) THEN
    RAISE EXCEPTION USING ERRCODE='P0001',
     MESSAGE='AIRCRAFT_REGISTRATION_ALREADY_TAKEN';END IF;
-  paid_upfront:=bid.held_usd;
+  IF bid.held_usd IS DISTINCT FROM (CASE WHEN lot.offering_type='lease'
+   THEN bid.bid_usd+lot.fixed_lease_deposit_usd ELSE bid.bid_usd END) THEN
+   RAISE EXCEPTION USING ERRCODE='P0001',MESSAGE='AUCTION_ESCROW_INCONSISTENT';END IF;
+  paid_upfront:=CASE WHEN lot.offering_type='lease' THEN lot.fixed_lease_deposit_usd ELSE bid.held_usd END;
   recurring:=CASE WHEN lot.offering_type='lease' THEN bid.bid_usd ELSE 0 END;
   INSERT INTO airlinerra_game.aircraft_acquisition_offers_v1(
    world_id,configuration_id,transaction_type,upfront_price_usd,
@@ -309,6 +335,10 @@ BEGIN
   INSERT INTO airlinerra_game.aircraft_acquisition_delivery_intents_v1
    (order_id,world_id,airline_id,aircraft_inventory_id,origin_airport_key,destination_airport_key)
   VALUES(delivery_order_id,1,bid.airline_id,fleet_id,lot.origin_airport_key,company.home_airport_key);
+  IF lot.offering_type='lease' THEN
+   INSERT INTO airlinerra_game.used_aircraft_lease_first_rent_v1(order_id,bid_id,airline_id,upfront_usd,first_rent_usd,held_usd)
+   VALUES(delivery_order_id,bid.bid_id,bid.airline_id,paid_upfront,recurring,bid.held_usd);
+  END IF;
   UPDATE airlinerra_game.used_aircraft_auction_bids_v1
    SET hold_status='settled' WHERE bid_id=bid.bid_id AND hold_status='held';
   UPDATE airlinerra_game.used_aircraft_auction_lots_v1

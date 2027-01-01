@@ -91,5 +91,64 @@ test('AIR-003 market cash auction transactions',{skip:!uri},async t=>{
    const balances=(await c.query("SELECT airline_id,sum(amount_usd)::int AS total FROM airlinerra_game.airline_ledger GROUP BY airline_id ORDER BY total")).rows;
    assert.deepEqual(balances,[{airline_id:B,total:-210000},{airline_id:A,total:0}]);
   });
+  await t.test('used delivery quote and time-only delivery protection',async()=>{
+   await c.query(`
+    DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF; END $$;
+    ALTER TABLE airlinerra.aircraft_catalog_configuration_inventory ADD COLUMN range_km numeric,ADD COLUMN takeoff_runway_m numeric,ADD COLUMN landing_runway_m numeric;
+    UPDATE airlinerra.aircraft_catalog_configuration_inventory SET range_km=9500,takeoff_runway_m=2000,landing_runway_m=1800 WHERE configuration_id=1;
+    INSERT INTO airlinerra_game.airport_player_game_roster_v1 VALUES(1,'HAM','HAM',true,3600,15),(1,'SHORT','SHORT',true,900,2);
+    CREATE TABLE airlinerra.aircraft_expansion_group3_economics_v1(fuel_price_assumption_usd_per_kg numeric);
+    INSERT INTO airlinerra.aircraft_expansion_group3_economics_v1 VALUES(0.9);
+    CREATE TABLE airlinerra_game.aircraft_delivery_inspections_v1(order_id uuid PRIMARY KEY,aircraft_inventory_id uuid,inspection_status text DEFAULT 'pending');
+    -- Fixture boundaries simulate the existing engine interfaces, not real flights.
+    CREATE FUNCTION airlinerra_game.section9_game_route_phase_profile_v1(bigint,text,text,integer) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{"distanceKm":9000,"totalMinutes":620,"taxiOutMinutes":10,"climbMinutes":20,"cruiseMinutes":570,"descentMinutes":15,"taxiInMinutes":5}'::jsonb $$;
+    CREATE FUNCTION airlinerra_game.section9_game_reserve_aware_fuel_quote_v1(bigint,integer,integer,integer,integer,integer,integer) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{"status":"game_reserve_aware_fuel_estimate_only","tripBurnKg":10000,"withinGameTankIncludingReserve":true}'::jsonb $$;
+    CREATE FUNCTION airlinerra_game.aircraft_storage_relocation_fee_endpoint_v1(text,boolean) RETURNS TABLE(departure numeric,handling numeric,navigation numeric,landing numeric,parking_per_day numeric,tariff_reference text) LANGUAGE sql AS $$ SELECT 100::numeric,200::numeric,50::numeric,300::numeric,1440::numeric,'fixture-tariff'::text $$;
+   `);
+   await c.query(await sqlFile('review-air-004-acquisition-transfer-planning.sql'));
+   const quote=async(origin,dest)=> (await c.query('SELECT airlinerra_game.quote_acquisition_transfer_v1(1,1::smallint,$1,$2) AS q',[origin,dest])).rows[0].q;
+   const q=await quote('OURAIRPORTS:3632','HAM');
+   assert.equal(q.status,'direct_transfer_quote');assert.equal(q.directOperatingCostUsd,9780);
+   assert.equal(q.ledgerPosted,false);assert.equal(q.dispatchAuthorized,false);
+   assert.equal((await quote('HAM','HAM')).directOperatingCostUsd,0);
+   assert.equal((await quote('HAM','SHORT')).status,'runway_unavailable');
+   assert.equal((await quote('HAM','UNKNOWN')).status,'airport_unavailable');
+   await c.query('UPDATE airlinerra.aircraft_catalog_configuration_inventory SET range_km=1000 WHERE configuration_id=1');
+   assert.equal((await quote('OURAIRPORTS:3632','HAM')).status,'intermediate_stop_required');
+   const count=async()=>Number((await c.query('SELECT count(*) FROM airlinerra_game.airline_ledger')).rows[0].count);
+   const before=await count();
+   const plan=async()=> (await c.query('SELECT airlinerra_game.plan_acquisition_transfers_v1(5) AS n')).rows[0].n;
+   assert.equal(await plan(),1);assert.equal(await plan(),0);
+   assert.equal((await c.query('SELECT status FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1')).rows[0].status,'planning_blocked');
+   await c.query("UPDATE airlinerra_game.aircraft_acquisition_delivery_intents_v1 SET last_planned_at=now()-interval '11 minutes'");
+   await c.query('UPDATE airlinerra.aircraft_catalog_configuration_inventory SET range_km=9500 WHERE configuration_id=1');
+   assert.equal(await plan(),1);assert.equal(await plan(),0);
+   assert.equal((await c.query('SELECT status FROM airlinerra_game.aircraft_acquisition_delivery_intents_v1')).rows[0].status,'quoted');
+   const order=(await c.query("UPDATE airlinerra_game.aircraft_acquisition_orders_v1 SET delivery_due_at=now()-interval '1 day' RETURNING order_id")).rows[0].order_id;
+   const check=(await c.query('SELECT airlinerra_game.check_owned_aircraft_delivery_v1($1,$2,$3) AS r',[Q,B,order])).rows[0].r;
+   assert.equal(check.readyForDelivery,false);assert.equal(check.transferRequired,true);assert.equal(check.deliveryStatus,'awaiting_delivery');
+   assert.equal(await count(),before);assert.equal(await cash(B),790000);
+   assert.equal((await c.query('SELECT count(*)::int AS n FROM airlinerra_game.aircraft_delivery_inspections_v1')).rows[0].n,0);
+  });
+  await t.test('used lease auction escrow, refund, award and prepaid first rent provenance',async()=>{
+   await c.query("UPDATE airlinerra_game.aircraft_market_control_v1 SET lease_enabled=true WHERE world_id=1");
+   const beforeA=await cash(A),beforeB=await cash(B);
+   const request=randomUUID();
+   const first=await bid(P,A,lease,200000,'YU-AAE',request);
+   assert.equal(Number(first.heldUsd),210000);assert.equal(await cash(A),beforeA-210000);
+   assert.equal((await bid(P,A,lease,200000,'YU-AAE',request)).status,'accepted_replay');
+   assert.equal(await cash(A),beforeA-210000);
+   await bid(Q,B,lease,210000,'D-AAB');assert.equal(await cash(A),beforeA);assert.equal(await cash(B),beforeB-220000);
+   await c.query("UPDATE airlinerra_game.used_aircraft_auction_lots_v1 SET close_after_utc=now()-interval '1 second' WHERE listing_id=$1",[lease]);
+   assert.equal(await settle(),1);assert.equal(await settle(),0);
+   const r=(await c.query(`SELECT o.paid_upfront_usd,o.recurring_monthly_usd,o.contract_months,i.ownership_type,i.fleet_status,p.first_rent_usd,p.held_usd
+   FROM airlinerra_game.used_aircraft_lease_first_rent_v1 p JOIN airlinerra_game.aircraft_acquisition_orders_v1 o USING(order_id)
+   JOIN airlinerra_game.airline_aircraft_inventory i ON i.id=o.aircraft_inventory_id`)).rows[0];
+   assert.equal(Number(r.paid_upfront_usd),10000);assert.equal(Number(r.recurring_monthly_usd),210000);
+   assert.equal(r.contract_months,36);assert.equal(r.ownership_type,'leased');assert.equal(r.fleet_status,'stored');
+   assert.equal(Number(r.first_rent_usd),210000);assert.equal(Number(r.held_usd),220000);
+   assert.equal(await cash(B),beforeB-220000);
+   await c.query("UPDATE airlinerra_game.aircraft_market_control_v1 SET lease_enabled=false WHERE world_id=1");
+  });
  }finally{c.release();await pool.end();}
 });
