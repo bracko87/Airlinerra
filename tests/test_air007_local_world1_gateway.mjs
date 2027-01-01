@@ -84,3 +84,18 @@ test('local fleet list attaches owner-scoped ferry estimate and actual paid cost
   }
  }
 });
+
+test('populated local lifecycle invokes its own real-time clock wrapper only after local proof',async()=>{
+ const {startLocalWorld1AcquisitionCycle}=await import('../server/local-world1-acquisition-cycle.mjs');
+ for(const local of [false,true]){
+  const calls=[];
+  const database={connect:async()=>({query:async(sql)=>{
+   calls.push(sql);return sql===WORLD1_LOCAL_PROOF_SQL?{rows:[{local}]}:{rows:[{result:{status:'cycle_checked'}}]};
+  },release(){}})};
+  let stop;
+  const result=await new Promise(resolve=>{stop=startLocalWorld1AcquisitionCycle({database,populated:true,onResult:resolve});});
+  stop();
+  assert.equal(result.status,local?'cycle_checked':'local_cycle_unavailable');
+  assert.equal(calls.includes('SELECT airlinerra_game.run_populated_local_world1_cycle_v1() AS result'),local);
+ }
+});

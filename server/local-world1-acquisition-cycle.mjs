@@ -1,6 +1,6 @@
 import {assertWorld1LocalDatabase} from './local-world1-acquisition-proof.mjs';
-// Separate local tick; does not advance the game clock or start hosted jobs.
-export function startLocalWorld1AcquisitionCycle({database,onResult=()=>{},intervalMs=60_000}={}){
+// Separate local tick. Only a populated clone may maintain its own due-time clock; no hosted jobs.
+export function startLocalWorld1AcquisitionCycle({database,onResult=()=>{},intervalMs=60_000,populated=false}={}){
  if(typeof database?.connect!=='function'||!Number.isSafeInteger(intervalMs)||intervalMs<60_000)throw Error('Invalid local cycle configuration');
  let running=false,stopped=false;
  async function tick(){
@@ -9,7 +9,7 @@ export function startLocalWorld1AcquisitionCycle({database,onResult=()=>{},inter
   try{
    c=await database.connect();
    await assertWorld1LocalDatabase(c);
-   const r=await c.query('SELECT airlinerra_game.run_local_world1_acquisition_cycle_v1() AS result');
+   const r=await c.query(populated?'SELECT airlinerra_game.run_populated_local_world1_cycle_v1() AS result':'SELECT airlinerra_game.run_local_world1_acquisition_cycle_v1() AS result');
    const result=r.rows?.[0]?.result;
    if(!result||typeof result.status!=='string')throw Error('Invalid cycle result');
    onResult(result);

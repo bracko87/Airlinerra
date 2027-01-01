@@ -33,6 +33,7 @@ test('assigned delivery origin and cost are displayed without inventing a verifi
  assert.equal(acquisitionHandoverLabel(aircraft),'Handover TLS · Awaiting delivery');
  assert.equal(fleetLocationFilterKey(aircraft),'@delivery:TLS');
  assert.equal(acquisitionTransferSummary(aircraft),'TLS → BEG · Estimated direct cost $12,797.11 · Paid $0.00');
+ assert.equal(acquisitionTransferSummary({...aircraft,acquisitionTransfer:{...aircraft.acquisitionTransfer,estimatedDirectCostUsd:'14257.11',estimatedCrewCostUsd:'1460'}}),'TLS → BEG · Estimated direct cost $14,257.11 (crew $1,460.00) · Paid $0.00');
  assert.equal(fleetLocationFilterKey({...aircraft,locationStatus:'grounded',locationAirportKey:'BEG'}),'BEG');
  assert.equal(acquisitionHandoverLabel({...aircraft,deliveryStatus:'delivered_pending_inspection'}),null);
  assert.equal(acquisitionTransferSummary({}),'');

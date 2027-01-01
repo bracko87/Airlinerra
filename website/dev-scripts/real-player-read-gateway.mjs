@@ -302,7 +302,7 @@ export async function makeRealLocalPlayerHandler({
   try{c=await database.connect();await assertWorld1LocalDatabase(c);}
   catch(error){c?.release();await database.end();throw Error('World 1 local database not prepared');}
   c.release();
-  if(env.AIRLINERRA_LOCAL_WORLD1_CYCLE==='1')startLocalWorld1AcquisitionCycle({database,onResult:r=>{if(r.status!=='cycle_checked'&&r.status!=='cycle_busy')console.warn('Airlinerra local acquisition cycle:',r.status);}});
+  if(env.AIRLINERRA_LOCAL_WORLD1_CYCLE==='1')startLocalWorld1AcquisitionCycle({database,populated:env.AIRLINERRA_LOCAL_WORLD1_POPULATED==='1',onResult:r=>{if(r.status!=='cycle_checked'&&r.status!=='cycle_busy')console.warn('Airlinerra local acquisition cycle:',r.status);}});
   const verifyUserToken=createHostedAuthVerifier({publishableKey:AIRLINERRA_INVITED_TESTER_PUBLIC_SETTINGS.publishableKey,fetchImpl});
   return createLiveReadOnlyPreviewHandler({fetchImpl,allowPrivateFactoryPurchase:true,allowPrivateFactoryLease:true,allowPrivateFactoryCredit:true,
    localFleetHandler:createFleetAcquisitionHandler({verifyUserToken,database,generalLocal:true}),

@@ -626,6 +626,7 @@ export const LOCAL_ACQUISITION_TRANSFER_SQL=`SELECT i.aircraft_inventory_id::tex
  origin.airport_code AS "originAirportCode",i.destination_airport_key AS "destinationAirportKey",
  dest.airport_code AS "destinationAirportCode",i.available_for_transfer_at AS "availableForTransferAt",
  i.quote->>'directOperatingCostUsd' AS "estimatedDirectCostUsd",
+ i.quote->>'crewCostUsd' AS "estimatedCrewCostUsd",
  coalesce((SELECT sum(-e.amount_usd) FROM airlinerra_game.acquisition_ferry_legs_v1 l
  JOIN airlinerra_game.airline_ledger e ON e.id=l.expense_ledger_id AND e.airline_id=i.airline_id AND e.entry_kind='EXPENSE'
  WHERE l.order_id=i.order_id AND l.status IN ('departed','arrived')),0)::text AS "paidDirectCostUsd"

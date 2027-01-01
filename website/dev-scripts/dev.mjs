@@ -29,6 +29,7 @@ const status={revision,branch,dirty,build:isBuilt?'built':'source',fleetBackend:
  leaseBackend:localWorld1?'isolated-world1':env.AIRLINERRA_LOCAL_LEASE_BACKEND==='1'&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'?'local-source':'hosted-edge (owner-verified pilot)',
  otherApiBackend:localWorld1?'isolated-world1 (supported canonical routes)':useLocalDb?'legacy-canonical':'hosted-edge',
  localWorld1Cycle:localWorld1&&env.AIRLINERRA_LOCAL_WORLD1_CYCLE==='1',
+ localWorld1Populated:localWorld1&&env.AIRLINERRA_LOCAL_WORLD1_POPULATED==='1',
  testCashPurchase:localApiEnabled&&(localWorld1||!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1'),
  testPrivateLease:localApiEnabled&&(localWorld1||!useLocalDb&&env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'),
  routeCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',
@@ -88,8 +89,11 @@ createServer(async (req, res) => {
   if(localApiEnabled){
     console.log('Revision:',revision,'branch:',branch,'tracked changes:',dirty===null?'unknown':dirty?'YES':'none');
     console.log('Fleet backend:',status.fleetBackend,'| Other API:',status.otherApiBackend);
-    console.log('Test airline cash purchase:',status.testCashPurchase?'ENABLED (owner authorization still required)':'disabled');
-    console.log('Private lease gateway:',status.leaseBackend,status.testPrivateLease?'ENABLED (separate backend authorization and readiness required)':'disabled');
+    if(localWorld1)console.log('World 1 acquisition backend: isolated local database | Cash, lease, credit and used market use local rules and owner authorization');
+    else{
+      console.log('Test airline cash purchase:',status.testCashPurchase?'ENABLED (owner authorization still required)':'disabled');
+      console.log('Private lease gateway:',status.leaseBackend,status.testPrivateLease?'ENABLED (separate backend authorization and readiness required)':'disabled');
+    }
     console.log('Route cancellation:',status.routeCancellation?'enabled':'disabled','| Routine maintenance:',status.routineMaintenance?'enabled':'disabled');
     console.log('Development status: http://localhost:5188/__airlinerra/dev');
     if(ownerDev&&status.fleetBackend==='hosted-edge')console.log('Fleet requests use deployed Supabase code; set private AIRLINERRA_LOCAL_DATABASE_URL to test checked-out fleet server code.');

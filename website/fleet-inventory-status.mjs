@@ -48,7 +48,7 @@ export function acquisitionTransferSummary(a){
  const money=v=>v==null||v===''||!Number.isFinite(Number(v))?'Not available':
   new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(v));
  return origin+' → '+destination+' · Estimated direct cost '+money(t.estimatedDirectCostUsd)+
-  ' · Paid '+money(t.paidDirectCostUsd);
+  (t.estimatedCrewCostUsd==null?'':' (crew '+money(t.estimatedCrewCostUsd)+')')+' · Paid '+money(t.paidDirectCostUsd);
 }
 export function fleetLocationFilterKey(a){
  return a.locationStatus==='grounded'&&a.locationAirportKey?String(a.locationAirportKey):a.locationStatus==='in_flight'?'@flight':a.deliveryStatus==='awaiting_delivery'?(a.acquisitionTransfer?.originAirportCode?'@delivery:'+a.acquisitionTransfer.originAirportCode:'@delivery'):'@unknown';
