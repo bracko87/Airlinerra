@@ -25,7 +25,7 @@ export function createPrivateFactoryLeaseHandler({verifyUserToken,database,enabl
    client=await database.connect();
    await client.query('SELECT airlinerra_game.assert_private_factory_lease_owner_v1($1::uuid,$2::uuid)',[playerId,AIRLINE]);
    if(!order){
-    const ready=await client.query("SELECT to_regprocedure('airlinerra_game.order_private_factory_lease_v1(uuid,uuid,uuid,uuid)') IS NOT NULL AS ready");
+    const ready=await client.query("SELECT to_regprocedure('airlinerra_game.order_private_factory_lease_v1(uuid,uuid,uuid,uuid)') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM airlinerra_game.private_factory_lease_contracts_v1 WHERE airline_id=$1::uuid) AS ready",[AIRLINE]);
     return reply(200,{airlineId:AIRLINE,available:ready.rows?.[0]?.ready===true});
    }
    const result=await client.query('SELECT airlinerra_game.order_private_factory_lease_v1($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',[playerId,AIRLINE,body.offerId,body.requestId]);

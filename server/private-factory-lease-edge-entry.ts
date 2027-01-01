@@ -18,5 +18,7 @@ const database={
   return pool.connect();
  }
 };
-const handler=createPrivateFactoryLeaseHandler({verifyUserToken:verify,database,enabled:Deno.env.get('AIRLINERRA_PRIVATE_FACTORY_LEASE_ENABLED')==='1'});
+// Owner-approved acquisition pilot. The expiring DB authorization row is the kill switch.
+// This dedicated endpoint cannot order for any other airline.
+const handler=createPrivateFactoryLeaseHandler({verifyUserToken:verify,database,enabled:true});
 Deno.serve(async(request:Request)=>handler(request));
