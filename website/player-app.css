@@ -3591,3 +3591,30 @@ body:has(#new-maker) #player-data-status{display:none!important;}
 .roadmap-dot.cat-17{background:#475569}
 .roadmap-dot.cat-18{background:#78716c}
 .roadmap-dot.cat-19{background:#94a3b8}
+
+/* Factory-order controls: three identity fields, then four order fields.
+   Keep the repayment period out of the layout for cash and lease. */
+#workspace-aircraft-new-orders .aircraft-market-filter-grid[aria-label="Choose new aircraft"]>label[hidden]{display:none!important;}
+@media(min-width:1001px){
+ #workspace-aircraft-new-orders .aircraft-market-filter-grid[aria-label="Choose new aircraft"]{grid-template-columns:repeat(12,minmax(0,1fr))!important;}
+ #workspace-aircraft-new-orders .aircraft-market-filter-grid[aria-label="Choose new aircraft"]>label:nth-child(-n+3){grid-column:span 4!important;}
+ #workspace-aircraft-new-orders .aircraft-market-filter-grid[aria-label="Choose new aircraft"]>label:nth-child(n+4){grid-column:span 3!important;}
+ #workspace-aircraft-new-orders .aircraft-market-filter-grid[aria-label="Choose new aircraft"]:has(>label[hidden])>label:nth-child(n+4){grid-column:span 4!important;}
+}
+@media(min-width:551px) and (max-width:1000px){
+ #workspace-aircraft-new-orders .aircraft-market-filter-grid[aria-label="Choose new aircraft"]{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:550px){
+ #workspace-aircraft-new-orders .aircraft-market-filter-grid[aria-label="Choose new aircraft"]{grid-template-columns:minmax(0,1fr);}
+}
+
+/* Compact financial conditions without changing the delivery or crew grids.
+   Seven columns fit the fourteen credit figures in two desktop rows. */
+#new-aircraft-quote>.aircraft-offer-panel:first-of-type .aircraft-offer-grid{gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));}
+#new-aircraft-quote>.aircraft-offer-panel:first-of-type .aircraft-offer-item{min-width:0;padding:10px 12px;gap:5px;}
+#new-aircraft-quote>.aircraft-offer-panel:first-of-type .aircraft-offer-item span{font-size:11px;overflow-wrap:anywhere;}
+#new-aircraft-quote>.aircraft-offer-panel:first-of-type .aircraft-offer-item strong{font-size:14px;overflow-wrap:anywhere;}
+@media(min-width:1250px){
+ #new-aircraft-quote>.aircraft-offer-panel:first-of-type .aircraft-offer-grid:has(>.aircraft-offer-item:nth-child(14):last-child){grid-template-columns:repeat(7,minmax(0,1fr));}
+ #new-aircraft-quote>.aircraft-offer-panel:first-of-type .aircraft-offer-grid:has(>.aircraft-offer-item:nth-child(8):last-child){grid-template-columns:repeat(4,minmax(0,1fr));}
+}
