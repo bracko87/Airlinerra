@@ -39,8 +39,11 @@ jobs:
           set -euo pipefail
           npm run build
           test -f ../dist/index.html
-          test ! -d netlify/functions
-          test ! -d ../netlify/functions
+          # Server-side Netlify adapter source is deliberately staged in the repository.
+          # Verify it (and all local setup code) is excluded from public static output.
+          test ! -e ../dist/netlify
+          test ! -e ../dist/dev-scripts
+          test ! -e ../dist/supabase
           test ! -e ../dist/server
           test ! -e ../dist/node_modules
           test ! -e ../dist/package.json

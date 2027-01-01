@@ -100,3 +100,13 @@ hosted player snapshot. Real signed-in browser verification on the user's
 Windows localhost remains the acceptance test. The complete certification
 catalogue and other unsupported non-acquisition routes are not claimed
 finished. No deployment.
+
+Follow-up populated snapshot rehearsal: exported a pre-review database containing
+one cash purchase, one factory lease and one credit purchase, then restored it
+and installed the exact local review chain. All three aircraft survived with
+three transfer intents, original delivery availability dates, and unchanged
+cash/ledger balance of $971,276,000.00. The initial local cycle planned all
+three and correctly refused early departures. The pinned PostgreSQL CI retained
+its actual locked-driver and TLS checks; its outdated source-directory assertion
+was corrected to prohibit server adapter, SQL and local startup code in public
+static output (the staged Netlify adapter remains outside dist). No deploy.
