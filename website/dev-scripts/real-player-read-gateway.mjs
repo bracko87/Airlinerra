@@ -127,7 +127,7 @@ export function validConnectionUrl(value){
 export function allowedLocalRoutineMaintenanceBooking(pathname,payload){
  return pathname===SCHEDULE_READ_PATH&&payload?.action==='maintenance-provider-book'&&['daily','weekly'].includes(payload.checkCode)&&typeof payload.startUtc==='string'&&validateFlightSchedulePayload(payload);
 }
-export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowRouteCancellation=false,localFleetHandler=null}={}){
+export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,allowRoutineMaintenanceBookings=false,allowPrivateFactoryPurchase=false,allowPrivateFactoryLease=false,allowRouteCancellation=false,localFleetHandler=null}={}){
  const allowed=new Set([
   '/api/v1/player/overview',
   '/api/v1/player/airports',
@@ -169,6 +169,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
    if(new TextEncoder().encode(body).length>(url.pathname===WORKSPACE_DRAFTS_PATH?32768:url.pathname===CABIN_SETTINGS_PATH?16384:2048))
     return error(413,'Request too large');
   }catch{return error(400,'Invalid body')}
+  let privateLease=false;
   if([FLEET_READ_PATH,SCHEDULE_READ_PATH,CABIN_SETTINGS_PATH,WORKSPACE_DRAFTS_PATH,GROUP2_LOCATION_PATH,
    AIRPORT_OFFICE_API_PATH].includes(url.pathname)){
    let payload;
@@ -178,10 +179,18 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
     return error(403,'LOCAL_ROUTE_CANCELLATION_DISABLED');
    const validCancellation=routeCancellation&&allowRouteCancellation&&validateFlightSchedulePayload(payload);
    const routineBooking=allowedLocalRoutineMaintenanceBooking(url.pathname,payload);
+   if(url.pathname===FLEET_READ_PATH&&['lease-availability','acquire-lease'].includes(payload?.action)){
+    const order=payload.action==='acquire-lease';
+    const keys=order?['action','airlineId','offerId','requestId']:['action','airlineId'];
+    if(!allowPrivateFactoryLease||payload.airlineId!=='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1')return error(403,'LOCAL_PRIVATE_FACTORY_LEASE_DISABLED');
+    if(Object.keys(payload).length!==keys.length||!Object.keys(payload).every(k=>keys.includes(k))||
+       (order&&(!AIRLINE_ID.test(payload.offerId||'')||!AIRLINE_ID.test(payload.requestId||''))))return error(400,'Invalid lease request');
+    privateLease=true;
+   }
    const privatePurchase=url.pathname===FLEET_READ_PATH&&['acquire-auto','acquire-bulk'].includes(payload?.action)&&payload.airlineId==='9c5c6aff-588f-4d25-abe5-dd91efc2e0d1'&&validateFleetAcquisitionRequest(payload);
    if(privatePurchase&&!allowPrivateFactoryPurchase)return error(403,'LOCAL_PRIVATE_FACTORY_PURCHASE_DISABLED');
    if(routineBooking&&!allowRoutineMaintenanceBookings)return error(403,'LOCAL_MAINTENANCE_BOOKINGS_DISABLED');
-   if(!(validCancellation||privatePurchase&&allowPrivateFactoryPurchase||routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
+   if(!(privateLease||validCancellation||privatePurchase&&allowPrivateFactoryPurchase||routineBooking&&allowRoutineMaintenanceBookings|| (url.pathname===GROUP2_LOCATION_PATH?validGroup2LocationPlanRequest(payload):
      url.pathname===AIRPORT_OFFICE_API_PATH?validLocalAirportOfficeRequest(payload):
      allowedLocalOwnerRead(url.pathname,payload))))
     return error(403,'Local preview only allows verified reads and pre-operational planning drafts');
@@ -190,7 +199,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
   try{
    // Use the checked-out fleet service only AFTER the existing localhost policy
    // has validated the request. Never fall back to hosted on a local failure.
-   if(url.pathname===FLEET_READ_PATH&&localFleetHandler){
+   if(url.pathname===FLEET_READ_PATH&&localFleetHandler&&!privateLease){
     const result=await localFleetHandler(new Request(ORIGIN+FLEET_READ_PATH,{
      method:'POST',headers:{origin:'https://airlinerra.com','x-airlinerra-route':FLEET_READ_PATH,
       authorization:token,'content-type':'application/json'},body
@@ -198,7 +207,7 @@ export function createLiveReadOnlyPreviewHandler({fetchImpl=globalThis.fetch,all
     if(!result.ok)console.warn('Airlinerra local fleet backend:',url.pathname,'HTTP',result.status);
     return result;
    }
-   const edge=url.pathname==='/api/v1/player/airport-profile'?'airlinerra-airport-profile':
+   const edge=privateLease?'airlinerra-private-factory-lease':url.pathname==='/api/v1/player/airport-profile'?'airlinerra-airport-profile':
      url.pathname==='/api/v1/player/aircraft-library'?'airlinerra-aircraft-library':
      url.pathname==='/api/v1/player/noise-curfew-check'?'airlinerra-noise-curfew-check':
      url.pathname===FLEET_READ_PATH?'airlinerra-fleet-acquisition':
@@ -245,7 +254,7 @@ export async function makeRealLocalPlayerHandler({
    });
    localFleetHandler=createFleetAcquisitionHandler({verifyUserToken,database});
   }
-  return createLiveReadOnlyPreviewHandler({fetchImpl,localFleetHandler,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1',allowRouteCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',allowPrivateFactoryPurchase:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1'});
+  return createLiveReadOnlyPreviewHandler({fetchImpl,localFleetHandler,allowRoutineMaintenanceBookings:env.AIRLINERRA_LOCAL_MAINTENANCE_BOOKINGS==='1',allowRouteCancellation:env.AIRLINERRA_LOCAL_ROUTE_CANCELLATION==='1',allowPrivateFactoryPurchase:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_PURCHASE==='1',allowPrivateFactoryLease:env.AIRLINERRA_LOCAL_PRIVATE_FACTORY_LEASE==='1'});
  }
  const url=env.AIRLINERRA_LOCAL_DATABASE_URL;
  if(!validConnectionUrl(url))return async()=>new Response(JSON.stringify({
