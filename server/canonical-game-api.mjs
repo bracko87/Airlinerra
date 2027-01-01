@@ -27,14 +27,14 @@ function respond(status,error){return new Response(JSON.stringify({error}),{
 });}
 
 export function createCanonicalGameApi({
- enabled=false,airportOfficeDraftsEnabled=false,origin,verifyUserToken,database,
+ enabled=false,airportOfficeDraftsEnabled=false,origin,verifyUserToken,database,localWorld1=false,
  documentPaths={terms:'/terms.html',privacy:'/privacy.html'}
 }={}){
  if(!enabled)return async()=>respond(503,'Game account API is not enabled');
  if(!ORIGINS.has(origin)||typeof verifyUserToken!=='function'||
    typeof database?.connect!=='function')throw Error('Trusted game API config required');
  const read=createPlayerReadHandler({
-  enabled:true,verifyUserToken,database,origin
+  enabled:true,verifyUserToken,database,origin,localWorld1
  });
  const readiness=createRegistrationReadinessHandler({database,origin});
  const context=createOnboardingContextHttpHandler({

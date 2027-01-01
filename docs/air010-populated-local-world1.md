@@ -110,3 +110,12 @@ three and correctly refused early departures. The pinned PostgreSQL CI retained
 its actual locked-driver and TLS checks; its outdated source-directory assertion
 was corrected to prohibit server adapter, SQL and local startup code in public
 static output (the staged Netlify adapter remains outside dist). No deploy.
+
+### Populated overview compatibility
+
+The isolated gateway selects a local overview projection that does not read
+`auth.users.email`, `auth.users.email_confirmed_at` or premium email reservations.
+The UUID-only snapshot intentionally excludes those fields and the reservation
+data. Hosted Auth still verifies each request; owner scoping and ledger queries
+are unchanged. The complimentary premium display badge is not verified in the
+local clone. No schema update or re-export is needed for an installed clone.

@@ -310,7 +310,7 @@ export async function makeRealLocalPlayerHandler({
    localFleetHandler:createFleetAcquisitionHandler({verifyUserToken,database,generalLocal:true}),
    localLeaseHandler:createPrivateFactoryLeaseHandler({verifyUserToken,database,enabled:true,generalLocal:true}),
    localCreditHandler:createLocalFactoryCreditHandler({verifyUserToken,database,enabled:true,generalLocal:true}),
-   localWorld1Handler:createCanonicalGameApi({enabled:true,origin:ORIGIN,verifyUserToken,database})});
+   localWorld1Handler:createCanonicalGameApi({enabled:true,origin:ORIGIN,verifyUserToken,database,localWorld1:true})});
  }
  // Read-only Edge proxy is the default, including ordinary npm run preview.
  // Database mode is opt-in and never selected merely because credentials exist.
